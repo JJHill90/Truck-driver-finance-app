@@ -23,7 +23,7 @@ describe("dashboard assessableTotal guard", () => {
   });
 
   it("cache-busts enhancements so Play WebViews load the guard", () => {
-    expect(hub).toMatch(/enhancements\.js\?v=235/);
-    expect(suiteHtml).toMatch(/enhancements\.js\?v=235/);
+    expect(hub).toMatch(/enhancements\.js\?v=236/);
+    expect(suiteHtml).toMatch(/enhancements\.js\?v=236/);
   });
 });

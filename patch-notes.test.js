@@ -33,9 +33,11 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(235);
-    expect(notes[0].label).toBe("Version 4.31");
+    expect(notes[0].prNumber).toBe(236);
+    expect(notes[0].label).toBe("Version 4.32");
     expect(notes[0].bullets.join("\n")).toMatch(/owner-driver/);
+    const prior = notes.find((note) => note.prNumber === 235);
+    expect(prior.bullets.join("\n")).toMatch(/faded/);
     const fadedNote = notes.find((note) => note.prNumber === 234);
     expect(fadedNote.bullets.join("\n")).toMatch(/HEIC/);
     const gateNote = notes.find((note) => note.prNumber === 233);

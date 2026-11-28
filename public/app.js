@@ -273,8 +273,7 @@ function showReceiptPreview(prepared, filename) {
   preview.classList.remove("hidden");
   if (prepared.kind === "pdf") {
     preview.innerHTML = `
-      <div class="file-preview-pill">PDF saved: ${filename}</div>
-      <p class="muted">PDFs are stored for your records. Enter the amount and details manually.</p>
+      <iframe class="pdf-preview" title="${escapeHtml(filename || "PDF preview")}" src="${prepared.dataUrl}"></iframe>
     `;
   } else {
     preview.innerHTML = `<img src="${prepared.dataUrl}" alt="Receipt preview" />`;
@@ -436,17 +435,17 @@ function clearExpenseScanUi() {
 }
 
 function clearIncomeScanUi() {
+  const box = document.getElementById("income-scan-result");
+  if (box) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+  }
   clearIncomeFormFields();
   setIncomeFormApprovalState(false);
   const preview = document.getElementById("income-preview");
   if (preview) {
     preview.classList.add("hidden");
     preview.innerHTML = "";
-  }
-  const box = document.getElementById("income-scan-result");
-  if (box) {
-    box.classList.add("hidden");
-    box.innerHTML = "";
   }
   const fileInput = document.getElementById("income-file");
   if (fileInput) fileInput.value = "";
@@ -614,6 +613,19 @@ function renderReceiptTotalConfirm(box) {
       ${scanNote}
       ${totalHighlight}
       ${metaBits ? `<div class="scan-confirm-meta">${metaBits}</div>` : ""}
+      ${
+        Array.isArray(o.lineItems) && o.lineItems.length
+          ? `<ul class="detected-totals">${o.lineItems
+              .slice(0, 6)
+              .map(
+                (li) =>
+                  `<li><span>${escapeHtml(li.description || li.label || "Item")}</span>${
+                    li.amount > 0 ? `<strong>${fmt(li.amount)}</strong>` : ""
+                  }</li>`
+              )
+              .join("")}</ul>`
+          : ""
+      }
       <label class="scan-confirm-amount-label">Total amount ($)
         <input type="number" id="scan-confirm-amount" step="0.01" min="0" value="${primary}" required />
       </label>
@@ -1514,7 +1526,7 @@ function getDraftExpenseFromForms() {
     const date =
       document.getElementById("scan-confirm-date")?.value ||
       pendingReceiptConfirm.ocrResult?.date ||
-      localToday();
+      "";
     if (amount > 0 && date) {
       return {
         date,
@@ -2156,6 +2168,11 @@ function renderIncomeTotalConfirm(box) {
     o.amount ??
     "";
   const entity = o.entity || o.vendor || "";
+  const kindShown =
+    o.documentKind ||
+    (incomeTypeForScan(o) === "remittance_owner" || incomeTypeForScan(o) === "business_income"
+      ? "tax_invoice"
+      : "");
   const hasTotals = pending.detectedTotals.length > 0;
   const totalsList = hasTotals
     ? pending.detectedTotals
@@ -2198,11 +2215,11 @@ function renderIncomeTotalConfirm(box) {
         <label>Document kind
           <select id="income-confirm-kind">
             <option value="">—</option>
-            <option value="payslip" ${o.documentKind === "payslip" ? "selected" : ""}>Payslip</option>
-            <option value="remittance" ${o.documentKind === "remittance" ? "selected" : ""}>Remittance</option>
-            <option value="payment_summary" ${o.documentKind === "payment_summary" ? "selected" : ""}>Payment summary</option>
-            <option value="invoice" ${o.documentKind === "invoice" ? "selected" : ""}>Invoice</option>
-            <option value="tax_invoice" ${o.documentKind === "tax_invoice" ? "selected" : ""}>Tax invoice</option>
+            <option value="payslip" ${kindShown === "payslip" ? "selected" : ""}>Payslip</option>
+            <option value="remittance" ${kindShown === "remittance" ? "selected" : ""}>Remittance</option>
+            <option value="payment_summary" ${kindShown === "payment_summary" ? "selected" : ""}>Payment summary</option>
+            <option value="invoice" ${kindShown === "invoice" ? "selected" : ""}>Invoice</option>
+            <option value="tax_invoice" ${kindShown === "tax_invoice" ? "selected" : ""}>Tax invoice</option>
           </select>
         </label>
         <label>Type
@@ -2291,8 +2308,7 @@ function showIncomePreview(prepared, filename) {
   preview.classList.remove("hidden");
   if (prepared.kind === "pdf") {
     preview.innerHTML = `
-      <div class="file-preview-pill">PDF ready: ${escapeHtml(filename)}</div>
-      <p class="muted">Text will be extracted for entity, taxable income and GST where possible.</p>
+      <iframe class="pdf-preview" title="${escapeHtml(filename || "PDF preview")}" src="${prepared.dataUrl}"></iframe>
     `;
   } else {
     preview.innerHTML = `<img src="${prepared.dataUrl}" alt="Income document preview" />`;
@@ -2973,8 +2989,10 @@ function newestActivityFinancialYear() {
 }
 
 async function init() {
-  const today = localToday();
-  document.querySelectorAll('input[type="date"]').forEach((el) => (el.value = today));
+  document.querySelectorAll('input[type="date"]').forEach((el) => {
+    if (el.closest("#profile-form")) return;
+    el.value = "";
+  });
   const periodSelect = document.getElementById("expense-total-period");
   if (periodSelect) periodSelect.value = state.expenseTotalPeriod;
   state.financialYear = getCurrentFinancialYear();
