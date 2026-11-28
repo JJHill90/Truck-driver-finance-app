@@ -19,7 +19,7 @@ const suite = require("./lib/suite");
 const { repairOcrKeywords, cleanPartyName, isWeakVendor } = require("./lib/ocr-keywords");
 const { categorizeExpense } = require("./lib/product-category-rules");
 const suiteMenus = require("./lib/suite/menus");
-const { buildExpenseSummaryFromText } = require("./lib/local-receipt-ocr");
+const { buildExpenseSummaryFromText, guessAbn } = require("./lib/local-receipt-ocr");
 const { parseTaxInvoice } = require("./lib/income-invoice");
 
 const strongPass = "RoadSafe!99x";
@@ -180,13 +180,14 @@ describe("scanner gate — real HTTP upload", () => {
         expect(Number(o.gstAmount)).toBe(660);
         expect(Number(o.grossTotal || o.amount)).toBe(7260);
         expect(Number(o.netPay || o.taxableIncome)).toBe(6600);
-        expect(o.payer || o.entity || "").toBe("Harbour Street Consulting");
         expect(o.issuer || "").toBe("Western Rim Transport");
+        expect(o.payer || o.entity || "").toBe("Western Rim Transport");
+        expect(o.billTo || "").toBe("Harbour Street Consulting");
         expect(o.description || "").not.toMatch(/\bel$/);
       }
       const shop = await scan(base, cookie, "officeworks-receipt.pdf", "application/pdf", "expense");
       expect(shop.ocrResult && shop.ocrResult.offerAsIncome).not.toBe(true);
-      const customer = await scan(base, cookie, "invoice-hub-7260.pdf", "application/pdf", "expense");
+      const customer = await scan(base, cookie, "invoice-suite-2420.pdf", "application/pdf", "expense");
       expect(customer.ocrResult && customer.ocrResult.offerAsIncome).toBe(true);
     }
   }, 120000);
@@ -287,5 +288,45 @@ Total 550.00
       }).category
     ).toBe("repairs_maintenance");
     expect(suiteMenus.listMenuCategories("employee").map((row) => row.id)).toContain("parking_tolls");
+  });
+
+  it("defaults invoices away from salary, caps GST, and ignores card digits and receipt labels", () => {
+    const { incomeTypeForDocument } = require("./lib/receipt-ocr");
+    const invoice = {
+      documentKind: "tax_invoice",
+      rawText: "TAX INVOICE\nFrom: Alex Driver\nBill to: Harbour Freight\nABN 53 004 085 616",
+      suggestedIncomeType: "salary_wages",
+    };
+    expect(incomeTypeForDocument(invoice, "haulage")).toBe("remittance_owner");
+    expect(incomeTypeForDocument(invoice, "suite")).toBe("business_income");
+    const meal = buildExpenseSummaryFromText(
+      "Cafe Lunch\nMeal\nDate: 07/11/2026\nTOTAL $44.00\nGST $44.00\nPAID CARD ****3302"
+    );
+    expect(meal.date).toBe("2026-11-07");
+    expect(meal.suggestedCategory).toMatch(/meal/);
+    expect(Number(meal.gstAmount || 0)).toBeLessThanOrEqual(44 / 11 + 0.5);
+    expect(meal.paymentMethod).toMatch(/card|visa|eftpos|debit/);
+    const labeled = buildExpenseSummaryFromText("Receipt date\nReceipt No 18421\nDiesel 10 L\nTOTAL 20.00");
+    expect(labeled.receiptNumber).not.toMatch(/^(date|receipt|eipt|sceipt)$/i);
+    expect(labeled.receiptNumber).toMatch(/18421/);
+    const insured = buildExpenseSummaryFromText(
+      "Harbour Insurance\nInsurance premium\nGST 225.00\nGST 10.00\nTotal 110.00"
+    );
+    expect(insured.fuelType || "").toBe("");
+    expect(Number(insured.gstAmount || 0)).toBeLessThanOrEqual(110 / 11 + 1);
+    const { applyDescription } = require("./lib/scan-description");
+    const { applyAbnEntityPairing } = require("./lib/abn-entity");
+    const printedAbn = buildExpenseSummaryFromText(
+      "Harbour Freight\nABN No. 12 345 678 901\nTAX; Harbour Freight INVOICE no\nCartage of general freight 80.00\nGST registered\nTOTAL 88.00"
+    );
+    applyDescription(printedAbn);
+    applyAbnEntityPairing(printedAbn, "expense");
+    expect(guessAbn("ABN No. 53 004 085 616").replace(/\s/g, "")).toBe("53004085616");
+    expect(String(printedAbn.vendorAbn || "").replace(/\s/g, "")).toBe("12345678901");
+    expect(printedAbn.vendor).toMatch(/Harbour Freight/);
+    expect(printedAbn.description || "").not.toMatch(/TAX\s*;/);
+    expect(printedAbn.description || "").toMatch(/freight/i);
+    expect(printedAbn.gstRegistered).toBe(true);
+    expect((printedAbn.lineItems || []).some((row) => /freight/i.test(row.description || ""))).toBe(true);
   });
 });

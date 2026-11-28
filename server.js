@@ -4046,6 +4046,17 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
         ? suite.normalizeEntityType(records.profile && (records.profile.entityType || records.profile.driverType))
         : "";
     applyTaxInvoiceToOcr(ocrResult, { product, entityType, selectedFy });
+    if (product !== "suite" && ocrResult.documentKind === "tax_invoice" && ocrResult.issuer) {
+      ocrResult.payer = ocrResult.issuer;
+      ocrResult.entity = ocrResult.issuer;
+      ocrResult.vendor = ocrResult.issuer;
+    }
+    if (
+      (ocrResult.documentKind === "tax_invoice" || ocrResult.documentKind === "invoice") &&
+      (!ocrResult.suggestedIncomeType || ocrResult.suggestedIncomeType === "salary_wages")
+    ) {
+      ocrResult.suggestedIncomeType = product === "suite" ? "business_income" : "remittance_owner";
+    }
     sanitizeIncomeFields(ocrResult);
     if (typeof ocrResult.rawText === "string") ocrResult.rawText = stripChequeTokens(ocrResult.rawText);
     if (typeof ocrResult.rawTextPreview === "string") {

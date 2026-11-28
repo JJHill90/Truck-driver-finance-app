@@ -2024,6 +2024,7 @@
       ""
     ).trim();
     if (!vendorNeedsWarning(shownVendor)) {
+      box.querySelector("#enh-vendor-missing")?.remove();
       latest.vendor = shownVendor || latest.vendor;
       latest.vendorNeedsInput = false;
       return;
@@ -2806,10 +2807,20 @@
       "";
     const entity = o.entity || o.vendor || "";
     const receiptId = data.receipt && data.receipt.id;
+    const invoiceKind = o.documentKind === "tax_invoice" || o.documentKind === "invoice";
+    const wantedType =
+      o.suggestedIncomeType && o.suggestedIncomeType !== "salary_wages"
+        ? o.suggestedIncomeType
+        : invoiceKind
+          ? document.body.classList.contains("gotax-suite")
+            ? "business_income"
+            : "remittance_owner"
+          : o.suggestedIncomeType;
+    const kindShown = o.documentKind || (wantedType === "business_income" || wantedType === "remittance_owner" ? "tax_invoice" : "");
     box.classList.remove("hidden");
     box.innerHTML = `
       <div class="scan-confirm">
-        <h3>${o.documentKind === "tax_invoice" || o.documentKind === "invoice" ? "Approve tax invoice?" : "Approve remittance / payslip?"}</h3>
+        <h3>${invoiceKind || kindShown === "tax_invoice" ? "Approve tax invoice?" : "Approve remittance / payslip?"}</h3>
         <p class="muted"><strong>${esc(filename || "Document")}</strong> scanned for income summary</p>
         <div class="income-mini-summary">
           <div class="income-mini-title">${esc(entity || "Entity / company")}</div>
@@ -2818,14 +2829,25 @@
         </div>
         <div class="form-grid scan-confirm-form">
           <label>Entity / company<input type="text" id="income-confirm-entity" value="${esc(entity)}" /></label>
+          <label>ABN<input type="text" id="income-confirm-abn" value="${esc(o.vendorAbn || o.abn || "")}" placeholder="11 222 333 444" /></label>
           <label>Date<input type="date" id="income-confirm-date" value="${esc(o.issueDate || o.date || "")}" /></label>
-          <label>Type<select id="income-confirm-type">${incomeTypeOptionsHtml(o.suggestedIncomeType)}</select></label>
+          <label>Document kind
+            <select id="income-confirm-kind">
+              <option value="">—</option>
+              <option value="tax_invoice" ${kindShown === "tax_invoice" ? "selected" : ""}>Tax invoice</option>
+              <option value="invoice" ${kindShown === "invoice" ? "selected" : ""}>Invoice</option>
+              <option value="remittance" ${kindShown === "remittance" ? "selected" : ""}>Remittance</option>
+              <option value="payslip" ${kindShown === "payslip" ? "selected" : ""}>Payslip</option>
+            </select>
+          </label>
+          <label>Type<select id="income-confirm-type">${incomeTypeOptionsHtml(
+            wantedType
+          )}</select></label>
           <label>Gross ($)<input type="number" id="income-confirm-gross" step="0.01" min="0" value="${o.grossTotal ?? primary ?? ""}" /></label>
           <label>Taxable ($)<input type="number" id="income-confirm-taxable" step="0.01" min="0" value="${o.taxableIncome ?? ""}" /></label>
           <label>GST ($)<input type="number" id="income-confirm-gst" step="0.01" min="0" value="${o.gstAmount ?? o.gst ?? ""}" /></label>
-          <label class="scan-confirm-amount-label">Amount / net ($)
-            <input type="number" id="income-net-pay" name="netPay" step="0.01" min="0" value="${o.netPay ?? primary ?? ""}" />
-            <input type="number" id="income-confirm-amount" step="0.01" min="0" value="${primary || ""}" required />
+          <label class="scan-confirm-amount-label">Net ($)
+            <input type="number" id="income-confirm-amount" step="0.01" min="0" value="${o.netPay ?? primary ?? ""}" required />
           </label>
           <label>Description<input type="text" id="income-confirm-description" value="${esc(o.description || "")}" /></label>
         </div>
@@ -2838,6 +2860,15 @@
     const no = document.getElementById("income-confirm-discard");
     if (yes) yes.addEventListener("click", () => void confirmIncomePdfScan(receiptId, true));
     if (no) no.addEventListener("click", () => void confirmIncomePdfScan(receiptId, false));
+    const kindEl = document.getElementById("income-document-kind");
+    if (kindEl && kindShown) kindEl.value = kindShown;
+    const abnEl = document.getElementById("income-abn");
+    if (abnEl && (o.vendorAbn || o.abn)) abnEl.value = o.vendorAbn || o.abn;
+    if (typeof window.selectIncomeType === "function") {
+      window.selectIncomeType(document.getElementById("income-type"), wantedType);
+    }
+    const payerInput = document.querySelector('#income-form [name="payer"]');
+    if (payerInput && entity) payerInput.value = entity;
   }
 
   async function confirmIncomePdfScan(receiptId, confirmed) {
@@ -2856,7 +2887,16 @@
       } catch {
         /* already gone */
       }
-      if (box) box.innerHTML = `<p class="muted">Upload discarded.</p>`;
+      if (box) {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+      }
+      if (typeof window.clearIncomeFormFields === "function") window.clearIncomeFormFields();
+      const preview = document.getElementById("income-preview");
+      if (preview) {
+        preview.classList.add("hidden");
+        preview.innerHTML = "";
+      }
       if (typeof window.toast === "function") window.toast("Upload discarded");
       return;
     }
@@ -2876,7 +2916,7 @@
       confirmed: true,
       purpose: "income",
       amount,
-      netPay: Number(document.getElementById("income-net-pay")?.value || amount),
+      netPay: Number(document.getElementById("income-confirm-amount")?.value || amount),
       grossTotal: Number.isFinite(gross) ? gross : amount,
       gstAmount: Number.isFinite(gst) ? gst : 0,
       taxableIncome: Number.isFinite(taxableField)
@@ -2886,8 +2926,12 @@
           : amount,
       entity,
       vendor: entity,
+      vendorAbn: document.getElementById("income-confirm-abn")?.value || "",
+      documentKind: document.getElementById("income-confirm-kind")?.value || "",
       date: document.getElementById("income-confirm-date")?.value || "",
-      type: document.getElementById("income-confirm-type")?.value || "salary_wages",
+      type:
+        document.getElementById("income-confirm-type")?.value ||
+        (document.body.classList.contains("gotax-suite") ? "business_income" : "remittance_owner"),
       description: document.getElementById("income-confirm-description")?.value || "",
     };
     const controller = new AbortController();
@@ -2993,10 +3037,14 @@
       clearScanFileInputs();
       if (preview) {
         preview.classList.remove("hidden");
-        preview.innerHTML = `<div class="file-preview-pill">PDF ready: ${esc(
-          blob.name || file.name || "document.pdf"
-        )}</div>
-          <p class="muted">Text will be extracted for entity, taxable income and GST where possible.</p>`;
+        const previewUrl = URL.createObjectURL(blob);
+        preview.innerHTML = `<iframe class="pdf-preview" title="${esc(
+          blob.name || file.name || "PDF preview"
+        )}" src="${previewUrl}"></iframe>`;
+      }
+      if (box) {
+        box.classList.remove("hidden");
+        box.innerHTML = `<p class="muted">Reading the document…</p>`;
       }
       startOcrProgress("income", "reading");
       await yieldToUi();
@@ -14466,6 +14514,24 @@
       if (!window.confirm("Discard this scanned upload? The photo will be removed.")) return;
       try {
         await discardReceipt(id);
+        const gallery = discardBtn.closest("#income-gallery, #receipt-gallery");
+        if (gallery && gallery.id === "income-gallery" && typeof window.clearIncomeFormFields === "function") {
+          window.clearIncomeFormFields();
+          const incomeBox = document.getElementById("income-scan-result");
+          if (incomeBox) {
+            incomeBox.classList.add("hidden");
+            incomeBox.innerHTML = "";
+          }
+          const incomePreview = document.getElementById("income-preview");
+          if (incomePreview) {
+            incomePreview.classList.add("hidden");
+            incomePreview.innerHTML = "";
+          }
+        }
+        if (gallery && gallery.id === "receipt-gallery" && typeof window.clearManualReceiptFields === "function") {
+          const expenseBox = document.getElementById("scan-result");
+          if (expenseBox && !expenseBox.classList.contains("hidden")) window.clearManualReceiptFields();
+        }
         notify("Upload discarded");
         if (typeof refreshAll === "function") await refreshAll();
         else scheduleRefreshUi();
