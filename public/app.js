@@ -830,6 +830,9 @@ async function finalizeScannedTotals({ confirmed, showDetails }) {
       pendingReceiptConfirm = null;
       if (isIncomeScan) clearIncomeScanUi();
       else clearExpenseScanUi();
+      renderIncomeList();
+      renderExpenseList();
+      renderExpenseTotals();
       toast("Upload discarded");
       await refreshAll();
     } catch (err) {
@@ -1849,7 +1852,9 @@ function highlightExpenseInList(expenseId) {
   const row = document.querySelector(`[data-expense-id="${expenseId}"]`);
   if (!row) return;
   row.classList.add("just-added");
-  row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  if (!document.getElementById("scan-result")?.querySelector(".scan-confirm") && !document.getElementById("income-scan-result")?.querySelector(".scan-confirm")) {
+    row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
   setTimeout(() => row.classList.remove("just-added"), 2200);
 }
 
@@ -1954,7 +1959,9 @@ function highlightIncomeInList(incomeId) {
   const row = document.querySelector(`[data-income-id="${incomeId}"]`);
   if (!row) return;
   row.classList.add("just-added");
-  row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  if (!document.getElementById("scan-result")?.querySelector(".scan-confirm") && !document.getElementById("income-scan-result")?.querySelector(".scan-confirm")) {
+    row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
   setTimeout(() => row.classList.remove("just-added"), 2200);
 }
 
@@ -2167,7 +2174,13 @@ function renderIncomeTotalConfirm(box) {
     pending.detectedTotals[0]?.amount ??
     o.amount ??
     "";
-  const entity = o.entity || o.vendor || "";
+  const entity =
+    (o.issuer && o.issuer !== o.billTo ? o.issuer : "") ||
+    (o.entity && o.entity !== o.billTo ? o.entity : "") ||
+    o.issuer ||
+    o.entity ||
+    o.vendor ||
+    "";
   const kindShown =
     o.documentKind ||
     (incomeTypeForScan(o) === "remittance_owner" || incomeTypeForScan(o) === "business_income"
@@ -2190,7 +2203,12 @@ function renderIncomeTotalConfirm(box) {
 
   box.innerHTML = `
     <div class="scan-confirm">
-      <h3>Approve remittance / payslip?</h3>
+      <h3>${
+        o.documentKind === "tax_invoice" || o.documentKind === "invoice" ||
+        o.suggestedIncomeType === "remittance_owner" || o.suggestedIncomeType === "business_income"
+          ? "Approve tax invoice?"
+          : "Approve remittance / payslip?"
+      }</h3>
       <p class="muted"><strong>${escapeHtml(pending.filename || "Document")}</strong> scanned for income summary</p>
       <div class="income-mini-summary">
         <div class="income-mini-title">${escapeHtml(entity || "Entity / company")}</div>
@@ -2253,21 +2271,10 @@ function renderIncomeTotalConfirm(box) {
   `;
 
   const savedDate = o.issueDate || o.date || "";
-  const formDate = document.getElementById("income-form")?.elements?.date;
   const confirmDate = document.getElementById("income-confirm-date");
   if (savedDate && confirmDate) confirmDate.value = savedDate;
-  if (savedDate && formDate) {
-    formDate.value = savedDate;
-    if (formDate.dataset) delete formDate.dataset.scanUserEdited;
-  }
   const wantedType = incomeTypeForScan(o);
   selectIncomeType(document.getElementById("income-confirm-type"), wantedType);
-  selectIncomeType(document.getElementById("income-type"), wantedType);
-  const payerInput = document.querySelector('#income-form [name="payer"]');
-  if (payerInput && entity) payerInput.value = entity;
-  const kindSelect = document.getElementById("income-document-kind");
-  const confirmKind = document.getElementById("income-confirm-kind");
-  if (kindSelect && confirmKind && confirmKind.value) kindSelect.value = confirmKind.value;
 
   box.querySelectorAll("[data-total-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {

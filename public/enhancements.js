@@ -669,7 +669,12 @@
         const data = await res.json();
         if (!data || data.ocrPending) continue;
         if (mine !== deferredScanPollToken) return;
-        applyDeferredScanOcr(data, purpose);
+        if (purpose === "income") {
+          const incomeBox = document.getElementById("income-scan-result");
+          if (incomeBox) paintIncomePdfConfirm(incomeBox, data, (data.receipt && data.receipt.filename) || "");
+        } else {
+          applyDeferredScanOcr(data, purpose);
+        }
         return;
       } catch {
         /* keep polling — raster may still be running */
@@ -734,6 +739,12 @@
         suggestedIncomeType: ocr.suggestedIncomeType || null,
         suggestedCategory: ocr.suggestedCategory || null,
         vendorAbn: ocr.vendorAbn || null,
+        issuer: ocr.issuer || "",
+        payer: ocr.payer || "",
+        billTo: ocr.billTo || "",
+        invoiceNumber: ocr.invoiceNumber || "",
+        gstRegistered: Boolean(ocr.gstRegistered),
+        lineItems: Array.isArray(ocr.lineItems) ? ocr.lineItems.slice(0, 8) : [],
         dieselLitres: ocr.dieselLitres || null,
         fuelType: ocr.fuelType || "",
         paymentMethod: ocr.paymentMethod || "",
@@ -2048,14 +2059,14 @@
       banner.id = "enh-vendor-missing";
       banner.className = "enh-vendor-missing banner";
       banner.setAttribute("role", "alert");
-      const form = box.querySelector(".scan-confirm-form") || box.querySelector(".scan-confirm");
-      if (form) form.insertAdjacentElement("beforebegin", banner);
+      const card = box.querySelector(".scan-confirm");
+      if (card) card.insertBefore(banner, card.firstChild);
       else box.prepend(banner);
     }
     banner.innerHTML = `<strong>Vendor not recognised.</strong> ${esc(msg)}`;
 
     if (vendor) {
-      vendor.focus();
+      try { vendor.focus({ preventScroll: true }); } catch { /* older webview */ }
       vendor.placeholder = "Type vendor / shop name";
       vendor.classList.add("input-needs-attention");
     }
@@ -2805,22 +2816,33 @@
       o.amount ||
       o.grossTotal ||
       "";
-    const entity = o.entity || o.vendor || "";
     const receiptId = data.receipt && data.receipt.id;
-    const invoiceKind = o.documentKind === "tax_invoice" || o.documentKind === "invoice";
-    const wantedType =
-      o.suggestedIncomeType && o.suggestedIncomeType !== "salary_wages"
+    if (data.ocrPending) {
+      box.classList.remove("hidden");
+      box.innerHTML = `<p class="muted" id="income-reading">Reading the document…</p>`;
+      return;
+    }
+    const product = document.body.classList.contains("gotax-suite") ? "suite" : "haulage";
+    const card = window.incomeReviewCard;
+    const entity = card ? card.shownParty(o) : o.issuer || o.entity || o.vendor || "";
+    const wantedType = card
+      ? card.resolvedType(o, product)
+      : o.suggestedIncomeType && o.suggestedIncomeType !== "salary_wages"
         ? o.suggestedIncomeType
-        : invoiceKind
-          ? document.body.classList.contains("gotax-suite")
-            ? "business_income"
-            : "remittance_owner"
-          : o.suggestedIncomeType;
-    const kindShown = o.documentKind || (wantedType === "business_income" || wantedType === "remittance_owner" ? "tax_invoice" : "");
+        : product === "suite"
+          ? "business_income"
+          : "remittance_owner";
+    const kindShown = card ? card.resolvedKind(o) : o.documentKind || "tax_invoice";
     box.classList.remove("hidden");
-    box.innerHTML = `
+    if (card) {
+      box.innerHTML = card.incomeReviewCardHtml(o, {
+        product,
+        filename: filename || "Document",
+        primary,
+      });
+    } else box.innerHTML = `
       <div class="scan-confirm">
-        <h3>${invoiceKind || kindShown === "tax_invoice" ? "Approve tax invoice?" : "Approve remittance / payslip?"}</h3>
+        <h3>${kindShown === "payslip" ? "Approve remittance / payslip?" : "Approve tax invoice?"}</h3>
         <p class="muted"><strong>${esc(filename || "Document")}</strong> scanned for income summary</p>
         <div class="income-mini-summary">
           <div class="income-mini-title">${esc(entity || "Entity / company")}</div>
@@ -2860,15 +2882,6 @@
     const no = document.getElementById("income-confirm-discard");
     if (yes) yes.addEventListener("click", () => void confirmIncomePdfScan(receiptId, true));
     if (no) no.addEventListener("click", () => void confirmIncomePdfScan(receiptId, false));
-    const kindEl = document.getElementById("income-document-kind");
-    if (kindEl && kindShown) kindEl.value = kindShown;
-    const abnEl = document.getElementById("income-abn");
-    if (abnEl && (o.vendorAbn || o.abn)) abnEl.value = o.vendorAbn || o.abn;
-    if (typeof window.selectIncomeType === "function") {
-      window.selectIncomeType(document.getElementById("income-type"), wantedType);
-    }
-    const payerInput = document.querySelector('#income-form [name="payer"]');
-    if (payerInput && entity) payerInput.value = entity;
   }
 
   async function confirmIncomePdfScan(receiptId, confirmed) {
@@ -2892,6 +2905,9 @@
         box.innerHTML = "";
       }
       if (typeof window.clearIncomeFormFields === "function") window.clearIncomeFormFields();
+      if (typeof window.renderIncomeList === "function") window.renderIncomeList();
+      if (typeof window.renderExpenseList === "function") window.renderExpenseList();
+      if (typeof window.renderExpenseTotals === "function") window.renderExpenseTotals();
       const preview = document.getElementById("income-preview");
       if (preview) {
         preview.classList.add("hidden");
@@ -3074,6 +3090,12 @@
       latest = null;
       await yieldToUi();
       await new Promise((resolve) => setTimeout(resolve, 80));
+      if (preview && data.receipt && data.receipt.id) {
+        preview.classList.remove("hidden");
+        preview.innerHTML = `<img class="pdf-preview-img" alt="${esc(
+          blob.name || file.name || "PDF preview"
+        )}" src="${haulageApiRoot()}/receipts/${encodeURIComponent(data.receipt.id)}/image" />`;
+      }
       if (box) paintIncomePdfConfirm(box, data, blob.name || file.name);
       if (data.ocrPending && data.receipt && data.receipt.id) {
         scheduleDeferredScanPoll(data.receipt.id, "income");

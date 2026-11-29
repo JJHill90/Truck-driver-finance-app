@@ -88,6 +88,7 @@ const {
   extractReceiptData,
   mergeDetectedTotals,
   normalizeOcrResult,
+  forceIncomeResult,
 } = require("./lib/receipt-ocr");
 const { analyzeScan } = require("./lib/document-breakdown");
 const { extractPdfText } = require("./lib/pdf-text");
@@ -4177,7 +4178,8 @@ async function runDeferredPdfRaster(req, receiptId, purpose) {
       persist(req);
       return;
     }
-    const merged = normalizeOcrResult(mergeRasterIntoOcr(live.ocrResult || {}, rasterOcr, purpose));
+    let merged = normalizeOcrResult(mergeRasterIntoOcr(live.ocrResult || {}, rasterOcr, purpose));
+    if (purpose === "income") merged = forceIncomeResult(merged, "income", productOf(req));
     const enriched = enrichScannedOcr(req, latest, merged, purpose);
     live.ocrResult = enriched.ocrResult;
     persist(req);
@@ -4318,7 +4320,7 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
       ocrResult.notes = [
         ocrResult.notes,
         ocrPurpose === "income"
-          ? "Payslip saved. Scanned pages are still being read — enter totals if they are blank, or wait a moment."
+          ? "Reading the document…"
           : "Receipt saved. Scanned pages are still being read — enter the total if it is blank, or wait a moment.",
       ]
         .filter(Boolean)
