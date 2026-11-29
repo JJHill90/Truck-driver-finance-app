@@ -1582,9 +1582,19 @@ input[type="checkbox"] { width: 16px; height: 16px; }
 .scan-confirm-amount-label { display: flex; flex-direction: column; gap: 5px; margin: 10px 0; font-size: 0.85rem; color: var(--text-dim); }
 .scan-confirm-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .scan-confirm-meta { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.82rem; color: var(--text-dim); margin: 8px 0; }
-.scan-confirm-form { margin-top: 12px; }
-.scan-confirm-form > p { grid-column: 1 / -1; margin: 0; }
-.pdf-preview { width: 100%; height: 280px; border: 0; background: #fff; }
+.scan-confirm-form { margin-top: 12px; align-items: start; }
+.scan-confirm-form > p,
+.scan-confirm-form > .enh-vendor-missing { grid-column: 1 / -1; margin: 0; }
+.scan-confirm-form label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+.scan-confirm-form label input,
+.scan-confirm-form label select { width: 100%; }
+.pdf-preview, .pdf-preview-img { width: 100%; max-height: 320px; border: 0; background: #fff; object-fit: contain; }
 .scan-confirm .detected-totals { margin: 8px 0; }
 .scan-confirm-form input,
 .scan-confirm-form select,

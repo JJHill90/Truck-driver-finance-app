@@ -89,8 +89,9 @@ describe("buildIncomeDescription", () => {
     );
   });
 
-  it("defaults to Payslip when nothing is known", () => {
-    expect(buildIncomeDescription({})).toBe("Payslip");
+  it("does not call an unknown document a payslip", () => {
+    expect(buildIncomeDescription({})).toBe("");
+    expect(buildIncomeDescription({ documentKind: "payslip" })).toBe("Payslip");
   });
 });
 

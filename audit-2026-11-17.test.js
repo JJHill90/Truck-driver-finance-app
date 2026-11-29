@@ -111,8 +111,9 @@ describe("tax invoices are not payslips", () => {
       entityType: "sole_trader",
       selectedFy: "2026-27",
     });
-    expect(parsed.payer).toBe("Logan Freight Pty Ltd");
+    expect(parsed.payer).toMatch(/Joshua Test Trading/);
     expect(parsed.issuer).toMatch(/Joshua Test Trading/);
+    expect(parsed.billTo).toBe("Logan Freight Pty Ltd");
     expect(parsed.date).toBe("2026-11-01");
     expect(parsed.dueDate).toBe("2026-11-15");
     expect(parsed.gstAmount).toBe(220);
@@ -129,7 +130,8 @@ describe("tax invoices are not payslips", () => {
 
   it("reads the Hub HAUL-0312 issue date in 2026, not the due date in 2025", () => {
     const parsed = parseTaxInvoice(HUB_INVOICE, { product: "haulage", selectedFy: "2026-27" });
-    expect(parsed.payer).toBe("Toll Transport Pty Ltd");
+    expect(parsed.payer).toMatch(/Test Haulage/);
+    expect(parsed.billTo).toBe("Toll Transport Pty Ltd");
     expect(parsed.date).toBe("2026-11-12");
     expect(parsed.date).not.toBe("2025-11-26");
     expect(parsed.dueDate).toBe("2026-11-26");

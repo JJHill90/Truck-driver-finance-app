@@ -191,6 +191,55 @@ describe("scanner gate — real HTTP upload", () => {
       expect(customer.ocrResult && customer.ocrResult.offerAsIncome).toBe(true);
     }
   }, 120000);
+
+  it("renders PDFs 13 and 14 as tax invoices on the review card in both apps", async () => {
+    const { incomeReviewCardHtml } = require("./public/income-review-card");
+    const cases = [
+      {
+        file: "14-hub-invoice.pdf",
+        product: "haulage",
+        party: /Western Rim Transport/,
+        notParty: /Atlas/,
+        gst: 660,
+        total: 7260,
+      },
+      {
+        file: "13-suite-invoice.pdf",
+        product: "suite",
+        party: /Harbour Accounting/,
+        notParty: /Northside/,
+        gst: 220,
+        total: 2420,
+      },
+    ];
+    for (const row of cases) {
+      for (const base of ["/api/haulage", "/api/suite"]) {
+        const cookie = await session(base);
+        const body = await scan(base, cookie, row.file, "application/pdf", "income");
+        const o = body.ocrResult || {};
+        const product = base.includes("suite") ? "suite" : "haulage";
+        const html = incomeReviewCardHtml(o, { product, filename: row.file });
+        const kind = (html.match(/id="income-confirm-kind"[\s\S]*?<option value="([^"]*)" selected/) || [])[1];
+        const type = (html.match(/id="income-confirm-type"[\s\S]*?<option value="([^"]*)" selected/) || [])[1];
+        const header = (html.match(/<h3>([^<]+)<\/h3>/) || [])[1];
+        const abn = (html.match(/id="income-confirm-abn"[^>]*value="([^"]*)"/) || [])[1] || "";
+        const party = (html.match(/id="income-confirm-entity"[^>]*value="([^"]*)"/) || [])[1] || "";
+        expect(kind, `${row.file} ${base} kind`).not.toBe("payslip");
+        expect(kind).toBe("tax_invoice");
+        expect(type, `${row.file} ${base} type`).not.toBe("salary_wages");
+        expect(type).toBe(product === "suite" ? "business_income" : "remittance_owner");
+        if (product === "haulage") expect(header).not.toBe("Approve remittance / payslip?");
+        expect(header).toBe("Approve tax invoice?");
+        expect(abn.replace(/\s/g, "")).toBe("53004085616");
+        if (product === row.product) {
+          expect(party).toMatch(row.party);
+          expect(party).not.toMatch(row.notParty);
+          expect(Number(o.gstAmount)).toBe(row.gst);
+          expect(Number(o.grossTotal || o.amount)).toBe(row.total);
+        }
+      }
+    }
+  }, 120000);
 });
 
 describe("scanner gate — printed text", () => {
@@ -328,5 +377,26 @@ Total 550.00
     expect(printedAbn.description || "").toMatch(/freight/i);
     expect(printedAbn.gstRegistered).toBe(true);
     expect((printedAbn.lineItems || []).some((row) => /freight/i.test(row.description || ""))).toBe(true);
+    const suburb = buildExpenseSummaryFromText("Ipswich QLD\nHarbour Hardware\nABN 53 004 085 616\nSaw blades\nTOTAL 88.00\nGST 8.00");
+    expect(suburb.vendor).toMatch(/Harbour Hardware/);
+    expect(suburb.vendor).not.toMatch(/Ipswich/);
+    expect(suburb.gstRegistered).toBe(true);
+    const diesel = buildExpenseSummaryFromText(
+      "Outback Diesel\nMEDIUM DIESEL\nLitres 330.00\nABN 53 004 085 616\nDate: 07/11/2026\nReceipt No 44108\nGST 62.70\nTOTAL 689.70"
+    );
+    expect(Number(diesel.amount)).toBeCloseTo(689.7, 2);
+    expect(Number(diesel.dieselLitres)).toBeCloseTo(330, 0);
+    expect(diesel.fuelType).toBe("diesel");
+    expect(diesel.receiptNumber).toBe("44108");
+    expect(String(diesel.vendorAbn || "")).toMatch(/53/);
+    const junkNo = buildExpenseSummaryFromText("Receipt for\nReceipt Steak\nReceipt DeWalt\nReceipt No 44108\nTOTAL 12.00");
+    expect(junkNo.receiptNumber).toBe("44108");
+    const gst = buildExpenseSummaryFromText("Accountant tax invoice\nTotal 550.00\nGST 20.00\nGST 50.00");
+    expect(Number(gst.gstAmount)).toBe(50);
+    expect(gst.suggestedCategory).toBe("tax_affairs");
+    const yard = buildExpenseSummaryFromText("Caboolture QLD\nSmith Sawmill\nTimber\nTOTAL 110.00\nGST 10.00");
+    expect(yard.vendor).toMatch(/Sawmill/);
+    expect(yard.vendor).not.toMatch(/Caboolture/);
+    expect(yard.suggestedCategory).toBe("tools_equipment");
   });
 });
