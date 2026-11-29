@@ -324,11 +324,6 @@ async function uploadReceiptFile(file) {
       step: "review",
       awaitingApproval: true,
     };
-    prefillManualReceiptForm(o, {
-      amount: totals.find((t) => t.primary)?.amount ?? o.amount,
-      pendingApproval: true,
-    });
-    setManualFormApprovalState(true);
     renderReceiptTotalConfirm(box);
     toast(
       totals.length
@@ -626,16 +621,22 @@ function renderReceiptTotalConfirm(box) {
               .join("")}</ul>`
           : ""
       }
-      <label class="scan-confirm-amount-label">Total amount ($)
+      <div class="form-grid scan-confirm-form">
+      <label class="scan-confirm-amount-label span-2">Total amount ($)
         <input type="number" id="scan-confirm-amount" step="0.01" min="0" value="${primary}" required />
       </label>
       <label>ABN<input type="text" id="scan-confirm-abn" value="${escapeHtml(o.vendorAbn || "")}" placeholder="40 004 201 307" /></label>
       <label>GST ($)<input type="number" id="scan-confirm-gst" step="0.01" min="0" value="${o.gstAmount ?? o.gst ?? ""}" /></label>
       <label>Payment<input type="text" id="scan-confirm-pay" value="${escapeHtml(o.paymentMethod || "")}" placeholder="Visa / EFTPOS / cash" /></label>
       <label>Receipt no.<input type="text" id="scan-confirm-receipt" value="${escapeHtml(o.receiptNumber || "")}" /></label>
-      <label>Fuel type<input type="text" id="scan-confirm-fuel" value="${escapeHtml(o.fuelType || "")}" /></label>
-      <label>Litres<input type="number" id="scan-confirm-litres" step="0.01" min="0" value="${o.dieselLitres ?? ""}" /></label>
-      <label class="checkbox"><input type="checkbox" id="scan-confirm-gst-reg" ${o.gstRegistered ? "checked" : ""} /> GST registered</label>
+      ${
+        o.suggestedCategory === "fuel" || o.fuelType || o.dieselLitres
+          ? `<label>Fuel type<input type="text" id="scan-confirm-fuel" value="${escapeHtml(o.fuelType || "")}" /></label>
+      <label>Litres<input type="number" id="scan-confirm-litres" step="0.01" min="0" value="${o.dieselLitres ?? ""}" /></label>`
+          : ""
+      }
+      <label class="checkbox span-2"><input type="checkbox" id="scan-confirm-gst-reg" ${o.gstRegistered ? "checked" : ""} /> GST registered</label>
+      </div>
       ${fuelCreditAskHtml(o)}
       ${confidenceHtml(o)}
       ${o.offerAsIncome ? `<p class="tag warn">This looks like an invoice. Use the Income page to save it as income, or continue only if it is an expense.</p>` : ""}

@@ -199,15 +199,19 @@ describe("scanner gate — real HTTP upload", () => {
         file: "14-hub-invoice.pdf",
         product: "haulage",
         party: /Western Rim Transport/,
-        notParty: /Atlas/,
+        notParty: /GST registered|Atlas/,
+        billTo: /Atlas Freight Solutions/,
+        invoice: "WRT-2214",
         gst: 660,
         total: 7260,
       },
       {
         file: "13-suite-invoice.pdf",
         product: "suite",
-        party: /Harbour Accounting/,
-        notParty: /Northside/,
+        party: /Harbour Street Consulting/,
+        notParty: /GST registered|Northside/,
+        billTo: /Northside Consulting/,
+        invoice: "HSC-1047",
         gst: 220,
         total: 2420,
       },
@@ -224,6 +228,9 @@ describe("scanner gate — real HTTP upload", () => {
         const header = (html.match(/<h3>([^<]+)<\/h3>/) || [])[1];
         const abn = (html.match(/id="income-confirm-abn"[^>]*value="([^"]*)"/) || [])[1] || "";
         const party = (html.match(/id="income-confirm-entity"[^>]*value="([^"]*)"/) || [])[1] || "";
+        const bill = (html.match(/id="income-confirm-billto"[^>]*value="([^"]*)"/) || [])[1] || "";
+        const invoiceNo = (html.match(/id="income-confirm-invoice"[^>]*value="([^"]*)"/) || [])[1] || "";
+        const gstBox = html.match(/id="income-confirm-gst-reg"[^>]*>/) || [];
         expect(kind, `${row.file} ${base} kind`).not.toBe("payslip");
         expect(kind).toBe("tax_invoice");
         expect(type, `${row.file} ${base} type`).not.toBe("salary_wages");
@@ -231,9 +238,13 @@ describe("scanner gate — real HTTP upload", () => {
         if (product === "haulage") expect(header).not.toBe("Approve remittance / payslip?");
         expect(header).toBe("Approve tax invoice?");
         expect(abn.replace(/\s/g, "")).toBe("53004085616");
+        expect(gstBox[0] || "").toMatch(/\bchecked\b/);
         if (product === row.product) {
           expect(party).toMatch(row.party);
           expect(party).not.toMatch(row.notParty);
+          expect(bill).toMatch(row.billTo);
+          expect(bill).not.toMatch(/Nov|\/20/);
+          expect(invoiceNo).toBe(row.invoice);
           expect(Number(o.gstAmount)).toBe(row.gst);
           expect(Number(o.grossTotal || o.amount)).toBe(row.total);
         }
@@ -398,5 +409,41 @@ Total 550.00
     expect(yard.vendor).toMatch(/Sawmill/);
     expect(yard.vendor).not.toMatch(/Caboolture/);
     expect(yard.suggestedCategory).toBe("tools_equipment");
+    const fadedDiesel = buildExpenseSummaryFromText(
+      "Cedar Ridge Diesel\n330.00L\nMEDIUM DIESEL\nDate: 08/11/2026\nABN 53 004 085 616\nReceipt 18421\nGST 62.70\nTOTAL 689.70"
+    );
+    expect(Number(fadedDiesel.amount)).toBeCloseTo(689.7, 2);
+    expect(Number(fadedDiesel.dieselLitres)).toBeCloseTo(330, 0);
+    expect(fadedDiesel.fuelType).toBe("diesel");
+    expect(fadedDiesel.vendor).toMatch(/Cedar Ridge/i);
+    expect(fadedDiesel.date).toBe("2026-11-08");
+    expect(fadedDiesel.receiptNumber).toBe("18421");
+    const toll = buildExpenseSummaryFromText(
+      "Statement period 01/10/2026 to 31/10/2026\nGateway Tolling Pty Ltd\nTOTAL 18.40"
+    );
+    expect(toll.date).toBe("2026-10-31");
+    expect(toll.vendor).toMatch(/Gateway Tolling/);
+    const mixed = buildExpenseSummaryFromText(
+      "Hartley Fresh\nApples 2.00\nGST 1.10\nTOTAL 22.00\nRECEIPT 33901"
+    );
+    expect(Number(mixed.gstAmount)).toBeCloseTo(1.1, 2);
+    expect(mixed.receiptNumber).toBe("33901");
+    const { descriptionFromDocument } = require("./lib/scan-description");
+    expect(descriptionFromDocument({ text: "Hartley Fresh\nApples 2.00\nRECEIPT 33901\nTOTAL 22.00" })).not.toMatch(/33901/);
+    const unticked = buildExpenseSummaryFromText(
+      "Riverbank Handyman\nNot GST registered\nABN 53 004 085 616\nGST 0.00\nTOTAL 80.00"
+    );
+    expect(unticked.gstRegistered).toBe(false);
+    const ticked = buildExpenseSummaryFromText("Redgum Hardware\nDrill bits\nABN 53 004 085 616\nGST 20.00\nTOTAL 220.00\nReceipt No 77402");
+    expect(ticked.gstRegistered).toBe(true);
+    expect(ticked.suggestedCategory).toBe("tools_equipment");
+    expect(ticked.receiptNumber).toBe("77402");
+    const wear = buildExpenseSummaryFromText("Workwear Direct\nHigh-vis shirt x2\nTOTAL 90.00");
+    expect(wear.suggestedCategory).toBe("clothing_protective");
+    const site = buildExpenseSummaryFromText("BP Voice\nLakeview Fuels Capalaba\nUnleaded 40.2 L\nTOTAL 77.00\n77.60");
+    expect(site.vendor).toMatch(/Lakeview Fuels Capalaba/);
+    expect(Number(site.amount)).toBeCloseTo(77, 2);
+    expect(site.fuelType).toMatch(/unleaded/);
+    expect(Number(site.dieselLitres)).toBeGreaterThan(30);
   });
 });

@@ -41,11 +41,20 @@
     return product === "suite" ? "business_income" : "remittance_owner";
   }
 
+  function cleanName(value) {
+    const s = String(value || "").trim();
+    if (!s) return "";
+    if (/gst\s*registered/i.test(s)) return "";
+    if (/\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}/.test(s)) return "";
+    if (/\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(s)) return "";
+    return s;
+  }
+
   function shownParty(o) {
-    const bill = String(o.billTo || "").trim();
-    const issuer = String(o.issuer || "").trim();
+    const bill = cleanName(o.billTo);
+    const issuer = cleanName(o.issuer);
     if (issuer && issuer !== bill) return issuer;
-    const entity = String(o.entity || o.vendor || o.payer || "").trim();
+    const entity = cleanName(o.entity || o.vendor || o.payer);
     if (entity && entity !== bill) return entity;
     return issuer || "";
   }
@@ -61,6 +70,7 @@
     const type = resolvedType(doc, product);
     const invoice = kind === "tax_invoice" || kind === "invoice";
     const party = shownParty(doc);
+    const billTo = cleanName(doc.billTo);
     const header = invoice
       ? "Approve tax invoice?"
       : kind === "payslip"
@@ -84,11 +94,13 @@
           <div class="income-mini-title">${esc(party || "Entity / company")}</div>
           <div class="income-mini-row"><span>Gross total</span><strong>${esc(doc.grossTotal ?? doc.amount ?? "")}</strong></div>
           <div class="income-mini-row"><span>Amount / net</span><strong>${esc(primary)}</strong></div>
-          ${doc.billTo && doc.billTo !== party ? `<div class="income-mini-row"><span>Bill to</span><strong>${esc(doc.billTo)}</strong></div>` : ""}
+          ${billTo && billTo !== party ? `<div class="income-mini-row"><span>Bill to</span><strong>${esc(billTo)}</strong></div>` : ""}
         </div>
         <div class="form-grid scan-confirm-form">
           <label>Entity / company<input type="text" id="income-confirm-entity" value="${esc(party)}" /></label>
+          <label>Bill to<input type="text" id="income-confirm-billto" value="${esc(billTo)}" /></label>
           <label>ABN<input type="text" id="income-confirm-abn" value="${esc(doc.vendorAbn || doc.abn || "")}" placeholder="11 222 333 444" /></label>
+          <label>Invoice no.<input type="text" id="income-confirm-invoice" value="${esc(doc.invoiceNumber || "")}" /></label>
           <label>Date<input type="date" id="income-confirm-date" value="${esc(doc.issueDate || doc.date || "")}" /></label>
           <label>Document kind
             <select id="income-confirm-kind">

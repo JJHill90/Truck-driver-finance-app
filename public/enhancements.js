@@ -2084,11 +2084,14 @@
     } else if (vendor && latest.vendorNeedsInput) {
       if (looksLikeJunkVendorClient(vendor.value)) vendor.value = "";
     }
-    const manualAbn = document.querySelector("#manual-receipt-form [name=vendorAbn]");
-    const manualVendor = document.querySelector("#manual-receipt-form [name=vendor]");
-    if (manualAbn && latest.vendorAbn && !manualAbn.value) manualAbn.value = latest.vendorAbn;
-    if (manualVendor && latest.vendor && (!manualVendor.value || /tax\s*invoice|invoice|receipt/i.test(manualVendor.value))) {
-      manualVendor.value = latest.vendor;
+    const reviewing = Boolean(box.querySelector(".scan-confirm"));
+    if (!reviewing) {
+      const manualAbn = document.querySelector("#manual-receipt-form [name=vendorAbn]");
+      const manualVendor = document.querySelector("#manual-receipt-form [name=vendor]");
+      if (manualAbn && latest.vendorAbn && !manualAbn.value) manualAbn.value = latest.vendorAbn;
+      if (manualVendor && latest.vendor && (!manualVendor.value || /tax\s*invoice|invoice|receipt/i.test(manualVendor.value))) {
+        manualVendor.value = latest.vendor;
+      }
     }
     promptMissingVendor(box);
   }
@@ -3091,10 +3094,23 @@
       await yieldToUi();
       await new Promise((resolve) => setTimeout(resolve, 80));
       if (preview && data.receipt && data.receipt.id) {
+        const title = blob.name || file.name || "PDF preview";
         preview.classList.remove("hidden");
-        preview.innerHTML = `<img class="pdf-preview-img" alt="${esc(
-          blob.name || file.name || "PDF preview"
-        )}" src="${haulageApiRoot()}/receipts/${encodeURIComponent(data.receipt.id)}/image" />`;
+        preview.innerHTML = `<p class="muted">Loading preview…</p>`;
+        try {
+          const shot = await origFetch(
+            `${haulageApiRoot()}/receipts/${encodeURIComponent(data.receipt.id)}/image`,
+            { credentials: "same-origin" }
+          );
+          const shotBody = await shot.json().catch(() => ({}));
+          if (shotBody && shotBody.dataUrl) {
+            preview.innerHTML = `<img class="pdf-preview-img" alt="${esc(title)}" src="${shotBody.dataUrl}" />`;
+          } else {
+            preview.innerHTML = `<iframe class="pdf-preview" title="${esc(title)}" src="${haulageApiRoot()}/receipts/${encodeURIComponent(data.receipt.id)}/file"></iframe>`;
+          }
+        } catch {
+          preview.innerHTML = `<iframe class="pdf-preview" title="${esc(title)}" src="${haulageApiRoot()}/receipts/${encodeURIComponent(data.receipt.id)}/file"></iframe>`;
+        }
       }
       if (box) paintIncomePdfConfirm(box, data, blob.name || file.name);
       if (data.ocrPending && data.receipt && data.receipt.id) {
@@ -8166,6 +8182,9 @@
     });
     const card = cards[0];
     if (!card) return id;
+    if (document.querySelector("#income-scan-result .scan-confirm, #income-reading, #scan-result .scan-confirm")) {
+      return id;
+    }
     card.classList.add("just-added");
     try {
       card.scrollIntoView({ behavior: "smooth", block: "nearest" });
