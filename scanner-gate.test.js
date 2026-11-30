@@ -201,7 +201,7 @@ describe("scanner gate — real HTTP upload", () => {
         party: /Western Rim Transport/,
         notParty: /GST registered|Atlas/,
         billTo: /Atlas Freight Solutions/,
-        invoice: "WRT-2214",
+        invoice: "WRT-2261",
         gst: 660,
         total: 7260,
       },
@@ -245,6 +245,7 @@ describe("scanner gate — real HTTP upload", () => {
           expect(bill).toMatch(row.billTo);
           expect(bill).not.toMatch(/Nov|\/20/);
           expect(invoiceNo).toBe(row.invoice);
+          expect(party).not.toBe(row.invoice);
           expect(Number(o.gstAmount)).toBe(row.gst);
           expect(Number(o.grossTotal || o.amount)).toBe(row.total);
         }
@@ -445,5 +446,24 @@ Total 550.00
     expect(Number(site.amount)).toBeCloseTo(77, 2);
     expect(site.fuelType).toMatch(/unleaded/);
     expect(Number(site.dieselLitres)).toBeGreaterThan(30);
+    const office = buildExpenseSummaryFromText(
+      "Springfield Lakes\nOfficeworks Springfield Lakes\nA4 Copy Paper 12.00\nTOTAL 48.00\nReceipt A4"
+    );
+    expect(office.vendor).toBe("Officeworks");
+    expect(office.receiptNumber || "").not.toBe("A4");
+    const tollBug = buildExpenseSummaryFromText(
+      "Eastern Motorway\nToll charges\nReference 90021\nGST 5.00\nTOTAL 55.00"
+    );
+    expect(Number(tollBug.amount)).toBe(55);
+    expect(tollBug.suggestedCategory).toBe("parking_tolls");
+    expect(String(tollBug.receiptNumber || "")).not.toBe("90021");
+    const diner = buildExpenseSummaryFromText("Saltbush Diner\nMeal\nGST 4.00\nTOTAL 4.00\n44.00");
+    expect(Number(diner.amount)).toBeGreaterThan(4);
+    expect(diner.suggestedCategory).toMatch(/meal/);
+    const garbled = buildExpenseSummaryFromText("Truck repair\nLabour $3,$80.00\nParts $$770.00\nTOTAL 1150.00");
+    expect((garbled.lineItems || []).some((row) => /\$\$|,\s*\$/.test(row.description || ""))).toBe(false);
+    const hartley = buildExpenseSummaryFromText("Hartley Fresh\nMilk 3.50\nBread 4.20\nRECEIPT\n33901\nGST 1.10\nTOTAL 22.00");
+    expect(hartley.receiptNumber).toBe("33901");
+    expect((hartley.lineItems || []).some((row) => /milk/i.test(row.description || ""))).toBe(true);
   });
 });
