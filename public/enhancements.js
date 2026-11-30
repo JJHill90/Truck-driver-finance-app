@@ -315,8 +315,9 @@
       const elapsedEl = el.querySelector(".ocr-progress-elapsed");
       const hint = el.querySelector(".ocr-progress-hint");
       const cancelBtn = el.querySelector(".ocr-progress-cancel");
-      if (title) title.textContent = "OCR finished";
-      if (phase) phase.textContent = "Totals are ready to review.";
+      const foundTotal = Number(document.getElementById("scan-confirm-amount")?.value || document.getElementById("income-confirm-amount")?.value);
+      if (title) title.textContent = foundTotal > 0 ? "OCR finished" : "Check the document";
+      if (phase) phase.textContent = foundTotal > 0 ? "Totals are ready to review." : "The total was not read. Enter it from the document.";
       if (elapsedEl) elapsedEl.innerHTML = `Took <strong>${formatElapsed(elapsedMs)}</strong>`;
       if (hint) hint.textContent = "";
       if (cancelBtn) cancelBtn.classList.add("hidden");

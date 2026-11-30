@@ -45,9 +45,19 @@
     const s = String(value || "").trim();
     if (!s) return "";
     if (/gst\s*registered/i.test(s)) return "";
+    if (/^[A-Za-z]{0,4}\s*[A-Z]{2,6}-\d{2,}$/i.test(s) || /^[A-Z]{2,6}-\d{3,}$/.test(s)) return "";
     if (/\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}/.test(s)) return "";
     if (/\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(s)) return "";
     return s;
+  }
+
+  function nameFromDescription(o) {
+    const parts = String(o.description || "").split(/[;—]|(?:\s-\s)/);
+    for (const part of parts) {
+      const name = cleanName(part);
+      if (name && /[A-Za-z]{4,}/.test(name) && name.split(/\s+/).length >= 2) return name;
+    }
+    return "";
   }
 
   function shownParty(o) {
@@ -56,6 +66,8 @@
     if (issuer && issuer !== bill) return issuer;
     const entity = cleanName(o.entity || o.vendor || o.payer);
     if (entity && entity !== bill) return entity;
+    const fromDescription = nameFromDescription(o);
+    if (fromDescription && fromDescription !== bill) return fromDescription;
     return issuer || "";
   }
 
@@ -124,7 +136,7 @@
             <input type="number" id="income-confirm-amount" step="0.01" min="0" value="${esc(doc.netPay ?? primary ?? "")}" required />
           </label>
           <label>Description<input type="text" id="income-confirm-description" value="${esc(doc.description || "")}" /></label>
-          <label class="checkbox"><input type="checkbox" id="income-confirm-gst-reg" ${doc.gstRegistered ? "checked" : ""} /> GST registered</label>
+          <label class="checkbox span-2"><input type="checkbox" id="income-confirm-gst-reg" ${doc.gstRegistered ? "checked" : ""} /> GST registered</label>
         </div>
         <div class="scan-confirm-actions">
           <button type="button" class="btn primary" id="income-confirm-yes">Approve &amp; save</button>
