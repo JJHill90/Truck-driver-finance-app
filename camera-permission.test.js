@@ -155,8 +155,9 @@ describe("scan camera permission check", () => {
     const blockedArm = open.slice(open.indexOf('outcome.action === "blocked"'), open.indexOf('outcome.action === "failed"'));
     expect(blockedArm).toMatch(/showCameraBlocked/);
     expect(blockedArm).not.toMatch(/fallbackId/);
-    expect(src).toMatch(/height: \{ ideal: 2160 \}/);
-    expect(src).toMatch(/width: \{ ideal: 3840 \}/);
+    expect(src).toMatch(/height: \{ ideal: 1080 \}/);
+    expect(src).toMatch(/width: \{ ideal: 1920 \}/);
+    expect(src).not.toMatch(/ideal: 3840/);
     expect(src).not.toMatch(/max: 2560/);
   });
 });

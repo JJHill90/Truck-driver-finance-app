@@ -65,16 +65,17 @@ describe("live scan preview", () => {
     expect(applied).toBe(true);
     expect(calls.length).toBeGreaterThan(0);
     const live = calls[0];
-    expect(live.width.ideal).toBe(3840);
-    expect(live.height.ideal).toBe(2160);
+    expect(live.width).toBeUndefined();
+    expect(live.height).toBeUndefined();
     expect(live.advanced[0].focusMode).toBe("continuous");
     expect(live.advanced[0].pointsOfInterest[0]).toEqual(point);
-    expect(live.advanced.some((set) => set.resizeMode === "none")).toBe(true);
-    expect(live.width.max).toBeUndefined();
+    expect(src).toMatch(/width: \{ ideal: 1920 \}/);
+    expect(src).toMatch(/height: \{ ideal: 1080 \}/);
+    expect(src).not.toMatch(/ideal: 3840/);
 
     const attach = extractFunction(src, "attachCameraStream");
-    expect(attach).toMatch(/applyLivePreviewToTrack/);
-    expect(attach.indexOf("applyLivePreviewToTrack")).toBeLessThan(attach.indexOf("focusCamera"));
+    expect(attach).not.toMatch(/applyLivePreviewToTrack/);
+    expect(attach).not.toMatch(/focusCamera/);
     const tapAt = src.indexOf('addEventListener("pointerdown"');
     const tap = src.slice(tapAt, tapAt + 400);
     expect(tap).toMatch(/refocusLiveView/);
