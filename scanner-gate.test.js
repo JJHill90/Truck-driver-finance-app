@@ -248,6 +248,9 @@ describe("scanner gate — real HTTP upload", () => {
           expect(party).not.toBe(row.invoice);
           expect(Number(o.gstAmount)).toBe(row.gst);
           expect(Number(o.grossTotal || o.amount)).toBe(row.total);
+          const items = JSON.stringify(o.lineItems || []);
+          expect(items).toMatch(row.product === "suite" ? /Accounting services/ : /freight/i);
+          expect(String(o.description || "").match(new RegExp(row.invoice, "g")) || []).toHaveLength(1);
         }
       }
     }
