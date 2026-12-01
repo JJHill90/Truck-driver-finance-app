@@ -15312,7 +15312,29 @@
     return canvas;
   }
 
-  const CAPTURE_LONG_EDGE = 2560;
+  const STILL_PHOTO_LONG_EDGE = 4096;
+  const CROPPED_LONG_EDGE = 2400;
+
+  /**
+   * Map the amber-frame crop from the 1080p preview into a higher-resolution
+   * still. Returns null when the still's shape does not match the preview,
+   * so the caller keeps the preview crop instead of slicing the wrong region.
+   */
+  function stillCropFromPreview(previewWidth, previewHeight, stillWidth, stillHeight, previewCrop) {
+    const pw = Number(previewWidth);
+    const ph = Number(previewHeight);
+    const sw = Number(stillWidth);
+    const sh = Number(stillHeight);
+    if (!previewCrop || !(pw > 0 && ph > 0 && sw > 0 && sh > 0)) return null;
+    const previewAspect = pw / ph;
+    const stillAspect = sw / sh;
+    if (Math.abs(previewAspect - stillAspect) / previewAspect > 0.08) return null;
+    const sx = Math.max(0, Math.min(sw - 1, Math.round((previewCrop.sx / pw) * sw)));
+    const sy = Math.max(0, Math.min(sh - 1, Math.round((previewCrop.sy / ph) * sh)));
+    const cropW = Math.max(1, Math.min(sw - sx, Math.round((previewCrop.sw / pw) * sw)));
+    const cropH = Math.max(1, Math.min(sh - sy, Math.round((previewCrop.sh / ph) * sh)));
+    return { sx, sy, sw: cropW, sh: cropH };
+  }
 
   function limitCanvasLongEdge(canvas, maxLong) {
     const long = Math.max(canvas.width, canvas.height);
@@ -15323,6 +15345,141 @@
     next.height = Math.max(1, Math.round(canvas.height * scale));
     next.getContext("2d").drawImage(canvas, 0, 0, next.width, next.height);
     return next;
+  }
+
+  async function restorePreviewConstraints(track) {
+    if (!track || typeof track.applyConstraints !== "function") return;
+    try {
+      await track.applyConstraints({
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+      });
+    } catch {
+      /* closing the camera stops the track */
+    }
+  }
+
+  async function photoBitmap(track) {
+    if (typeof ImageCapture !== "function" || !track) return null;
+    try {
+      const capture = new ImageCapture(track);
+      let photoSettings = {};
+      if (typeof capture.getPhotoCapabilities === "function") {
+        const caps = await capture.getPhotoCapabilities();
+        const maxW = caps && caps.imageWidth && Number(caps.imageWidth.max);
+        const maxH = caps && caps.imageHeight && Number(caps.imageHeight.max);
+        if (maxW > 0 && maxH > 0) {
+          const long = Math.max(maxW, maxH);
+          const scale = long > STILL_PHOTO_LONG_EDGE ? STILL_PHOTO_LONG_EDGE / long : 1;
+          photoSettings = {
+            imageWidth: Math.max(2, Math.round(maxW * scale)),
+            imageHeight: Math.max(2, Math.round(maxH * scale)),
+          };
+        }
+      }
+      const blob = await capture.takePhoto(photoSettings);
+      if (!blob) return null;
+      return await createImageBitmap(blob);
+    } catch {
+      return null;
+    }
+  }
+
+  function withTimeout(promise, ms) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("still-timeout")), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  }
+
+  async function waitForLargerFrame(video, beforeLong) {
+    const start = Date.now();
+    while (Date.now() - start < 700) {
+      const long = Math.max(Number(video.videoWidth) || 0, Number(video.videoHeight) || 0);
+      if (long >= beforeLong + 160) return;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+  }
+
+  function fileCameraInput() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.setAttribute("capture", "environment");
+    return input;
+  }
+
+  async function fileFromCameraInput() {
+    if (typeof ImageCapture === "function") return null;
+    const input = fileCameraInput();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(null), 20000);
+      input.addEventListener(
+        "change",
+        () => {
+          clearTimeout(timer);
+          resolve(input.files && input.files[0] ? input.files[0] : null);
+        },
+        { once: true }
+      );
+      input.click();
+    });
+  }
+
+  async function canvasFromHighResStill(video, track, crop, previewWidth, previewHeight) {
+    const previewLong = Math.max(Number(previewWidth) || 0, Number(previewHeight) || 0);
+    const photo = await photoBitmap(track);
+    if (photo) {
+      const size = bitmapSize(photo);
+      const scaled = stillCropFromPreview(previewWidth, previewHeight, size.width, size.height, crop);
+      const fromPhoto = canvasFromCrop(photo, size.width, size.height, scaled);
+      closeBitmap(photo);
+      if (Math.max(fromPhoto.width, fromPhoto.height) >= 1200) return fromPhoto;
+    }
+    let attempted = false;
+    let canvas = null;
+    try {
+      if (track && typeof track.applyConstraints === "function") {
+        attempted = true;
+        try {
+          await withTimeout(
+            track.applyConstraints({
+              width: { ideal: 3840 },
+              height: { ideal: 2160 },
+            }),
+            1200
+          );
+          await waitForLargerFrame(video, previewLong);
+        } catch {
+          /* a refused or timed-out bump must not leave the preview at 4K */
+        }
+      }
+      const frame = document.getElementById("receipt-camera-frame");
+      const grabbedCrop = frameCropInVideo(video, frame) || crop;
+      canvas = canvasFromCrop(video, video.videoWidth, video.videoHeight, grabbedCrop);
+    } finally {
+      if (attempted) {
+        await restorePreviewConstraints(track);
+        setTimeout(() => {
+          void restorePreviewConstraints(track);
+        }, 400);
+      }
+    }
+    if (Math.max(canvas.width, canvas.height) < 1000 && typeof ImageCapture !== "function") {
+      const file = await fileFromCameraInput();
+      if (file) {
+        try {
+          const bmp = await createImageBitmap(file);
+          const full = canvasFromCrop(bmp, bmp.width, bmp.height, null);
+          closeBitmap(bmp);
+          return full;
+        } catch {
+          /* keep the preview crop */
+        }
+      }
+    }
+    return canvas;
   }
 
   async function captureAndUpload() {
@@ -15347,9 +15504,10 @@
       const videoWidth = video.videoWidth;
       const videoHeight = video.videoHeight;
       const crop = frameCropInVideo(video, frame);
-      let canvas = canvasFromCrop(video, videoWidth, videoHeight, crop);
       const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
-      if (track && !lensAcceptedFocus(track) && hubScanCameraBridge()) {
+      let canvas = await canvasFromHighResStill(video, track, crop, videoWidth, videoHeight);
+      const stillLong = Math.max(canvas.width, canvas.height);
+      if (track && stillLong < 1200 && !lensAcceptedFocus(track) && hubScanCameraBridge()) {
         const point = currentFocusPoint();
         stopStream();
         video.srcObject = null;
@@ -15377,9 +15535,10 @@
         }
       }
 
-      canvas = limitCanvasLongEdge(canvas, CAPTURE_LONG_EDGE);
+      if (!canvas) canvas = canvasFromCrop(video, videoWidth, videoHeight, crop);
+      canvas = limitCanvasLongEdge(canvas, CROPPED_LONG_EDGE);
       const blob = await new Promise((resolve, reject) => {
-        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not capture photo"))), "image/jpeg", 0.92);
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not capture photo"))), "image/jpeg", 0.9);
       });
       const file = new File([blob], copy.filename(), {
         type: "image/jpeg",
@@ -15592,10 +15751,8 @@
   }
 
   async function openCameraStream() {
-    // The viewfinder stays at 1080p. Opening at 3840×2160, then applying that
-    // size again for focus, made the live picture lag on phones. A4 and long
-    // receipts are the amber frame; the shutter crops that frame and caps the
-    // still at 2560 on the long edge.
+    // The viewfinder stays at 1080p. A 4K preview lagged on phones. The shutter
+    // asks for one full-size still, crops the amber frame, then returns here.
     const hd = {
       audio: false,
       video: {
