@@ -14889,7 +14889,6 @@
             /* the HTML frame still changed */
           }
         }
-        void refocusLiveView(currentFocusPoint());
       });
     });
     modal.querySelector(".receipt-camera-stage")?.addEventListener("pointerdown", (e) => {
@@ -14908,12 +14907,10 @@
   }
 
   /**
-   * Constraints for the picture the driver is looking at. Size is the same
-   * landscape sensor preview the stream was opened with (3840×2160). A smaller
-   * ideal made the phone hand back a tiny picture that the screen stretched.
-   * Focus is continuous at the amber-frame centre, or at the point tapped.
-   * The view size is accepted so a caller can pass the phone pixels; it does
-   * not shrink the sensor preview.
+   * Focus only. The live stream stays at the size it was opened with
+   * (1920×1080). Putting a 4K width on this call made the phone re-encode
+   * the preview and the viewfinder lagged. A4 and long receipts are a CSS
+   * frame; the still is cropped and capped when the shutter is pressed.
    */
   function livePreviewConstraints(_viewPxWidth, _viewPxHeight, point) {
     const spot = {
@@ -14921,22 +14918,7 @@
       y: clamp01(point && point.y != null ? point.y : 0.46),
     };
     return {
-      width: { ideal: 3840 },
-      height: { ideal: 2160 },
-      advanced: [
-        { focusMode: "continuous", pointsOfInterest: [spot] },
-        { resizeMode: "none" },
-      ],
-    };
-  }
-
-  function previewPixelSize() {
-    const dpr = Math.max(1, Number(window.devicePixelRatio) || 1);
-    const width = window.screen && window.screen.width ? window.screen.width : window.innerWidth;
-    const height = window.screen && window.screen.height ? window.screen.height : window.innerHeight;
-    return {
-      width: Math.round(width * dpr),
-      height: Math.round(height * dpr),
+      advanced: [{ focusMode: "continuous", pointsOfInterest: [spot] }],
     };
   }
 
@@ -14980,18 +14962,7 @@
       }
     }
     const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
-    if (track) {
-      const focus = livePreviewConstraints(1, 2, aim).advanced[0];
-      try {
-        await track.applyConstraints({ advanced: [focus] });
-      } catch {
-        try {
-          await track.applyConstraints(focus);
-        } catch {
-          /* focusCamera still asks the live track */
-        }
-      }
-    }
+    if (track) await applyLivePreviewToTrack(track, aim, 0, 0);
     await focusCamera("single-shot", aim);
     if (cameraIsOpen() && !document.body.classList.contains("receipt-native-preview")) {
       applyCameraFrame(savedCameraFrame());
@@ -15341,6 +15312,19 @@
     return canvas;
   }
 
+  const CAPTURE_LONG_EDGE = 2560;
+
+  function limitCanvasLongEdge(canvas, maxLong) {
+    const long = Math.max(canvas.width, canvas.height);
+    if (!(long > maxLong)) return canvas;
+    const scale = maxLong / long;
+    const next = document.createElement("canvas");
+    next.width = Math.max(1, Math.round(canvas.width * scale));
+    next.height = Math.max(1, Math.round(canvas.height * scale));
+    next.getContext("2d").drawImage(canvas, 0, 0, next.width, next.height);
+    return next;
+  }
+
   async function captureAndUpload() {
     if (document.body.classList.contains("receipt-native-preview")) return;
     const video = document.getElementById("receipt-camera-video");
@@ -15393,8 +15377,9 @@
         }
       }
 
+      canvas = limitCanvasLongEdge(canvas, CAPTURE_LONG_EDGE);
       const blob = await new Promise((resolve, reject) => {
-        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not capture photo"))), "image/jpeg", 0.95);
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not capture photo"))), "image/jpeg", 0.92);
       });
       const file = new File([blob], copy.filename(), {
         type: "image/jpeg",
@@ -15607,18 +15592,10 @@
   }
 
   async function openCameraStream() {
-    // Landscape sensor sizes. A portrait ideal with a 2560 cap, or a request
-    // with no size, made the phone hand back a small preview. The screen then
-    // stretched that picture and the receipt looked out of focus. Focus is
-    // not part of this request.
-    const high = {
-      audio: false,
-      video: {
-        facingMode: { ideal: "environment" },
-        width: { ideal: 3840 },
-        height: { ideal: 2160 },
-      },
-    };
+    // The viewfinder stays at 1080p. Opening at 3840×2160, then applying that
+    // size again for focus, made the live picture lag on phones. A4 and long
+    // receipts are the amber frame; the shutter crops that frame and caps the
+    // still at 2560 on the long edge.
     const hd = {
       audio: false,
       video: {
@@ -15633,16 +15610,9 @@
     };
     let mediaStream = null;
     try {
-      mediaStream = await navigator.mediaDevices.getUserMedia(high);
+      mediaStream = await navigator.mediaDevices.getUserMedia(hd);
     } catch (err) {
       if (isCameraPermissionRejection(err)) throw err;
-    }
-    if (!mediaStream) {
-      try {
-        mediaStream = await navigator.mediaDevices.getUserMedia(hd);
-      } catch (err2) {
-        if (isCameraPermissionRejection(err2)) throw err2;
-      }
     }
     if (!mediaStream) mediaStream = await navigator.mediaDevices.getUserMedia(bare);
     return upgradeSoftPreview(mediaStream);
@@ -15658,15 +15628,6 @@
       await video.play().catch(() => {});
     }
     showFocusRingAtFrame();
-    const status = document.getElementById("receipt-camera-status");
-    if (status) status.textContent = "Focusing…";
-    const track = mediaStream && mediaStream.getVideoTracks && mediaStream.getVideoTracks()[0];
-    const px = previewPixelSize();
-    // Size and centre focus go on the open preview, not only on the saved still.
-    await applyLivePreviewToTrack(track, currentFocusPoint(), px.width, px.height);
-    void focusCamera("single-shot").then(() => {
-      if (cameraIsOpen()) applyCameraFrame(savedCameraFrame());
-    });
   }
 
   function showCameraBlocked(message) {
