@@ -587,6 +587,15 @@ function renderReceiptTotalConfirm(box) {
     o.suggestedCategory
       ? `<span><strong>Category:</strong> ${escapeHtml(categoryLabel(o.suggestedCategory))}</span>`
       : "",
+    o.documentKind
+      ? `<span><strong>Document kind:</strong> ${escapeHtml(
+          o.documentKind === "expense_receipt"
+            ? "Expense receipt"
+            : o.documentKind === "tax_invoice"
+              ? "Tax invoice"
+              : String(o.documentKind).replace(/_/g, " ")
+        )}</span>`
+      : "",
   ]
     .filter(Boolean)
     .join("");

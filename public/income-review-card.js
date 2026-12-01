@@ -42,12 +42,17 @@
   }
 
   function cleanName(value) {
-    const s = String(value || "").trim();
+    let s = String(value || "")
+      .replace(/\b(?:tax\s+invoice|invoice|receipt)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
     if (!s) return "";
     if (/gst\s*registered/i.test(s)) return "";
     if (/^[A-Za-z]{0,4}\s*[A-Z]{2,6}-\d{2,}$/i.test(s) || /^[A-Z]{2,6}-\d{3,}$/.test(s)) return "";
     if (/\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}/.test(s)) return "";
     if (/\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(s)) return "";
+    const words = s.split(/\s+/).map((word) => word.replace(/[^A-Za-z]/g, "")).filter(Boolean);
+    if (!words.some((word) => word.length >= 4 && /[aeiou]/i.test(word))) return "";
     return s;
   }
 
