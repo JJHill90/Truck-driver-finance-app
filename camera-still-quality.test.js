@@ -74,27 +74,51 @@ describe("receipt still quality", () => {
   it("keeps the live preview at 1080p and raises resolution only for the still", () => {
     expect(src).toMatch(/width: \{ ideal: 1920 \}/);
     expect(src).toMatch(/height: \{ ideal: 1080 \}/);
-    expect(src).not.toMatch(/ideal: 3840/);
+    const open = extractFunction(src, "openCameraStream");
+    expect(open).not.toMatch(/ideal: 3840/);
+    expect(open).toMatch(/ideal: 1920/);
     expect(src).toMatch(/takePhoto/);
+    expect(src).toMatch(/STILL_PHOTO_LONG_EDGE = 4096/);
+    expect(src).toMatch(/CROPPED_LONG_EDGE = 2400/);
+    expect(src).toMatch(/image\/jpeg", 0\.9\)/);
+    const photo = extractFunction(src, "photoBitmap");
+    expect(photo).toMatch(/getPhotoCapabilities/);
+    expect(photo).toMatch(/imageWidth/);
+    expect(photo).toMatch(/STILL_PHOTO_LONG_EDGE/);
     const still = extractFunction(src, "canvasFromHighResStill");
     expect(still).toMatch(/photoBitmap/);
-    expect(still).toMatch(/ideal: 2560/);
+    expect(still).toMatch(/ideal: 3840/);
+    expect(still).toMatch(/ideal: 2160/);
+    expect(still).toMatch(/withTimeout/);
+    expect(still).toMatch(/finally/);
     expect(still).toMatch(/restorePreviewConstraints/);
     expect(still).toMatch(/fileFromCameraInput/);
-    expect(extractFunction(src, "openCameraStream")).not.toMatch(/ideal: 2560/);
     expect(extractFunction(src, "fileCameraInput")).toMatch(/capture", "environment"/);
   });
 
-  it("shows how few pixels a 1080p crop keeps, and how the still scales that crop", () => {
-    for (const [name, box] of Object.entries(modes)) {
-      const preview = api.coverMappedRect(1920, 1080, box.stage, box.frame);
-      const previous = api.coverMappedRect(3840, 2160, box.stage, box.frame);
-      const previewLong = Math.max(preview.sw, preview.sh);
-      const previousLong = Math.max(previous.sw, previous.sh);
-      expect(previewLong).toBeGreaterThan(400);
-      expect(previousLong).toBeGreaterThan(previewLong * 1.8);
-      const still = api.stillCropFromPreview(1920, 1080, 2560, 1440, preview);
-      expect(Math.max(still.sw, still.sh)).toBeGreaterThan(previewLong * 1.3);
+  function capLongEdge(crop, maxLong) {
+    const long = Math.max(crop.sw, crop.sh);
+    if (long <= maxLong) return crop;
+    const scale = maxLong / long;
+    return { sw: Math.round(crop.sw * scale), sh: Math.round(crop.sh * scale) };
+  }
+
+  it("gives the receipt frame at least 800px across from a one-shot 4K still", () => {
+    const box = modes.receipt;
+    const preview = api.coverMappedRect(1920, 1080, box.stage, box.frame);
+    const from4k = capLongEdge(api.stillCropFromPreview(1920, 1080, 3840, 2160, preview), 2400);
+    const fromMax = capLongEdge(api.stillCropFromPreview(1920, 1080, 4096, 2304, preview), 2400);
+    expect(preview.sw).toBeLessThan(500);
+    expect(from4k.sw).toBeGreaterThanOrEqual(800);
+    expect(fromMax.sw).toBeGreaterThanOrEqual(800);
+    expect(Math.max(from4k.sw, from4k.sh)).toBeLessThanOrEqual(2400);
+    expect(Math.max(fromMax.sw, fromMax.sh)).toBeLessThanOrEqual(2400);
+    for (const [name, frame] of Object.entries(modes)) {
+      const live = api.coverMappedRect(1920, 1080, frame.stage, frame.frame);
+      const old4k = api.coverMappedRect(3840, 2160, frame.stage, frame.frame);
+      const still = capLongEdge(api.stillCropFromPreview(1920, 1080, 3840, 2160, live), 2400);
+      expect(Math.max(old4k.sw, old4k.sh)).toBeGreaterThan(Math.max(live.sw, live.sh));
+      expect(Math.max(still.sw, still.sh)).toBeGreaterThanOrEqual(Math.max(old4k.sw, old4k.sh) - 2);
       expect(name).toBeTruthy();
     }
   });

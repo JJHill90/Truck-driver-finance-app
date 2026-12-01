@@ -16,9 +16,11 @@ describe("A4 camera frame", () => {
     expect(js).toMatch(/haulage-camera-frame/);
     expect(js).toMatch(/width: \{ ideal: 1920 \}/);
     expect(js).toMatch(/height: \{ ideal: 1080 \}/);
-    expect(js).not.toMatch(/ideal: 3840/);
-    expect(js).not.toMatch(/ideal: 2160/);
-    expect(js).toMatch(/CAPTURE_LONG_EDGE = 2560/);
+    const open = js.slice(js.indexOf("async function openCameraStream"), js.indexOf("async function attachCameraStream"));
+    expect(open).not.toMatch(/ideal: 3840/);
+    expect(open).not.toMatch(/ideal: 2160/);
+    expect(js).toMatch(/STILL_PHOTO_LONG_EDGE = 4096/);
+    expect(js).toMatch(/CROPPED_LONG_EDGE = 2400/);
     expect(js).not.toMatch(/max: 2560/);
     expect(js).not.toMatch(/caps\.width\.max/);
   });

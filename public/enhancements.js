@@ -15312,7 +15312,8 @@
     return canvas;
   }
 
-  const CAPTURE_LONG_EDGE = 2560;
+  const STILL_PHOTO_LONG_EDGE = 4096;
+  const CROPPED_LONG_EDGE = 2400;
 
   /**
    * Map the amber-frame crop from the 1080p preview into a higher-resolution
@@ -15369,7 +15370,7 @@
         const maxH = caps && caps.imageHeight && Number(caps.imageHeight.max);
         if (maxW > 0 && maxH > 0) {
           const long = Math.max(maxW, maxH);
-          const scale = long > CAPTURE_LONG_EDGE ? CAPTURE_LONG_EDGE / long : 1;
+          const scale = long > STILL_PHOTO_LONG_EDGE ? STILL_PHOTO_LONG_EDGE / long : 1;
           photoSettings = {
             imageWidth: Math.max(2, Math.round(maxW * scale)),
             imageHeight: Math.max(2, Math.round(maxH * scale)),
@@ -15382,6 +15383,14 @@
     } catch {
       return null;
     }
+  }
+
+  function withTimeout(promise, ms) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("still-timeout")), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
   }
 
   async function waitForLargerFrame(video, beforeLong) {
@@ -15428,23 +15437,35 @@
       closeBitmap(photo);
       if (Math.max(fromPhoto.width, fromPhoto.height) >= 1200) return fromPhoto;
     }
-    let raised = false;
-    if (track && typeof track.applyConstraints === "function") {
-      try {
-        await track.applyConstraints({
-          width: { ideal: 2560 },
-          height: { ideal: 1440 },
-        });
-        raised = true;
-        await waitForLargerFrame(video, previewLong);
-      } catch {
-        raised = false;
+    let attempted = false;
+    let canvas = null;
+    try {
+      if (track && typeof track.applyConstraints === "function") {
+        attempted = true;
+        try {
+          await withTimeout(
+            track.applyConstraints({
+              width: { ideal: 3840 },
+              height: { ideal: 2160 },
+            }),
+            1200
+          );
+          await waitForLargerFrame(video, previewLong);
+        } catch {
+          /* a refused or timed-out bump must not leave the preview at 4K */
+        }
+      }
+      const frame = document.getElementById("receipt-camera-frame");
+      const grabbedCrop = frameCropInVideo(video, frame) || crop;
+      canvas = canvasFromCrop(video, video.videoWidth, video.videoHeight, grabbedCrop);
+    } finally {
+      if (attempted) {
+        await restorePreviewConstraints(track);
+        setTimeout(() => {
+          void restorePreviewConstraints(track);
+        }, 400);
       }
     }
-    const frame = document.getElementById("receipt-camera-frame");
-    const grabbedCrop = frameCropInVideo(video, frame) || crop;
-    const canvas = canvasFromCrop(video, video.videoWidth, video.videoHeight, grabbedCrop);
-    if (raised) await restorePreviewConstraints(track);
     if (Math.max(canvas.width, canvas.height) < 1000 && typeof ImageCapture !== "function") {
       const file = await fileFromCameraInput();
       if (file) {
@@ -15515,9 +15536,9 @@
       }
 
       if (!canvas) canvas = canvasFromCrop(video, videoWidth, videoHeight, crop);
-      canvas = limitCanvasLongEdge(canvas, CAPTURE_LONG_EDGE);
+      canvas = limitCanvasLongEdge(canvas, CROPPED_LONG_EDGE);
       const blob = await new Promise((resolve, reject) => {
-        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not capture photo"))), "image/jpeg", 0.92);
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not capture photo"))), "image/jpeg", 0.9);
       });
       const file = new File([blob], copy.filename(), {
         type: "image/jpeg",
@@ -15730,10 +15751,8 @@
   }
 
   async function openCameraStream() {
-    // The viewfinder stays at 1080p. Opening at 3840×2160, then applying that
-    // size again for focus, made the live picture lag on phones. A4 and long
-    // receipts are the amber frame; the shutter crops that frame and caps the
-    // still at 2560 on the long edge.
+    // The viewfinder stays at 1080p. A 4K preview lagged on phones. The shutter
+    // asks for one full-size still, crops the amber frame, then returns here.
     const hd = {
       audio: false,
       video: {

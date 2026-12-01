@@ -137,7 +137,8 @@ describe("receipt camera focus", () => {
   it("starts a focus hunt on open, on a tap, and before the shutter", () => {
     expect(src).toMatch(/width: \{ ideal: 1920 \}/);
     expect(src).toMatch(/height: \{ ideal: 1080 \}/);
-    expect(src).not.toMatch(/ideal: 3840/);
+    const open = src.slice(src.indexOf("async function openCameraStream"), src.indexOf("async function attachCameraStream"));
+    expect(open).not.toMatch(/ideal: 3840/);
     expect(src).not.toMatch(/max: 2560/);
     expect(src).not.toMatch(/focusMode: \{ ideal: "continuous" \}/);
     expect(src).not.toMatch(/focusDistance/);
@@ -146,7 +147,7 @@ describe("receipt camera focus", () => {
     expect(src).toMatch(/focusCamera\("single-shot"/);
     expect(src).toMatch(/Tap the page if it looks soft/);
     expect(src).toMatch(/receipt-camera-focus-ring/);
-    expect(src).toMatch(/image\/jpeg", 0\.92/);
+    expect(src).toMatch(/image\/jpeg", 0\.9\)/);
     expect(src).toMatch(/limitCanvasLongEdge/);
     expect(css).toMatch(/\.receipt-camera-focus-ring/);
     expect(css).toMatch(/pointer-events:\s*none/);

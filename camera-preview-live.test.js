@@ -71,7 +71,8 @@ describe("live scan preview", () => {
     expect(live.advanced[0].pointsOfInterest[0]).toEqual(point);
     expect(src).toMatch(/width: \{ ideal: 1920 \}/);
     expect(src).toMatch(/height: \{ ideal: 1080 \}/);
-    expect(src).not.toMatch(/ideal: 3840/);
+    const openStream = src.slice(src.indexOf("async function openCameraStream"), src.indexOf("async function attachCameraStream"));
+    expect(openStream).not.toMatch(/ideal: 3840/);
 
     const attach = extractFunction(src, "attachCameraStream");
     expect(attach).not.toMatch(/applyLivePreviewToTrack/);

@@ -157,7 +157,8 @@ describe("scan camera permission check", () => {
     expect(blockedArm).not.toMatch(/fallbackId/);
     expect(src).toMatch(/height: \{ ideal: 1080 \}/);
     expect(src).toMatch(/width: \{ ideal: 1920 \}/);
-    expect(src).not.toMatch(/ideal: 3840/);
+    const openStream = src.slice(src.indexOf("async function openCameraStream"), src.indexOf("async function attachCameraStream"));
+    expect(openStream).not.toMatch(/ideal: 3840/);
     expect(src).not.toMatch(/max: 2560/);
   });
 });
