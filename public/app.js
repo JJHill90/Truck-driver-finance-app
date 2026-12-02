@@ -295,16 +295,24 @@ async function uploadReceiptFile(file) {
     showReceiptPreview(prepared, file.name);
     pickBtn.textContent = "Scanning dollar totals…";
 
-    const result = await apiWithTimeout("/receipts/scan", {
-      method: "POST",
-      body: JSON.stringify({
-        imageBase64: prepared.dataUrl,
-        tesseractImage: prepared.tesseractDataUrl || "",
-        tesseractMime: "image/jpeg",
-        mimeType: prepared.mimeType,
-        filename: file.name,
-      }),
-    });
+    const isPdfUpload = prepared.kind === "pdf" || /\.pdf$/i.test(file.name || "");
+    const result = await apiWithTimeout(
+      "/receipts/scan",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          imageBase64: prepared.dataUrl,
+          tesseractImage: prepared.tesseractDataUrl || "",
+          tesseractMime: "image/jpeg",
+          mimeType: prepared.mimeType,
+          filename: file.name,
+        }),
+      },
+      isPdfUpload ? 35000 : SCAN_TIMEOUT_MS,
+      isPdfUpload
+        ? "Server is busy — your file may still have saved. Check Needs approval before re-uploading."
+        : undefined
+    );
 
     box.classList.remove("hidden");
     const o = result.ocrResult || {};

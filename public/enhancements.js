@@ -51,7 +51,7 @@
     abortController: null,
   };
 
-  const PDF_SCAN_TIMEOUT_MS = 90000; // text-layer save is fast; raster is background
+  const PDF_SCAN_TIMEOUT_MS = 35000; // a few seconds past the server's 25s scan budget
   const MULTIPART_SCAN_MIN = 400000; // ~400 KB JSON → prefer FormData on Firefox
   const NATIVE_PDF_MAX_BYTES = 12 * 1024 * 1024;
 
@@ -1439,7 +1439,7 @@
         fetchOpts.signal = controller.signal;
         ocrProgress.startedAt = null;
         latest = null;
-        const timeoutMs = looksPdf ? Math.min(PDF_SCAN_TIMEOUT_MS, 55000) : 55000;
+        const timeoutMs = looksPdf ? PDF_SCAN_TIMEOUT_MS : 55000;
 
         try {
           scanTimeoutId = setTimeout(() => {
@@ -3035,6 +3035,13 @@
       );
       const data = await res.json().catch(() => ({}));
       return { status: res.status, data };
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error(
+          "Server is busy — your file may still have saved. Check Needs approval before re-uploading."
+        );
+      }
+      throw err;
     } finally {
       clearTimeout(timer);
     }
