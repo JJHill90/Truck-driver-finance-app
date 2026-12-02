@@ -4199,7 +4199,39 @@ async function runDeferredPdfRaster(req, receiptId, purpose) {
 }
 
 // --- Receipts ------------------------------------------------------------
+const { SCAN_RESPONSE_BUDGET_MS, runWithinScanBudget } = require("./lib/scan-budget");
 const scanInflight = new Set();
+
+function extractForScan(...args) {
+  const hook = global.__haulageExtractReceiptData;
+  if (typeof hook === "function") return hook(...args);
+  return extractReceiptData(...args);
+}
+
+function pendingScanOcr(purpose) {
+  return {
+    documentType: purpose === "income" ? "income" : "expense",
+    amount: null,
+    confidence: "low",
+    ocrSource: "pending",
+    ocrPending: true,
+    notes: purpose === "income" ? "Reading the document…" : "Receipt saved. Still reading the document…",
+    rawText: "",
+  };
+}
+
+function applyLateScan(req, receiptId, payload) {
+  if (!receiptId || !payload || !payload.ocrResult) return;
+  const records = getRecords(req);
+  const live = (records.receipts || []).find((row) => row && row.id === receiptId);
+  if (!live) return;
+  const ocr = payload.ocrResult;
+  ocr.ocrPending = Boolean(payload.wantsRaster);
+  live.ocrResult = ocr;
+  if (payload.labeledName) live.filename = payload.labeledName;
+  persist(req);
+  if (payload.wantsRaster) scheduleDeferredPdfRaster(req, receiptId, payload.scanPurpose || live.purpose);
+}
 api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
   try {
     if (!req.user) {
@@ -4259,139 +4291,210 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
     const scanAbort = new AbortController();
     const scanStarted = Date.now();
     const scanTimer = setTimeout(() => scanAbort.abort(), 50000);
+    let responseSettled = false;
     const onClientGone = () => {
+      if (responseSettled) return;
       if (!res.writableEnded) scanAbort.abort();
     };
     // req "close" also fires once the body has been read, which aborted every
     // scan before Tesseract ran. Abort only if the client drops the response.
     res.on("close", onClientGone);
-    let ocrResult;
-    try {
-      ocrResult = await extractReceiptData(openaiForReq(req), imageBase64, mimeType, filename, {
-        purpose: ocrPurpose,
-        signal: scanAbort.signal,
-        tesseractImage: upload.tesseractImage || "",
-        tesseractMime: upload.tesseractMime || mimeType,
-        product: productOf(req),
-      });
-    } catch (err) {
-      ocrResult = {
-        documentType: ocrPurpose === "income" ? "income" : "expense",
-        amount: null,
-        confidence: "low",
-        ocrSource: "unreadable",
-        notes: "Couldn't read this receipt, try again or enter manually",
-        ocrError: scanAbort.signal.aborted ? "timeout" : "failed",
-        rawText: "",
-      };
-    } finally {
-      clearTimeout(scanTimer);
-      res.off("close", onClientGone);
-      scanInflight.delete(scanKey);
-      const bytes = Math.round((String(imageBase64).length * 3) / 4);
-      recordScan({
-        product: productOf(req),
-        ok: Boolean(ocrResult && ocrResult.amount) && ocrResult.ocrSource !== "unreadable",
-        errorType: (ocrResult && ocrResult.ocrError) || "",
-        durationMs: Date.now() - scanStarted,
-        bytes,
-        mime: mimeType,
-      });
-    }
+    const saved = { id: null };
+    const budgetMs = Number(process.env.SCAN_RESPONSE_BUDGET_MS) || SCAN_RESPONSE_BUDGET_MS;
 
-    // Text-layer extract already ran inside extractReceiptData. Only parse
-    // again when that pass left no rawText (avoids a second pdf-parse stall).
-    const isPdf = mimeType === "application/pdf" || /\.pdf$/i.test(filename || "");
-    if (isPdf && !ocrResult.rawText) {
-      try {
-        const fullText = await extractPdfText(imageBase64);
-        if (fullText) ocrResult.rawText = fullText;
-      } catch (e) {
-        console.warn("PDF full-text extraction failed:", e.message);
-      }
-    }
+    const outcome = await runWithinScanBudget(
+      async () => {
+        let ocrResult;
+        try {
+          ocrResult = await extractForScan(openaiForReq(req), imageBase64, mimeType, filename, {
+            purpose: ocrPurpose,
+            signal: scanAbort.signal,
+            tesseractImage: upload.tesseractImage || "",
+            tesseractMime: upload.tesseractMime || mimeType,
+            product: productOf(req),
+          });
+        } catch (err) {
+          ocrResult = {
+            documentType: ocrPurpose === "income" ? "income" : "expense",
+            amount: null,
+            confidence: "low",
+            ocrSource: "unreadable",
+            notes: "Couldn't read this receipt, try again or enter manually",
+            ocrError: scanAbort.signal.aborted ? "timeout" : "failed",
+            rawText: "",
+          };
+        } finally {
+          const bytes = Math.round((String(imageBase64).length * 3) / 4);
+          recordScan({
+            product: productOf(req),
+            ok: Boolean(ocrResult && ocrResult.amount) && ocrResult.ocrSource !== "unreadable",
+            errorType: (ocrResult && ocrResult.ocrError) || "",
+            durationMs: Date.now() - scanStarted,
+            bytes,
+            mime: mimeType,
+          });
+        }
 
-    // Image-only PDFs still need MuPDF + Tesseract, but that work must not
-    // hold the Android WebView open. Save + return on the text layer first;
-    // raster runs in the background and the client can poll for totals.
-    const wantsRaster = isPdf && shouldRasterPdf(ocrResult, ocrPurpose, ocrResult.rawText);
-    if (wantsRaster) {
-      ocrResult.ocrPending = true;
-      ocrResult.notes = [
-        ocrResult.notes,
-        ocrPurpose === "income"
-          ? "Reading the document…"
-          : "Receipt saved. Scanned pages are still being read — enter the total if it is blank, or wait a moment.",
-      ]
-        .filter(Boolean)
-        .join(" ");
-    } else if (isPdf && pdfResultNeedsOcr(ocrResult, ocrPurpose)) {
-      console.info("PDF scan: skip raster OCR (usable text layer, no labelled total)");
-    }
+        const isPdf = mimeType === "application/pdf" || /\.pdf$/i.test(filename || "");
+        if (isPdf && !ocrResult.rawText) {
+          try {
+            const fullText = await extractPdfText(imageBase64);
+            if (fullText) ocrResult.rawText = fullText;
+          } catch (e) {
+            console.warn("PDF full-text extraction failed:", e.message);
+          }
+        }
 
-    const enriched = enrichScannedOcr(req, records, ocrResult, ocrPurpose);
-    try {
-      const abr = await lookupAbn(enriched.ocrResult && enriched.ocrResult.vendorAbn);
-      if (abr) applyAbrToOcr(enriched.ocrResult, abr);
-    } catch (err) {
-      console.warn("ABR lookup skipped:", err.message);
-    }
-    const {
-      detectedTotals,
-      componentBreakdown,
-      breakdownKind,
-      compliance,
-      payPeriod,
-      primaryTotal,
-      scanPurpose,
-    } = enriched;
-    Object.assign(ocrResult, enriched.ocrResult);
+        const wantsRaster = isPdf && shouldRasterPdf(ocrResult, ocrPurpose, ocrResult.rawText);
+        if (wantsRaster) {
+          ocrResult.ocrPending = true;
+          ocrResult.notes = [
+            ocrResult.notes,
+            ocrPurpose === "income"
+              ? "Reading the document…"
+              : "Receipt saved. Scanned pages are still being read — enter the total if it is blank, or wait a moment.",
+          ]
+            .filter(Boolean)
+            .join(" ");
+        } else if (isPdf && pdfResultNeedsOcr(ocrResult, ocrPurpose)) {
+          console.info("PDF scan: skip raster OCR (usable text layer, no labelled total)");
+        }
 
-    const scanAmount =
-      labelAmountFromScan(ocrResult, scanPurpose) ?? (primaryTotal ? primaryTotal.amount : null);
-    const labeledName = buildDocumentFilename({
-      date: ocrResult.date,
-      amount: scanAmount,
-      mimeType: mimeType || "image/jpeg",
-      originalFilename: filename || "receipt.jpg",
-    });
-
-    const forceDuplicate = Boolean(upload.forceDuplicate);
-    const duplicateMatches = findDuplicateMatches(
-      records,
-      ocrResult,
-      scanPurpose,
-      primaryTotal ? primaryTotal.amount : null
-    );
-    if (duplicateMatches.length && !forceDuplicate) {
-      res.json(
-        presentScanConfirmJson({
-          possibleDuplicate: true,
-          message: "possible duplicate detected, do you wish to continue with the upload?",
-          matches: duplicateMatches,
+        const enriched = enrichScannedOcr(req, getRecords(req), ocrResult, ocrPurpose);
+        try {
+          const abr = await lookupAbn(enriched.ocrResult && enriched.ocrResult.vendorAbn);
+          if (abr) applyAbrToOcr(enriched.ocrResult, abr);
+        } catch (err) {
+          console.warn("ABR lookup skipped:", err.message);
+        }
+        const {
+          detectedTotals,
+          componentBreakdown,
+          breakdownKind,
+          compliance,
+          payPeriod,
+          primaryTotal,
+          scanPurpose,
+        } = enriched;
+        Object.assign(ocrResult, enriched.ocrResult);
+        const scanAmount =
+          labelAmountFromScan(ocrResult, scanPurpose) ?? (primaryTotal ? primaryTotal.amount : null);
+        const labeledName = buildDocumentFilename({
+          date: ocrResult.date,
+          amount: scanAmount,
+          mimeType: mimeType || "image/jpeg",
+          originalFilename: filename || "receipt.jpg",
+        });
+        const forceDuplicate = Boolean(upload.forceDuplicate);
+        const duplicateMatches = findDuplicateMatches(
+          getRecords(req),
+          ocrResult,
+          scanPurpose,
+          primaryTotal ? primaryTotal.amount : null
+        );
+        return {
           ocrResult,
           detectedTotals,
           componentBreakdown,
           breakdownKind,
           compliance,
-          payPeriod: payPeriod || null,
-          ocrPending: Boolean(ocrResult.ocrPending),
+          payPeriod,
+          primaryTotal,
+          scanPurpose,
+          labeledName,
+          duplicateMatches,
+          wantsRaster,
+          forceDuplicate,
+        };
+      },
+      {
+        budgetMs,
+        onTimeout() {
+          responseSettled = true;
+          const placeholder = pendingScanOcr(ocrPurpose);
+          const receipt = storage.addReceipt(getRecords(req), {
+            source: "scan",
+            purpose: ocrPurpose,
+            filename: filename || "receipt",
+            mimeType: mimeType || "image/jpeg",
+            dataUrl: imageBase64,
+            ocrResult: placeholder,
+          });
+          saved.id = receipt.id;
+          persist(req);
+          if (!res.writableEnded) {
+            res.json(
+              presentScanConfirmJson({
+                receipt: {
+                  id: receipt.id,
+                  filename: receipt.filename,
+                  mimeType: receipt.mimeType,
+                  purpose: receipt.purpose,
+                  hasImage: Boolean(receipt.imagePath),
+                },
+                ocrResult: placeholder,
+                detectedTotals: [],
+                ocrPending: true,
+              })
+            );
+          }
+          return receipt.id;
+        },
+        onLate(payload) {
+          applyLateScan(req, saved.id, payload);
+        },
+        onLateError() {
+          applyLateScan(req, saved.id, {
+            ocrResult: {
+              documentType: ocrPurpose === "income" ? "income" : "expense",
+              amount: null,
+              confidence: "low",
+              ocrSource: "unreadable",
+              ocrPending: false,
+              notes: "Couldn't read this receipt, try again or enter manually",
+              rawText: "",
+            },
+          });
+        },
+        onWorkDone() {
+          clearTimeout(scanTimer);
+          res.off("close", onClientGone);
+          scanInflight.delete(scanKey);
+        },
+      }
+    );
+
+    if (outcome.timedOut) return;
+    responseSettled = true;
+    const payload = outcome.value;
+    if (payload.duplicateMatches.length && !payload.forceDuplicate) {
+      res.json(
+        presentScanConfirmJson({
+          possibleDuplicate: true,
+          message: "possible duplicate detected, do you wish to continue with the upload?",
+          matches: payload.duplicateMatches,
+          ocrResult: payload.ocrResult,
+          detectedTotals: payload.detectedTotals,
+          componentBreakdown: payload.componentBreakdown,
+          breakdownKind: payload.breakdownKind,
+          compliance: payload.compliance,
+          payPeriod: payload.payPeriod || null,
+          ocrPending: Boolean(payload.ocrResult.ocrPending),
         })
       );
       return;
     }
-
-    const receipt = storage.addReceipt(records, {
+    const receipt = storage.addReceipt(getRecords(req), {
       source: "scan",
-      purpose: scanPurpose,
-      filename: labeledName,
+      purpose: payload.scanPurpose,
+      filename: payload.labeledName,
       mimeType: mimeType || "image/jpeg",
       dataUrl: imageBase64,
-      ocrResult,
+      ocrResult: payload.ocrResult,
     });
     persist(req);
-    if (wantsRaster && receipt && receipt.id) {
-      scheduleDeferredPdfRaster(req, receipt.id, scanPurpose);
+    if (payload.wantsRaster && receipt && receipt.id) {
+      scheduleDeferredPdfRaster(req, receipt.id, payload.scanPurpose);
     }
     res.json(
       presentScanConfirmJson({
@@ -4402,15 +4505,15 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
           purpose: receipt.purpose,
           hasImage: Boolean(receipt.imagePath),
         },
-        ocrResult,
-        detectedTotals,
-        componentBreakdown,
-        breakdownKind,
-        compliance,
-        payPeriod: payPeriod || null,
+        ocrResult: payload.ocrResult,
+        detectedTotals: payload.detectedTotals,
+        componentBreakdown: payload.componentBreakdown,
+        breakdownKind: payload.breakdownKind,
+        compliance: payload.compliance,
+        payPeriod: payload.payPeriod || null,
         possibleDuplicate: false,
-        matches: duplicateMatches,
-        ocrPending: Boolean(ocrResult.ocrPending),
+        matches: payload.duplicateMatches,
+        ocrPending: Boolean(payload.ocrResult.ocrPending),
       })
     );
   } catch (err) {
