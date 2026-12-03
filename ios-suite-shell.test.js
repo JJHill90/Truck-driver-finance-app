@@ -84,6 +84,16 @@ describe("Suite iOS project and Codemagic", () => {
     const parsed = JSON.parse(config);
     expect(parsed.appId).toBe("com.gotaxation.suite");
     expect(parsed.ios.appendUserAgent).toBe("GoTaxationSuiteApp");
+    expect(parsed.ios.deploymentTarget).toBe("15.0");
+    const pbx = fs.readFileSync(
+      path.join(root, "mobile-suite/ios/App/App.xcodeproj/project.pbxproj"),
+      "utf8"
+    );
+    const podfile = fs.readFileSync(path.join(root, "mobile-suite/ios/App/Podfile"), "utf8");
+    expect(pbx).not.toMatch(/IPHONEOS_DEPLOYMENT_TARGET = 14\.0/);
+    expect(pbx).toMatch(/IPHONEOS_DEPLOYMENT_TARGET = 15\.0/);
+    expect(podfile).toMatch(/platform :ios, '15\.0'/);
+    expect(podfile).toMatch(/IPHONEOS_DEPLOYMENT_TARGET'\] = '15\.0'/);
     expect(parsed.server && parsed.server.url).toBeUndefined();
     expect(privacy).toMatch(/NSPrivacyCollectedDataTypeDeviceID/);
     expect(privacy).toMatch(/NSPrivacyTracking/);

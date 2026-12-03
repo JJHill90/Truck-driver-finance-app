@@ -20,7 +20,8 @@
     "contentInset": "automatic",
     "backgroundColor": "#0b1f33",
     "preferredContentMode": "mobile",
-    "appendUserAgent": "GoTaxationSuiteApp"
+    "appendUserAgent": "GoTaxationSuiteApp",
+    "deploymentTarget": "15.0"
   },
   "plugins": {
     "SplashScreen": {
