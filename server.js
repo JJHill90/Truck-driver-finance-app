@@ -141,6 +141,7 @@ const backup = require("./lib/backup");
 const mail = require("./lib/mail");
 const entitlements = require("./lib/entitlements");
 const billingStripe = require("./lib/billing-stripe");
+const pushDevices = require("./lib/push-devices");
 const accountDelete = require("./lib/account-delete");
 const reviewerDemo = require("./lib/reviewer-demo");
 const { HAULAGE_PR_NUMBER, formatVersionLabel } = require("./lib/version");
@@ -1111,6 +1112,27 @@ api.post("/auth/logout", (req, res) => {
   auth.destroySession(req.sessionToken);
   clearSessionCookie(res, req);
   res.json({ ok: true });
+});
+
+api.get("/push/devices", (req, res) => {
+  if (!req.user) {
+    res.status(401).json({ error: "Sign in to manage reminders." });
+    return;
+  }
+  res.json({ devices: pushDevices.listDevices(req.user) });
+});
+
+api.post("/push/devices", (req, res) => {
+  if (!req.user) {
+    res.status(401).json({ error: "Sign in to manage reminders." });
+    return;
+  }
+  try {
+    const device = pushDevices.saveDevice(req.user, req.body || {});
+    res.json({ ok: true, device });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "Could not save this device." });
+  }
 });
 
 api.get("/first-run-tour", (req, res) => {

@@ -353,6 +353,15 @@ button.title-hub-logout:hover {
 .profile-billing .profile-section-title {
   margin-top: 0;
 }
+/* iOS shell only. The class is added when the Suite app user agent is present. */
+html.ios-suite-shell #billing-upgrade,
+html.ios-suite-shell #billing-upgrade-plus,
+html.ios-suite-shell #billing-manage,
+html.ios-suite-shell #billing-store-note,
+html.ios-suite-shell #billing-price-hint,
+html.ios-suite-shell #enh-billing-modal {
+  display: none !important;
+}
 .profile-billing #billing-status {
   margin: 0 0 4px;
   color: var(--text);

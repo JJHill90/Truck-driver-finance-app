@@ -1,0 +1,63 @@
+# Go Taxation Suite iOS. Signing uses the Codemagic Developer Portal
+# integration named "Codemagic iOS" (App Store Connect API key). No key,
+# certificate, or profile is stored in this repository.
+workflows:
+  suite-ios-testflight:
+    name: Go Taxation Suite iOS TestFlight
+    max_build_duration: 90
+    instance_type: mac_mini_m2
+    working_directory: mobile-suite
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+      cancel_previous_builds: true
+    # Web-only commits do not spend Mac minutes. Start the first build
+    # manually from the Codemagic UI if this file has not changed on main yet.
+    when:
+      changeset:
+        includes:
+          - mobile-suite/**
+          - codemagic.yaml
+    integrations:
+      app_store_connect: Codemagic iOS
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.gotaxation.suite
+      vars:
+        XCODE_WORKSPACE: ios/App/App.xcworkspace
+        XCODE_SCHEME: App
+        BUNDLE_ID: com.gotaxation.suite
+      xcode: latest
+      cocoapods: default
+      node: 20
+    scripts:
+      - name: Install npm dependencies
+        script: npm ci
+      - name: Sync the Capacitor iOS project
+        script: npx cap sync ios
+      - name: Install CocoaPods
+        script: |
+          cd ios/App
+          pod install
+      - name: Apply the App Store signing profiles
+        script: xcode-project use-profiles --project ios/App/App.xcodeproj
+      - name: Set the TestFlight build number
+        script: |
+          cd ios/App
+          agvtool new-version -all "$BUILD_NUMBER"
+      - name: Build the signed IPA
+        script: |
+          xcode-project build-ipa \
+            --workspace "$XCODE_WORKSPACE" \
+            --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
