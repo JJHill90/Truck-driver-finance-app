@@ -3237,6 +3237,23 @@
   }
   window.haulageIsNativeShell = isNativeShell;
 
+  /**
+   * Go Taxation Suite iOS shell only. Android WebViews and desktop/mobile
+   * browsers do not match, so their plan buttons stay as they are.
+   */
+  function isIosShell() {
+    try {
+      const cap = window.Capacitor;
+      if (cap && typeof cap.getPlatform === "function" && cap.getPlatform() === "ios") return true;
+      const ua = String((typeof navigator !== "undefined" && navigator.userAgent) || "");
+      if (/\bGoTaxationSuiteApp\b/i.test(ua) && /iPhone|iPad|iPod/i.test(ua)) return true;
+    } catch {
+      /* ignore */
+    }
+    return false;
+  }
+  window.haulageIsIosShell = isIosShell;
+
   function esc(s) {
     return String(s == null ? "" : s)
       .replace(/&/g, "&amp;")
@@ -4098,19 +4115,32 @@
     const yearly = ent.priceYearlyLabel || fallbackYearlyPrice();
     const plusPrice = ent.plusPriceLabel;
     const plusYearly = ent.plusPriceYearlyLabel;
+    const iosShell = isIosShell();
     if (priceHint) {
-      priceHint.textContent = plusPrice
-        ? `Pro is ${price} or ${yearly}. Pro+ is ${plusPrice} or ${plusYearly} and adds accountant share, extra entity, partnership seat, BAS/GST pack, cloud OCR and priority support.`
-        : `Pro is the paid plan (${price} or ${yearly}). ${trialLabel} extras (share link, cloud OCR, multi-year pack, priority support) can be granted by the primary mod.`;
-      priceHint.classList.toggle(
-        "hidden",
-        Boolean(ent.isAdmin || (ent.isProPlus && !ent.cancelAtPeriodEnd))
-      );
+      if (iosShell) {
+        priceHint.textContent = "";
+        priceHint.classList.add("hidden");
+      } else {
+        priceHint.textContent = plusPrice
+          ? `Pro is ${price} or ${yearly}. Pro+ is ${plusPrice} or ${plusYearly} and adds accountant share, extra entity, partnership seat, BAS/GST pack, cloud OCR and priority support.`
+          : `Pro is the paid plan (${price} or ${yearly}). ${trialLabel} extras (share link, cloud OCR, multi-year pack, priority support) can be granted by the primary mod.`;
+        priceHint.classList.toggle(
+          "hidden",
+          Boolean(ent.isAdmin || (ent.isProPlus && !ent.cancelAtPeriodEnd))
+        );
+      }
     }
 
     const nativeShell = isNativeShell();
     const storeNote = byId("billing-store-note");
-    if (storeNote) storeNote.classList.toggle("hidden", !nativeShell);
+    if (storeNote) {
+      if (iosShell) {
+        storeNote.textContent = "";
+        storeNote.classList.add("hidden");
+      } else {
+        storeNote.classList.toggle("hidden", !nativeShell);
+      }
+    }
 
     const paidLive =
       ent.hasStripeSubscription &&
@@ -4119,7 +4149,7 @@
       // Paid Pro checkout — website only. Native shells must not start Stripe
       // (Apple 3.1.1 / Play Billing). Subscribe from a browser.
       const hideUpgrade =
-        nativeShell || ent.isAdmin || ent.planGrant === "pro_plus" || ent.isProPlus || paidLive;
+        iosShell || nativeShell || ent.isAdmin || ent.planGrant === "pro_plus" || ent.isProPlus || paidLive;
       if (hideUpgrade) {
         upgradeBtn.classList.add("hidden");
       } else {
@@ -4129,7 +4159,7 @@
     }
     const plusBtn = byId("billing-upgrade-plus");
     if (plusBtn) {
-      const canBuyPlus = Boolean(plusPrice) && !ent.isAdmin && !ent.isProPlus && !nativeShell;
+      const canBuyPlus = Boolean(plusPrice) && !ent.isAdmin && !ent.isProPlus && !nativeShell && !iosShell;
       plusBtn.classList.toggle("hidden", !canBuyPlus);
       plusBtn.textContent = paidLive ? "Upgrade to Pro+" : "Start Pro+";
     }
@@ -4151,7 +4181,8 @@
       const likelyCustomer =
         ent.hasStripeCustomer ||
         ["active", "past_due", "canceled", "trialing"].includes(String(ent.subscriptionStatus || ""));
-      if (likelyCustomer && !ent.isAdmin && ent.hasStripeCustomer) manageBtn.classList.remove("hidden");
+      if (iosShell) manageBtn.classList.add("hidden");
+      else if (likelyCustomer && !ent.isAdmin && ent.hasStripeCustomer) manageBtn.classList.remove("hidden");
       else manageBtn.classList.add("hidden");
     }
 
@@ -4164,26 +4195,27 @@
     const pdfBtn = byId("download-report-pdf");
     const jsonBtn = byId("export-report");
     const pro = ent && ent.isPro;
+    const lockedTitle = isIosShell()
+      ? "Not available in this version of the app."
+      : `Pro feature — upgrade for ${fallbackMonthlyPrice()} or ${fallbackYearlyPrice()}`;
     // Keep locked actions clickable so Free users get the upgrade prompt.
     if (pdfBtn) {
       pdfBtn.disabled = false;
-      pdfBtn.title = pro
-        ? "Download accountant-ready PDF"
-        : `Pro feature — upgrade for ${fallbackMonthlyPrice()} or ${fallbackYearlyPrice()}`;
+      pdfBtn.title = pro ? "Download accountant-ready PDF" : lockedTitle;
       pdfBtn.classList.toggle("billing-locked", !pro);
     }
     if (jsonBtn) {
       jsonBtn.disabled = false;
-      jsonBtn.title = pro
-        ? "Export JSON for your accountant"
-        : `Pro feature — upgrade for ${fallbackMonthlyPrice()} or ${fallbackYearlyPrice()}`;
+      jsonBtn.title = pro ? "Export JSON for your accountant" : lockedTitle;
       jsonBtn.classList.toggle("billing-locked", !pro);
     }
     document.querySelectorAll('.nav-btn[data-view="forecast"]').forEach((btn) => {
       btn.classList.toggle("billing-locked", !pro);
       btn.title = pro
         ? ""
-        : `Forecast is free to browse. Live numbers unlock with Pro (${fallbackMonthlyPrice()} or ${fallbackYearlyPrice()})`;
+        : isIosShell()
+          ? "Not available in this version of the app."
+          : `Forecast is free to browse. Live numbers unlock with Pro (${fallbackMonthlyPrice()} or ${fallbackYearlyPrice()})`;
     });
   }
 
@@ -4240,6 +4272,7 @@
 
   /** One Pro upgrade prompt per calendar month, only after halfway free uploads. */
   function maybeSoftWarnUploads(ent) {
+    if (isIosShell()) return;
     if (!ent || ent.isPro || !ent.softWarning) return;
     if (hasShownSoftWarn(ent)) return;
     markSoftWarnShown(ent);
@@ -4265,7 +4298,7 @@
         updatePlanBadges(cachedEntitlements);
       }
       const manageBtn = byId("billing-manage");
-      if (manageBtn && me.user && me.user.hasStripeCustomer && !me.user.isAdmin) {
+      if (manageBtn && me.user && me.user.hasStripeCustomer && !me.user.isAdmin && !isIosShell()) {
         manageBtn.classList.remove("hidden");
       }
     } catch {
@@ -4308,6 +4341,7 @@
 
   function startBrowseLinger(view) {
     cancelBrowseLinger();
+    if (isIosShell()) return;
     if (window.__haulageTourActive) return;
     if (view !== "forecast" && view !== "report") return;
     if (cachedEntitlements && cachedEntitlements.isPro) return;
@@ -4398,6 +4432,12 @@
     markBrowsePrompted(data && data.view);
     const existing = document.getElementById("enh-billing-modal");
     if (existing) existing.remove();
+    if (isIosShell()) {
+      const msg = "This is not available in this version of the app.";
+      if (window.toast) window.toast(msg);
+      setBillingMessage(msg, false);
+      return;
+    }
     if (isNativeShell()) {
       const msg =
         (data && data.error ? `${data.error} ` : "") +
@@ -4478,6 +4518,10 @@
   window.haulagePromptUpgrade = promptUpgrade;
 
   async function startCheckout(interval = "month", plan = "pro") {
+    if (isIosShell()) {
+      setBillingMessage("This is not available in this version of the app.", false);
+      return;
+    }
     if (isNativeShell()) {
       setBillingMessage(
         "Subscribe on the website (Stripe). This app listing does not sell in-app purchases.",
@@ -4504,6 +4548,7 @@
   }
 
   async function openBillingPortal() {
+    if (isIosShell()) return;
     setBillingMessage("Opening billing portal…");
     try {
       const data = await apiPost("/billing/portal", {});

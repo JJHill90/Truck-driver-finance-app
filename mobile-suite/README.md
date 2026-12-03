@@ -1,6 +1,6 @@
 # Go Taxation Suite — mobile shell (Capacitor)
 
-Second store listing. Native Android (and later iOS) wrapper around the
+Second store listing. Native Android wrapper, and an iOS shell, around the
 **hosted** web app. Keep the Play load URL on
 `https://go-taxation-suite.onrender.com/suite/` until
 `https://gotaxationsuite.com/suite/` is live (Render custom domain + DNS).
@@ -10,15 +10,17 @@ Official marketing / Privacy / Terms / Support: `https://gotaxationsuite.com/`
 Do **not** reuse Driver Hub’s application id (`com.haulagefinance.app`).
 This shell is `com.gotaxation.suite`.
 
-Auth, uploads, OCR and ledgers stay on the Suite Render service. This
-folder only packages a WebView + Play Store / sideload build.
+Auth, uploads, OCR and ledgers stay on the Suite Render service. Android
+is the Play WebView. The iOS shell is described in [`ios/README.md`](ios/README.md).
 
 ## Prerequisites
 
 - Node 20+
 - Android Studio (Android SDK + a device or emulator)
-- For iOS: a Mac with Xcode — `npx cap sync ios && npx cap open ios`.
-  Camera / export-compliance keys are already in `ios/App/App/Info.plist`.
+- iOS builds run on Codemagic (`codemagic.yaml` at the repo root). There is
+  no local Xcode requirement. See [`ios/README.md`](ios/README.md). The shell
+  adds a document scanner, Face ID unlock, optional BAS reminders, and an
+  offline screen. Stripe upgrade buttons are hidden in that app.
 
 ## Quick start (Android)
 
