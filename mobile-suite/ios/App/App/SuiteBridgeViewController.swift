@@ -61,25 +61,17 @@ final class SuiteNavigationProxy: NSObject, WKNavigationDelegate {
         forward?.webViewWebContentProcessDidTerminate?(webView)
     }
 
+    /// Grant camera/mic for the web view. Do not forward this through the
+    /// WKNavigationDelegate existential: Xcode 27 resolves that call to a
+    /// different handler of type `@MainActor @Sendable () -> Void`.
     @available(iOS 15.0, *)
     func webView(
-        _ webView: WKWebView,
-        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-        initiatedByFrame frame: WKFrameInfo,
-        type: WKMediaCaptureType,
+        _: WKWebView,
+        requestMediaCapturePermissionFor _: WKSecurityOrigin,
+        initiatedByFrame _: WKFrameInfo,
+        type _: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        if let forward = forward,
-           forward.responds(to: #selector(webView(_:requestMediaCapturePermissionFor:initiatedByFrame:type:decisionHandler:))) {
-            forward.webView?(
-                webView,
-                requestMediaCapturePermissionFor: origin,
-                initiatedByFrame: frame,
-                type: type,
-                decisionHandler: decisionHandler
-            )
-            return
-        }
         decisionHandler(.grant)
     }
 }
