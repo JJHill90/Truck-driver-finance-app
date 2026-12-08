@@ -94,6 +94,8 @@ describe("Suite iOS project and Codemagic", () => {
     expect(pbx).toMatch(/IPHONEOS_DEPLOYMENT_TARGET = 15\.0/);
     expect(podfile).toMatch(/platform :ios, '15\.0'/);
     expect(podfile).toMatch(/IPHONEOS_DEPLOYMENT_TARGET'\] = '15\.0'/);
+    expect(bridge).toMatch(/decisionHandler\(\.grant\)/);
+    expect(bridge).not.toMatch(/requestMediaCapturePermissionFor: origin/);
     expect(parsed.server && parsed.server.url).toBeUndefined();
     expect(privacy).toMatch(/NSPrivacyCollectedDataTypeDeviceID/);
     expect(privacy).toMatch(/NSPrivacyTracking/);
