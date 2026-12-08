@@ -74,13 +74,17 @@ enum SuiteImage {
         return .vga640x480
     }
 
+    /// Pick a size the active format actually supports. Prefer a long edge of
+    /// 1920 or less. If every listed size is larger, use the smallest and let
+    /// jpeg1080p scale the still down.
     static func cappedPhotoDimensions(_ choices: [CMVideoDimensions]) -> CMVideoDimensions? {
         func area(_ item: CMVideoDimensions) -> Int {
             Int(item.width) * Int(item.height)
         }
-        let capped = choices.filter { max(Int($0.width), Int($0.height)) <= maxEdge }
+        let usable = choices.filter { $0.width > 0 && $0.height > 0 }
+        let capped = usable.filter { max(Int($0.width), Int($0.height)) <= maxEdge }
         if let best = capped.max(by: { area($0) < area($1) }) { return best }
-        return choices.min(by: { area($0) < area($1) })
+        return usable.min(by: { area($0) < area($1) })
     }
 }
 
@@ -424,6 +428,7 @@ final class SuiteCameraFallbackController: UIViewController, AVCapturePhotoCaptu
     private let session = AVCaptureSession()
     private let output = AVCapturePhotoOutput()
     private var preview: AVCaptureVideoPreviewLayer?
+    private var cappedDimensions: CMVideoDimensions?
     private var finished = false
 
     override func viewDidLoad() {
@@ -472,11 +477,21 @@ final class SuiteCameraFallbackController: UIViewController, AVCapturePhotoCaptu
         session.addInput(input)
         if session.canAddOutput(output) {
             session.addOutput(output)
-            output.isHighResolutionCaptureEnabled = false
         }
         let preset = SuiteImage.receiptSessionPreset(for: session)
         if session.canSetSessionPreset(preset) {
             session.sessionPreset = preset
+        }
+        if #available(iOS 16.0, *) {
+            // The supported list is on the active format, not the photo output.
+            // Set the output ceiling before the session starts.
+            let choices = device.activeFormat.supportedMaxPhotoDimensions
+            if let pick = SuiteImage.cappedPhotoDimensions(choices) {
+                output.maxPhotoDimensions = pick
+                cappedDimensions = pick
+            }
+        } else {
+            output.isHighResolutionCaptureEnabled = false
         }
         session.commitConfiguration()
         let layer = AVCaptureVideoPreviewLayer(session: session)
@@ -495,10 +510,11 @@ final class SuiteCameraFallbackController: UIViewController, AVCapturePhotoCaptu
 
     @objc private func shutterTapped() {
         let settings = AVCapturePhotoSettings()
-        if #available(iOS 16.0, *) {
-            if let pick = SuiteImage.cappedPhotoDimensions(output.supportedMaxPhotoDimensions) {
-                settings.maxPhotoDimensions = pick
-            }
+        if #available(iOS 16.0, *),
+           let cap = cappedDimensions,
+           cap.width > 0,
+           cap.height > 0 {
+            settings.maxPhotoDimensions = cap
         } else {
             settings.isHighResolutionPhotoEnabled = false
         }

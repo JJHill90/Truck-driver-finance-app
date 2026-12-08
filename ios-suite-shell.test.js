@@ -51,6 +51,8 @@ describe("Suite iOS shell bridge", () => {
     expect(plugin).not.toMatch(/hd4K3840x2160/);
     expect(plugin).not.toMatch(/3840/);
     expect(plugin).not.toMatch(/\.photo/);
+    expect(plugin).toMatch(/activeFormat\.supportedMaxPhotoDimensions/);
+    expect(plugin).not.toMatch(/output\.supportedMaxPhotoDimensions/);
     expect(plugin).toMatch(/isHighResolutionCaptureEnabled = false/);
   });
 
