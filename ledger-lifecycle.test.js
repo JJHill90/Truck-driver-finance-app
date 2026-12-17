@@ -76,6 +76,18 @@ describe("ledger-lifecycle soft-delete", () => {
     expect(records.income[0].restoredBy).toBe("Haulage_Admin");
   });
 
+  it("treats a second delete as success", () => {
+    const records = makeRecords();
+    const first = softDeleteEntry(records, "expense", "e1", { username: "dave" });
+    expect(first.ok).toBe(true);
+    expect(first.alreadyDeleted).toBeUndefined();
+    const second = softDeleteEntry(records, "expense", "e1", { username: "dave" });
+    expect(second.ok).toBe(true);
+    expect(second.alreadyDeleted).toBe(true);
+    expect(second.code).toBeUndefined();
+    expect(isDeleted(records.expenses[0])).toBe(true);
+  });
+
   it("restore is idempotent when the entry is already active", () => {
     const records = makeRecords();
     const again = restoreEntry(records, "income", "i1", { username: "dave" });

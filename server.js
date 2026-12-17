@@ -646,10 +646,20 @@ function assertCanUpload(req, res) {
   return null;
 }
 
+/**
+ * Same Pro resolution the rest of Hub uses: paid/trial/past_due Pro, Pro+,
+ * and the primary mod. Forecast and the PDF export share this gate.
+ */
+function proFeatureOpen(ent, username) {
+  if (ent && (ent.isPro || ent.isAdmin || ent.canUseForecast)) return true;
+  if (username && auth.isAdminUser(username)) return true;
+  return false;
+}
+
 /** Soft gate: Pro-only features (402 + PRO_REQUIRED). */
 function assertProFeature(req, res, feature) {
   const ent = resolveReqEntitlements(req);
-  if (ent.isPro) return ent;
+  if (proFeatureOpen(ent, req.user)) return ent;
   res.status(402).json(entitlements.proFeatureBlockedPayload(feature, ent));
   return null;
 }
@@ -3809,9 +3819,9 @@ api.post("/expenses/reconcile", (req, res) => {
   });
 });
 
-api.delete("/expenses/:id", (req, res) => {
+function deleteOwnLedgerEntry(req, res, type) {
   const records = getRecords(req);
-  const result = softDeleteEntry(records, "expense", req.params.id, {
+  const result = softDeleteEntry(records, type, req.params.id, {
     username: sessionUsername(req),
   });
   if (!result.ok) {
@@ -3819,8 +3829,16 @@ api.delete("/expenses/:id", (req, res) => {
     res.status(status).json({ ok: false, error: result.error, code: result.code });
     return;
   }
-  persist(req);
-  res.json({ ok: true, softDeleted: true });
+  if (!result.alreadyDeleted) persist(req);
+  res.json({
+    ok: true,
+    softDeleted: true,
+    alreadyDeleted: Boolean(result.alreadyDeleted),
+  });
+}
+
+api.delete("/expenses/:id", (req, res) => {
+  deleteOwnLedgerEntry(req, res, "expense");
 });
 
 /** Owner restore — soft-deleted expenses can leave gallery photos with no ledger row. */
@@ -3997,17 +4015,7 @@ api.post("/income/reconcile", (req, res) => {
 });
 
 api.delete("/income/:id", (req, res) => {
-  const records = getRecords(req);
-  const result = softDeleteEntry(records, "income", req.params.id, {
-    username: sessionUsername(req),
-  });
-  if (!result.ok) {
-    const status = result.code === "reconciled" ? 409 : result.code === "not_found" ? 404 : 400;
-    res.status(status).json({ ok: false, error: result.error, code: result.code });
-    return;
-  }
-  persist(req);
-  res.json({ ok: true, softDeleted: true });
+  deleteOwnLedgerEntry(req, res, "income");
 });
 
 /** Owner restore — soft-deleted income can leave gallery photos with no ledger row. */
@@ -5015,10 +5023,10 @@ api.get("/receipts/:id/file", (req, res) => {
     return;
   }
   res.setHeader("Content-Type", info.mime);
-  if (req.query.download) {
-    const downloadName = String(receipt.filename || info.filename || "document").replace(/"/g, "");
-    res.setHeader("Content-Disposition", `attachment; filename="${downloadName}"`);
-  }
+  const downloadName = String(receipt.filename || info.filename || "document").replace(/"/g, "");
+  // Preview embeds must stay inline. Only an explicit download saves the file.
+  const disposition = req.query.download ? "attachment" : "inline";
+  res.setHeader("Content-Disposition", `${disposition}; filename="${downloadName}"`);
   res.sendFile(info.filePath);
 });
 
