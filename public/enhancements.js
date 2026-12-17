@@ -315,9 +315,16 @@
       const elapsedEl = el.querySelector(".ocr-progress-elapsed");
       const hint = el.querySelector(".ocr-progress-hint");
       const cancelBtn = el.querySelector(".ocr-progress-cancel");
-      const foundTotal = Number(document.getElementById("scan-confirm-amount")?.value || document.getElementById("income-confirm-amount")?.value);
-      if (title) title.textContent = foundTotal > 0 ? "OCR finished" : "Check the document";
-      if (phase) phase.textContent = foundTotal > 0 ? "Totals are ready to review." : "The total was not read. Enter it from the document.";
+      const domAmount =
+        document.getElementById("scan-confirm-amount")?.value ||
+        document.getElementById("income-confirm-amount")?.value;
+      const readableTotal = (value) => {
+        const n = Number(value);
+        return Number.isFinite(n) && n !== 0;
+      };
+      const foundTotal = [opts.amount, domAmount].some(readableTotal);
+      if (title) title.textContent = foundTotal ? "OCR finished" : "Check the document";
+      if (phase) phase.textContent = foundTotal ? "Totals are ready to review." : "The total was not read. Enter it from the document.";
       if (elapsedEl) elapsedEl.innerHTML = `Took <strong>${formatElapsed(elapsedMs)}</strong>`;
       if (hint) hint.textContent = "";
       if (cancelBtn) cancelBtn.classList.add("hidden");
@@ -1577,11 +1584,14 @@
               suggestedCategory: ocr.suggestedCategory || null,
               vendorAbn: ocr.vendorAbn || null,
               vendor: ocr.vendor || ocr.entity || null,
+              amount: ocr.amount ?? null,
+              date: ocr.date || null,
               vendorNeedsInput: Boolean(ocr.vendorNeedsInput) || !(ocr.vendor || ocr.entity),
               dateNeedsInput: Boolean(ocr.dateNeedsInput) || !ocr.date,
               creditNote: Boolean(ocr.creditNote),
               suggestedCategoryLabel: ocr.suggestedCategoryLabel || "",
               fuelTaxCredit: ocr.fuelTaxCredit || null,
+              fuelType: ocr.fuelType || "",
               vendorUnidentifiedMessage:
                 ocr.vendorUnidentifiedMessage ||
                 "Vendor name cannot be identified — can you add the name of the vendor/shop this receipt is from?",
@@ -1626,7 +1636,15 @@
               window.haulagePromptUpgrade(data);
             }
           }
-          stopOcrProgress();
+          const scanOcr = (data && data.ocrResult) || {};
+          const hintedTotals = (data && data.detectedTotals) || [];
+          const hintedPrimary = (hintedTotals.find((row) => row && row.primary) || hintedTotals[0] || {}).amount;
+          const hintedValues = [hintedPrimary, scanOcr.amount, scanOcr.grossTotal, scanOcr.netPay];
+          const hintedTotal = hintedValues.find((value) => {
+            const n = Number(value);
+            return Number.isFinite(n) && n !== 0;
+          });
+          stopOcrProgress({ amount: hintedTotal });
           scanProgressStopped = true;
           await yieldToUi();
           await new Promise((resolve) => setTimeout(resolve, 40));
@@ -1818,8 +1836,26 @@
         breach: "Outside the allowance",
         within: "Within ATO policy",
       };
-      complianceHtml = `<div class="enh-section enh-compliance enh-status-${esc(comp.status)}">
-          <h4>ATO compliance — ${esc(comp.statusLabel || statusFriendly[comp.status] || "Checked")}</h4>
+      const actionable = (comp.checks || []).filter(
+        (check) => check && check.status && !/^within/.test(String(check.status))
+      );
+      const totalN = Number(data && data.amount);
+      const fieldsReady =
+        Number.isFinite(totalN) &&
+        totalN !== 0 &&
+        data &&
+        data.date &&
+        !data.dateNeedsInput &&
+        (data.vendor || data.entity) &&
+        !data.vendorNeedsInput;
+      let statusKey = comp.status;
+      let statusLabel = comp.statusLabel || statusFriendly[comp.status] || "Checked";
+      if (!actionable.length && (fieldsReady || comp.status === "within_policy")) {
+        statusKey = "within_policy";
+        statusLabel = "Within ATO policy";
+      }
+      complianceHtml = `<div class="enh-section enh-compliance enh-status-${esc(statusKey)}">
+          <h4>ATO compliance — ${esc(statusLabel)}</h4>
           ${checks ? `<ul class="enh-checks">${checks}</ul>` : '<p class="muted">No compliance flags.</p>'}
           <p class="enh-disclaimer">${
             document.body.classList.contains("gotax-suite")
@@ -18350,10 +18386,15 @@
       cat.dataset.ftcWatch = "1";
       cat.addEventListener("change", () => window.haulageAskFuelTaxCredit(box));
     }
-    const suggested = (typeof latest !== "undefined" && latest && latest.suggestedCategory) || "";
+    const remembered = typeof latest !== "undefined" ? latest : null;
+    const suggested = (remembered && remembered.suggestedCategory) || "";
     const category = (cat && cat.value) || suggested || "";
-    const blob = `${category} ${box.textContent || ""}`;
-    if (category !== "fuel" && !/\b(diesel|adblue|fuel)\b/i.test(blob)) return;
+    const fuelType = String(
+      (remembered && remembered.fuelType) || document.getElementById("scan-confirm-fuel")?.value || ""
+    );
+    if (/\b(unleaded|petrol|\bulp\b|\be10\b|ad[\s-]*blue)\b/i.test(fuelType)) return;
+    const diesel = /\b(diesel|distillate)\b/i.test(fuelType);
+    if (!diesel && category !== "fuel") return;
     const field = document.createElement("fieldset");
     field.className = "enh-ftc";
     field.setAttribute("data-ftc-ask", "1");
@@ -18369,10 +18410,12 @@
     litres.step = "0.01";
     litres.placeholder = "Litres of diesel";
     const previewLitres =
-      latest && latest.fuelTaxCredit && Number(latest.fuelTaxCredit.litres) > 0
-        ? String(latest.fuelTaxCredit.litres)
+      diesel && remembered && remembered.fuelTaxCredit && Number(remembered.fuelTaxCredit.litres) > 0
+        ? String(remembered.fuelTaxCredit.litres)
         : "";
-    const fromText = String(box.textContent || "").match(/(\d+(?:\.\d+)?)\s*(?:l|litres)\b/i);
+    const fromText = diesel
+      ? String(box.textContent || "").match(/(\d+(?:\.\d+)?)\s*(?:l|litres)\b/i)
+      : null;
     if (previewLitres) litres.value = previewLitres;
     else if (fromText) litres.value = fromText[1];
     litresLabel.appendChild(litres);

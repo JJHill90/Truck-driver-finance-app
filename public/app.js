@@ -556,13 +556,31 @@ function confidenceHtml(o) {
     .join(", ")}.</p>`;
 }
 
+function isDieselFuelScan(o) {
+  const type = String((o && o.fuelType) || "");
+  if (/\b(diesel|distillate)\b/i.test(type)) return true;
+  if (/\b(unleaded|petrol|\bulp\b|\be10\b|ad[\s-]*blue)\b/i.test(type)) return false;
+  const text = `${(o && o.description) || ""} ${(o && o.vendor) || ""}`.replace(
+    /\bfuel\s+(?:filters?|pumps?|lines?|tanks?|caps?|hoses?)\b/gi,
+    " "
+  );
+  if (/\b(unleaded|petrol|\bulp\b|\be10\b|ad[\s-]*blue)\b/i.test(text) && !/\b(diesel|distillate)\b/i.test(text)) {
+    return false;
+  }
+  return /\b(diesel|distillate)\b/i.test(text);
+}
+
+function showFuelDetailFields(o) {
+  const category = (o && o.suggestedCategory) || "";
+  const type = String((o && o.fuelType) || "");
+  if (category === "fuel" || category === "adblue_fluids") return true;
+  return /\b(diesel|distillate|unleaded|petrol|\bulp\b|\be10\b|ad[\s-]*blue)\b/i.test(type);
+}
+
 function fuelCreditAskHtml(o) {
   if (document.body.classList.contains("gotax-suite")) return "";
-  const blob = `${o.suggestedCategory || ""} ${o.vendor || ""} ${o.description || ""} ${o.notes || ""}`;
+  if (!isDieselFuelScan(o)) return "";
   const litres = o.dieselLitres || (o.fuelTaxCredit && o.fuelTaxCredit.litres) || "";
-  const fuelish =
-    o.suggestedCategory === "fuel" || /\b(diesel|adblue|fuel)\b/i.test(blob) || Number(litres) > 0;
-  if (!fuelish) return "";
   return `
     <fieldset class="enh-ftc" data-ftc-ask="1">
       <legend>Fuel tax credit (BAS 7D)</legend>
@@ -653,7 +671,7 @@ function renderReceiptTotalConfirm(box) {
       <label>Payment<input type="text" id="scan-confirm-pay" value="${escapeHtml(o.paymentMethod || "")}" placeholder="Visa / EFTPOS / cash" /></label>
       <label>Receipt no.<input type="text" id="scan-confirm-receipt" value="${escapeHtml(o.receiptNumber || "")}" /></label>
       ${
-        o.suggestedCategory === "fuel" || o.fuelType || o.dieselLitres
+        showFuelDetailFields(o)
           ? `<label>Fuel type<input type="text" id="scan-confirm-fuel" value="${escapeHtml(o.fuelType || "")}" /></label>
       <label>Litres<input type="number" id="scan-confirm-litres" step="0.01" min="0" value="${o.dieselLitres ?? ""}" /></label>`
           : ""
