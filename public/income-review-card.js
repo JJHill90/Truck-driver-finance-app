@@ -134,11 +134,11 @@
               ${type === "salary_wages" ? "" : option("salary_wages", "Salary & wages", type)}
             </select>
           </label>
-          <label>Gross ($)<input type="number" id="income-confirm-gross" step="0.01" min="0" value="${esc(doc.grossTotal ?? primary ?? "")}" /></label>
-          <label>GST ($)<input type="number" id="income-confirm-gst" step="0.01" min="0" value="${doc.gstAmount ?? doc.gst ?? ""}" /></label>
+          <label>Gross ($)<input type="number" id="income-confirm-gross" step="0.01" value="${esc(doc.grossTotal ?? primary ?? "")}" /></label>
+          <label>GST ($)<input type="number" id="income-confirm-gst" step="0.01" value="${doc.gstAmount ?? doc.gst ?? ""}" /></label>
           <input type="hidden" id="income-confirm-taxable" value="${esc(doc.taxableIncome ?? "")}" />
           <label class="scan-confirm-amount-label">Net ($)
-            <input type="number" id="income-confirm-amount" step="0.01" min="0" value="${esc(doc.netPay ?? primary ?? "")}" required />
+            <input type="number" id="income-confirm-amount" step="0.01" value="${esc(doc.netPay ?? primary ?? "")}" required />
           </label>
           <label>Description<input type="text" id="income-confirm-description" value="${esc(doc.description || "")}" /></label>
           <label class="checkbox span-2"><input type="checkbox" id="income-confirm-gst-reg" ${doc.gstRegistered ? "checked" : ""} /> GST registered</label>

@@ -2156,6 +2156,70 @@
     box.appendChild(buildPanel(latest));
     paintScanMealNote(box);
     gateExpenseConfirmVendor(box);
+    box.querySelectorAll(
+      "#scan-confirm-amount, #scan-confirm-gst, #income-confirm-amount, #income-confirm-gross, #income-confirm-gst, #income-confirm-taxable"
+    ).forEach((el) => el.removeAttribute("min"));
+    allowNegativeCreditNote(box);
+  }
+
+  /**
+   * app.js refuses amount <= 0, so a credit note never saves. Capture the
+   * click first and save the negative total (and its negative GST) ourselves.
+   */
+  function allowNegativeCreditNote(box) {
+    if (!box || box.dataset.negCredit) return;
+    box.dataset.negCredit = "1";
+    box.addEventListener(
+      "click",
+      (event) => {
+        const btn = event.target && event.target.closest && event.target.closest(
+          "#scan-confirm-yes, #scan-confirm-apply, #income-confirm-yes"
+        );
+        if (!btn || !box.contains(btn)) return;
+        const isIncome = btn.id === "income-confirm-yes";
+        const amount = Number(
+          document.getElementById(isIncome ? "income-confirm-amount" : "scan-confirm-amount")?.value
+        );
+        if (!Number.isFinite(amount) || amount >= 0) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        void saveNegativeCreditNote(isIncome, btn.id === "scan-confirm-apply");
+      },
+      true
+    );
+  }
+
+  async function saveNegativeCreditNote(isIncome, showDetails) {
+    const pending = typeof pendingReceiptConfirm !== "undefined" ? pendingReceiptConfirm : null;
+    if (!pending || typeof api !== "function") return;
+    const payload = isIncome
+      ? typeof readIncomeScanConfirmPayload === "function"
+        ? readIncomeScanConfirmPayload()
+        : null
+      : typeof readScanConfirmPayload === "function"
+        ? readScanConfirmPayload(showDetails)
+        : null;
+    if (!payload || !Number.isFinite(payload.amount) || payload.amount === 0) {
+      if (typeof toast === "function") toast("Enter the credit note as a negative amount.");
+      return;
+    }
+    const result = await api(`/receipts/${pending.receiptId}/confirm`, {
+      method: "POST",
+      body: JSON.stringify({
+        confirmed: true,
+        purpose: isIncome ? "income" : "expense",
+        ...payload,
+      }),
+    });
+    globalThis.pendingReceiptConfirm = null;
+    const entry = result && result.entry;
+    if (isIncome && typeof globalThis.afterIncomeSaved === "function") {
+      await globalThis.afterIncomeSaved(entry, "Credit note saved");
+      return;
+    }
+    if (typeof globalThis.afterExpenseSaved === "function") {
+      await globalThis.afterExpenseSaved(entry, "Credit note saved");
+    }
   }
 
   /** Block Approve when expense vendor is still blank / OCR junk. */
@@ -2921,9 +2985,9 @@
       return;
     }
     const amount = Number(document.getElementById("income-confirm-amount")?.value);
-    if (!(amount > 0)) {
+    if (!Number.isFinite(amount) || amount === 0) {
       if (typeof window.toast === "function") {
-        window.toast("Enter a valid total amount from the document");
+        window.toast("Enter the document total. Use a negative amount for a credit note.");
       }
       document.getElementById("income-confirm-amount")?.focus();
       return;
@@ -5123,6 +5187,7 @@
             <tbody>${dedRows || `<tr><td colspan="3">No deductions recorded for this year.</td></tr>`}</tbody>
           </table>
           ${deductions.note ? `<p class="bas-worksheet-note">${esc(deductions.note)}</p>` : ""}
+          ${deductions.basisNote ? `<p class="bas-worksheet-note">${esc(deductions.basisNote)}</p>` : ""}
           <h4 class="profile-section-title">Still needed from the taxpayer</h4>
           <table class="bas-worksheet-table">
             <thead><tr><th>Status</th><th>Item</th><th>Detail</th></tr></thead>
@@ -9721,8 +9786,8 @@
     const fields = [
       { key: "date", label: "Date", kind: "date", required: true },
       { key: "category", label: "Category", kind: "category", required: true },
-      { key: "amount", label: "Amount (AUD)", kind: "money", required: true, step: "0.01", min: "0" },
-      { key: "gstAmount", label: "GST (AUD)", kind: "money", step: "0.01", min: "0" },
+      { key: "amount", label: "Amount (AUD)", kind: "money", required: true, step: "0.01" },
+      { key: "gstAmount", label: "GST (AUD)", kind: "money", step: "0.01" },
       { key: "vendor", label: "Vendor / business", kind: "text" },
       { key: "vendorAbn", label: "ABN", kind: "text", inputmode: "numeric" },
       { key: "description", label: "Description", kind: "text", wide: true },
@@ -9762,12 +9827,12 @@
     return [
       { key: "date", label: "Date", kind: "date", required: true },
       { key: "type", label: "Type", kind: "incomeType", required: true },
-      { key: "amount", label: "Amount (AUD)", kind: "money", required: true, step: "0.01", min: "0" },
+      { key: "amount", label: "Amount (AUD)", kind: "money", required: true, step: "0.01" },
       { key: "entity", label: "Entity / payer", kind: "text" },
-      { key: "grossTotal", label: "Gross total", kind: "money", step: "0.01", min: "0" },
-      { key: "taxableIncome", label: "Taxable income", kind: "money", step: "0.01", min: "0" },
-      { key: "gstAmount", label: "GST", kind: "money", step: "0.01", min: "0" },
-      { key: "netPay", label: "Net pay", kind: "money", step: "0.01", min: "0" },
+      { key: "grossTotal", label: "Gross total", kind: "money", step: "0.01" },
+      { key: "taxableIncome", label: "Taxable income", kind: "money", step: "0.01" },
+      { key: "gstAmount", label: "GST", kind: "money", step: "0.01" },
+      { key: "netPay", label: "Net pay", kind: "money", step: "0.01" },
       { key: "payPeriod", label: "Pay period", kind: "text", wide: true },
       {
         key: "overnightDays",
@@ -9795,7 +9860,7 @@
     if (field.key === "entity") return entry.entity || entry.payer || "";
     if (field.key === "grossTotal") return entry.grossTotal ?? entry.amount ?? "";
     if (field.key === "taxableIncome") return entry.taxableIncome ?? entry.amount ?? "";
-    if (field.key === "gstAmount") return entry.gstAmount ?? 0;
+    if (field.key === "gstAmount") return entry.gstAmount ?? entry.gst ?? 0;
     if (field.key === "netPay") return entry.netPay ?? "";
     if (field.key === "workUsePercent") return entry.workUsePercent ?? 100;
     if (field.key === "overnightDays") return entry.overnightDays ?? "";
@@ -9871,6 +9936,9 @@
       takeText("date");
       takeText("category");
       takeNumber("amount", 0);
+      takeNumber("gstAmount", 0);
+      takeNumber("dieselLitres", null);
+      takeText("fuelTaxCreditUse");
       takeText("vendor");
       takeText("vendorAbn");
       takeText("description");
@@ -11614,6 +11682,12 @@
           `<tr><td>${esc(r.returnItem)}</td><td>${esc(r.returnLabel)}</td><td class="amount">${money(r.assessable)}</td></tr>`
       )
       .join("");
+    const basisNote = [
+      report.summary && report.summary.expenses && report.summary.expenses.deductionBasisNote,
+      report.summary && report.summary.expenses && report.summary.expenses.assetTreatmentNote,
+    ]
+      .filter(Boolean)
+      .join(" ");
     const dedRows = (brief.deductionLabels || [])
       .map(
         (r) =>
@@ -11671,7 +11745,8 @@
         dedRows
           ? `<h3>Suggested deduction labels</h3>
       <table class="data"><thead><tr><th>Schedule</th><th>Deductible</th><th>Items</th></tr></thead>
-      <tbody>${dedRows}</tbody></table>`
+      <tbody>${dedRows}</tbody></table>
+      ${basisNote ? `<p class="muted">${esc(basisNote)}</p>` : ""}`
           : ""
       }
       ${asks ? `<h3>Ask the taxpayer</h3><ul class="lodgement-points">${asks}</ul>` : ""}
@@ -14252,10 +14327,10 @@
         ? `
           <label>Entity / company<input type="text" id="enh-await-entity" value="${esc(entity)}" /></label>
           ${incomeTypeField}
-          <label>Gross Pay ($)<input type="number" id="enh-await-gross" step="0.01" min="0" value="${esc(
+          <label>Gross Pay ($)<input type="number" id="enh-await-gross" step="0.01" value="${esc(
             o.grossTotal ?? amount
           )}" /></label>
-          <label>GST ($)<input type="number" id="enh-await-gst" step="0.01" min="0" value="${esc(
+          <label>GST ($)<input type="number" id="enh-await-gst" step="0.01" value="${esc(
             o.gstAmount ?? o.gst ?? 0
           )}" /></label>
           <label>Living Away from Home days (LAFHA)<input type="number" id="enh-await-overnight-days" step="1" min="0" max="31" value="${esc(
@@ -14275,7 +14350,7 @@
         <div class="form-grid scan-confirm-form">
           <label>Date<input type="date" id="enh-await-date" value="${esc(date)}" /></label>
           ${incomeFields}
-          <label>${purpose === "income" ? "Net Pay ($)" : "Amount ($)"}<input type="number" id="enh-await-amount" step="0.01" min="0" value="${esc(
+          <label>${purpose === "income" ? "Net Pay ($)" : "Amount ($)"}<input type="number" id="enh-await-amount" step="0.01" value="${esc(
             purpose === "income" ? o.netPay ?? amount : amount
           )}" required /></label>
           <label class="span-2">Description<input type="text" id="enh-await-desc" value="${esc(
@@ -14297,8 +14372,8 @@
     modal.querySelector("[data-enh-await-save]")?.addEventListener("click", () => {
       void (async () => {
         const amt = Number(document.getElementById("enh-await-amount")?.value);
-        if (!Number.isFinite(amt) || amt <= 0) {
-          notify("Enter a valid total amount from the document");
+        if (!Number.isFinite(amt) || amt === 0) {
+          notify("Enter the document total. Use a negative amount for a credit note.");
           document.getElementById("enh-await-amount")?.focus();
           return;
         }
@@ -18262,4 +18337,178 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
   setTimeout(start, 800);
+})();
+
+/**
+ * P1 reporting: keep an open scan out of totals, show stored line GST
+ * (including $0 and credit notes), and label the one deductible figure.
+ */
+(function reportingCorrectness() {
+  function money(n) {
+    return new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format(Number(n) || 0);
+  }
+
+  function profileRegistered() {
+    const profile = typeof state !== "undefined" && state.records && state.records.profile;
+    const flag = profile && profile.gstRegistered;
+    return flag === true || flag === "true" || flag === 1 || flag === "1";
+  }
+
+  function excludeOpenScanFromTotals() {
+    const orig = globalThis.getDraftExpenseFromForms;
+    if (typeof orig !== "function" || orig.__p1Scan) return;
+    function wrapped() {
+      const pending = typeof pendingReceiptConfirm !== "undefined" ? pendingReceiptConfirm : null;
+      if (pending && pending.purpose !== "income") return null;
+      return orig.apply(this, arguments);
+    }
+    wrapped.__p1Scan = true;
+    globalThis.getDraftExpenseFromForms = wrapped;
+  }
+
+  function annotateStoredGst() {
+    const expenses = (typeof state !== "undefined" && state.records && state.records.expenses) || [];
+    document.querySelectorAll("#expense-list tr[data-expense-id]").forEach((tr) => {
+      const id = tr.getAttribute("data-expense-id");
+      const entry = expenses.find((row) => row && row.id === id);
+      if (!entry) return;
+      const raw = entry.gstAmount != null && entry.gstAmount !== "" ? entry.gstAmount : entry.gst;
+      if (raw == null || raw === "") return;
+      const gst = Number(raw);
+      if (!Number.isFinite(gst)) return;
+      const cell = tr.children[2];
+      if (!cell || cell.querySelector(".enh-line-gst")) return;
+      if (gst > 0 && /GST/.test(cell.textContent || "")) return;
+      const span = document.createElement("span");
+      span.className = "enh-line-gst";
+      span.textContent = ` · GST ${money(gst)}`;
+      cell.appendChild(span);
+    });
+  }
+
+  function deductionCopy() {
+    const expenses =
+      typeof state !== "undefined" && state.summary && state.summary.expenses ? state.summary.expenses : null;
+    if (!expenses) {
+      return profileRegistered()
+        ? "Ex-GST, before ATO caps. GST is claimed on the BAS, not again here."
+        : "GST-inclusive, before ATO caps. This profile is not GST registered, so GST stays in the cost.";
+    }
+    return [expenses.deductionBasisNote, expenses.assetTreatmentNote].filter(Boolean).join(" ");
+  }
+
+  function labelExpenseDeductible() {
+    const note = deductionCopy();
+    document.querySelectorAll("#expense-totals .sub, #dashboard-expense-totals .sub").forEach((el) => {
+      if (!/before ATO caps|Ex-GST|GST-inclusive|GST registered|decline in value/i.test(el.textContent || "")) return;
+      if (/before ATO caps/i.test(el.textContent || "") || el.dataset.p1Ded === "1") {
+        el.textContent = note || el.textContent;
+        el.dataset.p1Ded = "1";
+      }
+    });
+    const host = document.getElementById("expense-totals");
+    if (!host) return;
+    let extra = host.parentElement && host.parentElement.querySelector(".enh-deduction-basis");
+    if (!note) {
+      if (extra) extra.remove();
+      return;
+    }
+    if (!extra && host.parentElement) {
+      extra = document.createElement("p");
+      extra.className = "muted small enh-deduction-basis";
+      host.insertAdjacentElement("afterend", extra);
+    }
+    if (extra) extra.textContent = note;
+  }
+
+  function showGrossIncome(summary) {
+    const grid = document.getElementById("stat-grid");
+    if (!grid || !summary || !summary.income) return;
+    const card = grid.querySelector(".stat-card.income");
+    const sub = card && card.querySelector(".sub");
+    if (!sub) return;
+    const gross =
+      summary.income.gstInclusiveTotal != null ? summary.income.gstInclusiveTotal : summary.income.grossTotal;
+    sub.textContent = `Gross income (incl. GST) ${money(gross)}`;
+  }
+
+  function noteOnEofy() {
+    const el = document.getElementById("report-content");
+    if (!el) return;
+    const summary = typeof state !== "undefined" && state.report && state.report.summary;
+    const expenses = summary && summary.expenses;
+    const text = expenses
+      ? [expenses.deductionBasisNote, expenses.assetTreatmentNote].filter(Boolean).join(" ")
+      : "";
+    let note = el.querySelector(".enh-eofy-deduction-basis");
+    if (!text) {
+      if (note) note.remove();
+      return;
+    }
+    if (!note) {
+      note = document.createElement("p");
+      note.className = "muted enh-eofy-deduction-basis";
+      const section = [...el.querySelectorAll(".report-section")].find((s) =>
+        /deduction/i.test(s.querySelector("h3")?.textContent || "")
+      );
+      if (section) section.appendChild(note);
+      else el.appendChild(note);
+    }
+    note.textContent = text;
+  }
+
+  function wrapRender(name, after) {
+    const orig = globalThis[name];
+    if (typeof orig !== "function" || orig.__p1Report) return;
+    function wrapped() {
+      const result = orig.apply(this, arguments);
+      try {
+        after();
+      } catch {
+        /* leave the screen as app.js drew it */
+      }
+      return result;
+    }
+    wrapped.__p1Report = true;
+    globalThis[name] = wrapped;
+  }
+
+  function injectManualFormGst() {
+    const orig = globalThis.fetch;
+    if (typeof orig !== "function" || orig.__p1ManualGst) return;
+    function wrapped(input, init) {
+      try {
+        const url = typeof input === "string" ? input : (input && input.url) || "";
+        if (init && typeof init.body === "string" && /\/receipts\/manual(\?|$)/.test(url)) {
+          const payload = JSON.parse(init.body);
+          const gstEl = document.querySelector('#manual-receipt-form [name="gstAmount"]');
+          if (gstEl && gstEl.value !== "") {
+            const gst = Number(gstEl.value);
+            if (Number.isFinite(gst)) payload.gstAmount = gst;
+          }
+          init = { ...init, body: JSON.stringify(payload) };
+        }
+      } catch {
+        /* leave the request unchanged */
+      }
+      return orig.call(this, input, init);
+    }
+    wrapped.__p1ManualGst = true;
+    globalThis.fetch = wrapped;
+  }
+
+  function start() {
+    excludeOpenScanFromTotals();
+    injectManualFormGst();
+    wrapRender("renderExpenseList", annotateStoredGst);
+    wrapRender("renderExpenseTotals", labelExpenseDeductible);
+    wrapRender("renderReport", noteOnEofy);
+    wrapRender("renderStats", () => {
+      if (typeof state !== "undefined" && state.summary) showGrossIncome(state.summary);
+    });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+  setTimeout(start, 900);
 })();
