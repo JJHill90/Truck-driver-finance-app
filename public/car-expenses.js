@@ -423,7 +423,12 @@
     }
 
     // Prefill today's date on trip forms
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Australia/Brisbane",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
     ["car-trip-cents-form", "car-trip-logbook-open-form"].forEach((fid) => {
       const dateInput = byId(fid)?.querySelector('[name="date"]');
       if (dateInput && !dateInput.value) dateInput.value = today;

@@ -616,8 +616,14 @@
       setScanFieldValue("scan-confirm-amount", primary || o.amount);
       setScanFieldValue("scan-confirm-description", o.description);
       setScanFieldValue("scan-confirm-abn", o.vendorAbn);
-      if (o.suggestedCategory) setScanFieldValue("scan-confirm-category", o.suggestedCategory);
-      setScanFieldValue("scan-confirm-date", o.date || "");
+      if (o.suggestedCategory) {
+        const categoryId =
+          typeof globalThis.haulageCanonicalCategory === "function"
+            ? globalThis.haulageCanonicalCategory(o.suggestedCategory)
+            : o.suggestedCategory;
+        setScanFieldValue("scan-confirm-category", categoryId);
+      }
+      setScanFieldValue("scan-confirm-date", o.dateNeedsInput ? "" : o.date || "");
       const manualGst = document.querySelector('#manual-receipt-form [name="gstAmount"]');
       if (manualGst) manualGst.value = o.gstAmount ?? o.gst ?? "";
     }
@@ -1557,7 +1563,10 @@
               suggestedCategory: ocr.suggestedCategory || null,
               vendorAbn: ocr.vendorAbn || null,
               vendor: ocr.vendor || ocr.entity || null,
-              vendorNeedsInput: Boolean(ocr.vendorNeedsInput),
+              vendorNeedsInput: Boolean(ocr.vendorNeedsInput) || !(ocr.vendor || ocr.entity),
+              dateNeedsInput: Boolean(ocr.dateNeedsInput) || !ocr.date,
+              creditNote: Boolean(ocr.creditNote),
+              suggestedCategoryLabel: ocr.suggestedCategoryLabel || "",
               fuelTaxCredit: ocr.fuelTaxCredit || null,
               vendorUnidentifiedMessage:
                 ocr.vendorUnidentifiedMessage ||
@@ -2095,6 +2104,46 @@
       }
     }
     promptMissingVendor(box);
+    markMissingScanFields(box);
+    prefillNegativeCredit(box);
+  }
+
+  function markMissingScanFields(box) {
+    if (!box || !latest) return;
+    const dateEl =
+      box.querySelector("#scan-confirm-date") || box.querySelector("#income-confirm-date");
+    const vendorEl =
+      box.querySelector("#scan-confirm-vendor") || box.querySelector("#income-confirm-entity");
+    if (latest.dateNeedsInput && dateEl) {
+      dateEl.classList.add("enh-needs-input");
+      dateEl.setAttribute("aria-invalid", "true");
+      if (!dateEl.value) dateEl.placeholder = "Enter the date on the document";
+      if (!box.querySelector("#enh-date-missing")) {
+        const banner = document.createElement("p");
+        banner.id = "enh-date-missing";
+        banner.className = "enh-vendor-missing banner";
+        banner.textContent = "Date was not read. Enter the date printed on the document.";
+        dateEl.closest("label")?.insertAdjacentElement("afterend", banner) || box.appendChild(banner);
+      }
+    }
+    if (latest.vendorNeedsInput && vendorEl && !String(vendorEl.value || "").trim()) {
+      vendorEl.classList.add("enh-needs-input");
+      vendorEl.setAttribute("aria-invalid", "true");
+    }
+  }
+
+  function prefillNegativeCredit(box) {
+    if (!box || !latest || !latest.creditNote) return;
+    ["scan-confirm-amount", "enh-await-amount", "income-confirm-amount"].forEach((id) => {
+      const el = box.querySelector(`#${id}`) || document.getElementById(id);
+      const n = Number(el && el.value);
+      if (el && Number.isFinite(n) && n > 0) el.value = String(-Math.abs(n));
+    });
+    ["scan-confirm-gst", "enh-await-gst", "income-confirm-gst"].forEach((id) => {
+      const el = box.querySelector(`#${id}`) || document.getElementById(id);
+      const n = Number(el && el.value);
+      if (el && Number.isFinite(n) && n > 0) el.value = String(-Math.abs(n));
+    });
   }
 
   function paintScanMealNote(box) {
@@ -2856,8 +2905,17 @@
   );
 
   function todayIsoLocal() {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Australia/Brisbane",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+    } catch {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
   }
 
   function incomeTypeOptionsHtml(selected) {
@@ -14265,16 +14323,56 @@
   }
 
   function primaryAmount(ocr, totals) {
+    if (ocr && (ocr.creditNote || Number(ocr.amount) < 0)) {
+      const signed = Number(ocr.amount);
+      if (Number.isFinite(signed) && signed !== 0) return signed;
+    }
     const fromTotals = (totals || []).find((t) => t.primary)?.amount ?? (totals || [])[0]?.amount;
     const n = Number(fromTotals ?? ocr?.grossTotal ?? ocr?.amount ?? ocr?.netPay);
-    return Number.isFinite(n) && n > 0 ? n : "";
+    return Number.isFinite(n) && n !== 0 ? n : "";
   }
 
-  function todayIso() {
-    const d = new Date();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${d.getFullYear()}-${m}-${day}`;
+  function canonicalScanCategory(id) {
+    const key = String(id || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (
+      key === "parking" ||
+      key === "tolls" ||
+      key === "tolls & road user charges" ||
+      key === "parking tolls & road charges" ||
+      key === "parking, tolls & road charges" ||
+      key === "parking, tolls & road charges (work)"
+    ) {
+      return "parking_tolls";
+    }
+    return String(id || "").trim();
+  }
+  globalThis.haulageCanonicalCategory = canonicalScanCategory;
+
+  function categoryOptionHtml(selected) {
+    const id = canonicalScanCategory(selected || "other_work");
+    const cats =
+      (typeof state !== "undefined" && state.standards && state.standards.categories) || [];
+    if (!cats.length) {
+      const suite = document.body.classList.contains("gotax-suite");
+      const label =
+        id === "parking_tolls"
+          ? suite
+            ? "Parking, tolls & road charges (work)"
+            : "Parking tolls & road charges"
+          : id === "tax_affairs"
+            ? "Cost of managing tax affairs"
+            : id;
+      return `<option value="${esc(id)}" selected>${esc(label)}</option>`;
+    }
+    const known = cats.some((row) => row.id === id);
+    const options = cats
+      .map(
+        (row) =>
+          `<option value="${esc(row.id)}"${row.id === id ? " selected" : ""}>${esc(row.label)}</option>`
+      )
+      .join("");
+    if (known) return options;
+    return `<option value="${esc(id)}" selected>${esc(id)}</option>${options}`;
   }
 
   function gstFieldValue(ocr) {
@@ -14312,7 +14410,9 @@
     const totals = rebuildDetectedTotals(o);
     const amount = primaryAmount(o, totals);
     const entity = o.entity || o.vendor || o.payer || "";
-    const date = o.date || todayIso();
+    const dateMissing = Boolean(o.dateNeedsInput) || !o.date;
+    const date = dateMissing ? "" : o.date;
+    const vendorMissing = Boolean(o.vendorNeedsInput) || !entity;
 
     const modal = document.createElement("div");
     modal.id = "enh-awaiting-modal";
@@ -14353,10 +14453,8 @@
             (o.travelAllowance && o.travelAllowance.overnightDays) || ""
           )}" /></label>`
         : `
-          <label>Vendor<input type="text" id="enh-await-entity" value="${esc(entity)}" /></label>
-          <label>Category<input type="text" id="enh-await-category" value="${esc(
-            o.suggestedCategory || "other_work"
-          )}" /></label>
+          <label>Vendor<input type="text" id="enh-await-entity" class="${vendorMissing ? "enh-needs-input" : ""}" value="${esc(vendorMissing ? "" : entity)}" /></label>
+          <label>Category<select id="enh-await-category">${categoryOptionHtml(o.suggestedCategory)}</select></label>
           <label>GST ($)<input type="number" id="enh-await-gst" step="0.01" value="${esc(
             gstFieldValue(o)
           )}" /></label>`;
@@ -14367,7 +14465,9 @@
         <h3 id="enh-await-title">Approve &amp; add to ${purpose === "income" ? "income" : "expense"} ledger</h3>
         <p class="muted"><strong>${esc(receipt.filename || "Document")}</strong> was scanned but never approved — that is why the photo shows in the gallery with no ledger row.</p>
         <div class="form-grid scan-confirm-form">
-          <label>Date<input type="date" id="enh-await-date" value="${esc(date)}" /></label>
+          <label>Date<input type="date" id="enh-await-date" class="${dateMissing ? "enh-needs-input" : ""}" value="${esc(date)}" /></label>
+          ${dateMissing ? '<p class="enh-vendor-missing banner">Date was not read. Enter the date printed on the document.</p>' : ""}
+          ${vendorMissing ? '<p class="enh-vendor-missing banner">Vendor was not read. Enter the business on the document.</p>' : ""}
           ${incomeFields}
           <label>${purpose === "income" ? "Net Pay ($)" : "Amount ($)"}<input type="number" id="enh-await-amount" step="0.01" value="${esc(
             purpose === "income" ? o.netPay ?? amount : amount

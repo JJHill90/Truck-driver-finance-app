@@ -34,7 +34,7 @@ describe("expense menu", () => {
     const byId = Object.fromEntries(listMenuCategories().map((c) => [c.id, c.label]));
     expect(byId.fuel).toBe("Truck fuel & AdBlue");
     expect(byId.fuel).not.toMatch(/work car/i);
-    expect(byId.parking_tolls).toBe("Tolls & road user charges");
+    expect(byId.parking_tolls).toBe("Parking tolls & road charges");
     expect(byId.repairs_maintenance).toBe("Repairs & maintenance");
     expect(listMenuCategoryGroups()).toContain("Vehicle & fuel");
   });
