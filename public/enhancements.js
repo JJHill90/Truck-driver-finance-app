@@ -772,6 +772,7 @@
   }
 
   function refreshAllIsBlocked() {
+    if (window.__haulageForceLiveRefresh) return false;
     return (
       Boolean(window.__haulageSkipNextRefreshAll) ||
       Number(window.__haulageBlockRefreshAll) > Date.now()
@@ -782,6 +783,7 @@
     const current = window.refreshAll;
     if (typeof current !== "function" || current.__haulageQuietSkip) return;
     async function skipped() {
+      if (window.__haulageForceLiveRefresh) return current.apply(this, arguments);
       if (Number(window.__haulageBlockRefreshAll) > Date.now()) return;
       if (window.__haulageSkipNextRefreshAll) {
         window.__haulageSkipNextRefreshAll = false;
@@ -1270,9 +1272,16 @@
       fetchMethod === "POST" &&
       url &&
       /\/(?:receipts\/[^/]+\/confirm|expenses|income)(?:\?|$)/.test(String(url));
-    if (isLedgerWrite) {
+    const isLedgerDelete =
+      fetchMethod === "DELETE" &&
+      url &&
+      /\/(?:expenses|income|receipts)\/[^/]+(?:\?|$)/.test(String(url));
+    if (isLedgerWrite || isLedgerDelete) {
       window.__haulageBlockRefreshAll = 0;
       window.__haulageSkipNextRefreshAll = false;
+      window.__haulageQuietUntil = 0;
+      window.__haulageForceLiveRefresh = true;
+      window.__haulageLiveRecords = true;
     }
     if (isQuietHeavyForecastGet(url, fetchMethod)) {
       const cached = cachedQuietForecastResponse(url);
@@ -3063,6 +3072,8 @@
       } catch {
         /* already gone */
       }
+      if (typeof window.haulageReleaseLedgerRefresh === "function") window.haulageReleaseLedgerRefresh();
+      if (typeof window.haulageDropReceipt === "function") window.haulageDropReceipt(receiptId);
       if (box) {
         box.classList.add("hidden");
         box.innerHTML = "";
@@ -3150,13 +3161,16 @@
       }
       if (!res.ok) throw new Error(data.error || "Could not save totals");
       if (box) {
-        box.innerHTML = `<h3>Payslip / remittance saved</h3>
-          <p class="tag green">${fmt(amount)} added to income list</p>`;
+        box.classList.add("hidden");
+        box.innerHTML = "";
       }
       if (typeof window.toast === "function") window.toast("Saved");
       await new Promise((resolve) => setTimeout(resolve, 0));
+      if (typeof window.haulageReleaseLedgerRefresh === "function") window.haulageReleaseLedgerRefresh();
       window.__haulageBlockRefreshAll = 0;
       window.__haulageSkipNextRefreshAll = false;
+      window.__haulageQuietUntil = 0;
+      window.__haulageForceLiveRefresh = true;
       if (typeof window.refreshAll === "function") await window.refreshAll();
     } catch (err) {
       const timedOut = err && err.name === "AbortError";
@@ -3223,10 +3237,9 @@
       clearScanFileInputs();
       if (preview) {
         preview.classList.remove("hidden");
-        const previewUrl = URL.createObjectURL(blob);
-        preview.innerHTML = `<iframe class="pdf-preview" title="${esc(
-          blob.name || file.name || "PDF preview"
-        )}" src="${previewUrl}"></iframe>`;
+        preview.innerHTML = `<p class="muted pdf-preview-note">${esc(
+          blob.name || file.name || "PDF"
+        )} stays in the app. It is not downloaded to this device.</p>`;
       }
       if (box) {
         box.classList.remove("hidden");
@@ -3270,13 +3283,17 @@
             { credentials: "same-origin" }
           );
           const shotBody = await shot.json().catch(() => ({}));
-          if (shotBody && shotBody.dataUrl) {
+          if (shotBody && shotBody.dataUrl && /^data:image\//i.test(String(shotBody.dataUrl))) {
             preview.innerHTML = `<img class="pdf-preview-img" alt="${esc(title)}" src="${shotBody.dataUrl}" />`;
           } else {
-            preview.innerHTML = `<iframe class="pdf-preview" title="${esc(title)}" src="${haulageApiRoot()}/receipts/${encodeURIComponent(data.receipt.id)}/file"></iframe>`;
+            preview.innerHTML = `<p class="muted pdf-preview-note">${esc(
+              title
+            )} is saved. The file is not downloaded.</p>`;
           }
         } catch {
-          preview.innerHTML = `<iframe class="pdf-preview" title="${esc(title)}" src="${haulageApiRoot()}/receipts/${encodeURIComponent(data.receipt.id)}/file"></iframe>`;
+          preview.innerHTML = `<p class="muted pdf-preview-note">${esc(
+            title
+          )} is saved. The file is not downloaded.</p>`;
         }
       }
       if (box) paintIncomePdfConfirm(box, data, blob.name || file.name);
@@ -4123,6 +4140,8 @@
 
   function clearBillingPanel() {
     cachedEntitlements = null;
+    window.__haulageForecastAccess = null;
+    window.__haulageEntitlements = null;
     const status = byId("billing-status");
     const uploads = byId("billing-uploads");
     const msg = byId("billing-message");
@@ -4214,6 +4233,10 @@
 
   function renderBillingPanel(ent, stripeConfigured) {
     cachedEntitlements = ent || null;
+    window.__haulageForecastAccess = Boolean(
+      ent && (ent.isPro || ent.isAdmin || ent.canUseForecast)
+    );
+    window.__haulageEntitlements = ent || null;
     const statusEl = byId("billing-status");
     const uploadsEl = byId("billing-uploads");
     const upgradeBtn = byId("billing-upgrade");
@@ -5076,18 +5099,71 @@
       URL.revokeObjectURL(a.href);
     }
 
+    let basRequestSeq = 0;
+    let basAbort = null;
+
+    async function loadBasWorksheet() {
+      const seq = ++basRequestSeq;
+      const quarterAtRequest = (byId("bas-quarter") || {}).value || "";
+      if (basAbort) {
+        try {
+          basAbort.abort();
+        } catch {
+          /* the previous quarter request is stale */
+        }
+      }
+      basAbort = new AbortController();
+      const signal = basAbort.signal;
+      try {
+        const res = await fetch(`${API}/bas${basQueryString()}`, {
+          credentials: "same-origin",
+          signal,
+        });
+        const pack = await res.json().catch(() => ({}));
+        if (seq !== basRequestSeq) return;
+        if (((byId("bas-quarter") || {}).value || "") !== quarterAtRequest) return;
+        if (res.status === 402) {
+          promptPaidFeature({
+            error: pack.error || "BAS worksheets are included with a paid plan.",
+            code: pack.code,
+            plan: pack.plan || upgradePlanForPacks(cachedEntitlements) || "pro",
+            entitlements: pack.entitlements || cachedEntitlements,
+          });
+          return;
+        }
+        if (!res.ok || (pack && pack.error)) throw new Error((pack && pack.error) || "Could not load BAS worksheet");
+        renderBasWorksheet(pack);
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        if (seq !== basRequestSeq) return;
+        if (window.toast) window.toast(err.message || "Could not load BAS worksheet");
+      }
+    }
+
+    const basQuarterSelect = byId("bas-quarter");
+    if (basQuarterSelect && !basQuarterSelect.dataset.fetchWired) {
+      basQuarterSelect.dataset.fetchWired = "1";
+      basQuarterSelect.addEventListener("change", () => {
+        if (basQuarterSelect.dataset.loaded !== "1") return;
+        const shown = byId("bas-pack-result");
+        if (upgradePlanForPacks(cachedEntitlements)) {
+          if (shown) {
+            shown.innerHTML = "";
+            shown.classList.add("muted");
+          }
+          return;
+        }
+        void loadBasWorksheet();
+      });
+    }
+
     const basBtn = byId("bas-pack-load");
     if (basBtn && !basBtn.dataset.wired) {
       basBtn.dataset.wired = "1";
       basBtn.addEventListener("click", async (e) => {
         if (promptBasUpgrade(e)) return;
-        try {
-          const pack = await apiGet(`/bas${basQueryString()}`);
-          if (pack.error) throw new Error(pack.error);
-          renderBasWorksheet(pack);
-        } catch (err) {
-          if (window.toast) window.toast(err.message || "Could not load BAS worksheet");
-        }
+        if (basQuarterSelect) basQuarterSelect.dataset.loaded = "1";
+        await loadBasWorksheet();
       });
     }
     const basPdfBtn = byId("bas-pack-pdf");
@@ -14591,6 +14667,8 @@
               : `${fmt(amt)} added to Expenses`
           );
           if (typeof setView === "function") setView(purpose === "income" ? "income" : "expenses");
+          if (typeof window.haulageReleaseLedgerRefresh === "function") window.haulageReleaseLedgerRefresh();
+          if (typeof window.haulageClearApproveSurfaces === "function") window.haulageClearApproveSurfaces();
           if (typeof refreshAll === "function") await refreshAll();
           else scheduleRefreshUi();
         } catch (err) {
@@ -14836,10 +14914,14 @@
       e.preventDefault();
       e.stopPropagation();
       const id = discardBtn.getAttribute("data-enh-discard");
-      if (!id) return;
+      if (!id || discardBtn.disabled) return;
       if (!window.confirm("Discard this scanned upload? The photo will be removed.")) return;
+      discardBtn.disabled = true;
       try {
+        if (typeof window.haulageReleaseLedgerRefresh === "function") window.haulageReleaseLedgerRefresh();
+        if (typeof window.haulageDropReceipt === "function") window.haulageDropReceipt(id);
         await discardReceipt(id);
+        if (typeof window.haulageClearApproveSurfaces === "function") window.haulageClearApproveSurfaces();
         const gallery = discardBtn.closest("#income-gallery, #receipt-gallery");
         if (gallery && gallery.id === "income-gallery" && typeof window.clearIncomeFormFields === "function") {
           window.clearIncomeFormFields();
@@ -14876,6 +14958,7 @@
       if (!id) return;
       try {
         restoreBtn.disabled = true;
+        if (typeof window.haulageReleaseLedgerRefresh === "function") window.haulageReleaseLedgerRefresh();
         await restoreLedger(purpose, id);
         notify("Restored to ledger");
       } catch (err) {
@@ -14900,6 +14983,11 @@
     }
     const prevRefresh = globalThis.refreshAll;
     async function wrappedRefresh() {
+      if (window.__haulageForceLiveRefresh) {
+        const result = await prevRefresh.apply(this, arguments);
+        refreshUi();
+        return result;
+      }
       if (Number(window.__haulageBlockRefreshAll) > Date.now()) return;
       if (window.__haulageSkipNextRefreshAll) {
         window.__haulageSkipNextRefreshAll = false;
