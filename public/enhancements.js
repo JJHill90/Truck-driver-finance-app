@@ -624,8 +624,13 @@
         setScanFieldValue("scan-confirm-category", categoryId);
       }
       setScanFieldValue("scan-confirm-date", o.dateNeedsInput ? "" : o.date || "");
+      const printed = breakdownPrintedGst(data.componentBreakdown);
+      const gstValue = printed != null ? printed : o.gstAmount ?? o.gst;
+      setScanFieldValue("scan-confirm-gst", gstValue ?? "");
+      const registered = document.getElementById("scan-confirm-gst-reg");
+      if (registered && !isScanFieldDirty(registered) && Number(gstValue) > 0) registered.checked = true;
       const manualGst = document.querySelector('#manual-receipt-form [name="gstAmount"]');
-      if (manualGst) manualGst.value = o.gstAmount ?? o.gst ?? "";
+      if (manualGst && !isScanFieldDirty(manualGst)) manualGst.value = gstValue ?? "";
     }
     if (data && data.componentBreakdown) {
       latest = {
@@ -2172,9 +2177,40 @@
     if (host) host.appendChild(note);
   }
 
+  function breakdownPrintedGst(rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    const hits = list.filter((row) => {
+      if (!row || row.type !== "gst") return false;
+      const label = String(row.label || "").trim();
+      if (/free|super|estimate|expected/i.test(label)) return false;
+      return /^gst\b/i.test(label);
+    });
+    if (!hits.length) return null;
+    const exact = hits.filter((row) => /^gst(?:\s*\([^)]*\))?$/i.test(String(row.label || "").trim()));
+    const chosen = (exact.length ? exact : hits)[exact.length ? exact.length - 1 : hits.length - 1];
+    const amount = Number(chosen.amount);
+    return Number.isFinite(amount) ? amount : null;
+  }
+
+  function syncPrintedGstField(box) {
+    if (!box || !latest || latest.purpose === "income") return;
+    const printed = breakdownPrintedGst(latest.breakdown);
+    if (printed == null) return;
+    const gstEl = box.querySelector("#scan-confirm-gst");
+    if (gstEl && !isScanFieldDirty(gstEl)) {
+      const current = Number(gstEl.value);
+      if (!Number.isFinite(current) || Math.abs(current - printed) > 0.009) {
+        gstEl.value = String(printed);
+      }
+    }
+    const registered = box.querySelector("#scan-confirm-gst-reg");
+    if (registered && !isScanFieldDirty(registered) && printed > 0) registered.checked = true;
+  }
+
   function enhanceBox(box) {
     if (!latest || !box) return;
     if (box.__enhToken === latest.token) {
+      syncPrintedGstField(box);
       if (typeof window.haulageAskFuelTaxCredit === "function") window.haulageAskFuelTaxCredit(box);
       paintScanMealNote(box);
       return;
@@ -2194,6 +2230,7 @@
       }
     }
     syncExpenseAbnFields(box);
+    syncPrintedGstField(box);
     if (typeof window.haulageAskFuelTaxCredit === "function") {
       window.haulageAskFuelTaxCredit(box);
     }
