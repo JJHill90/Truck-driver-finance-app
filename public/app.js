@@ -268,13 +268,19 @@ async function prepareImageForUpload(file) {
   );
 }
 
+function showPdfPreviewPlaceholder(preview, filename) {
+  if (!preview) return;
+  preview.classList.remove("hidden");
+  preview.innerHTML = `<p class="muted pdf-preview-note">${escapeHtml(
+    filename || "PDF"
+  )} stays in the app. It is not downloaded to this device.</p>`;
+}
+
 function showReceiptPreview(prepared, filename) {
   const preview = document.getElementById("receipt-preview");
   preview.classList.remove("hidden");
   if (prepared.kind === "pdf") {
-    preview.innerHTML = `
-      <iframe class="pdf-preview" title="${escapeHtml(filename || "PDF preview")}" src="${prepared.dataUrl}"></iframe>
-    `;
+    showPdfPreviewPlaceholder(preview, filename);
   } else {
     preview.innerHTML = `<img src="${prepared.dataUrl}" alt="Receipt preview" />`;
   }
@@ -859,9 +865,11 @@ async function finalizeScannedTotals({ confirmed, showDetails }) {
       `<p class="muted saving-note">Discarding upload…</p>`
     );
     try {
+      releaseLedgerRefresh();
       if (receiptId) {
         await api(`/receipts/${receiptId}`, { method: "DELETE" });
         receiptImageCache.delete(receiptId);
+        dropReceiptLocal(receiptId);
       }
       pendingReceiptConfirm = null;
       if (isIncomeScan) clearIncomeScanUi();
@@ -1169,8 +1177,8 @@ async function openReceiptViewer(receiptId) {
 
   try {
     const dataUrl = await fetchReceiptImageDataUrl(receiptId);
-    if (isReceiptPdf(receipt)) {
-      body.innerHTML = `<iframe src="${dataUrl}" title="Receipt PDF"></iframe>`;
+    if (isReceiptPdf(receipt) && !/^data:image\//i.test(String(dataUrl || ""))) {
+      body.innerHTML = `<p class="muted pdf-preview-note">This PDF is saved. Use Open PDF when you want the file.</p>`;
     } else {
       body.innerHTML = `<img src="${dataUrl}" alt="${escapeHtml(receipt.filename || "Receipt")}" />`;
     }
@@ -1774,6 +1782,100 @@ function renderRecentActivity() {
   `;
 }
 
+const ledgerDeletesInFlight = new Set();
+
+function releaseLedgerRefresh() {
+  window.__haulageBlockRefreshAll = 0;
+  window.__haulageSkipNextRefreshAll = false;
+  window.__haulageQuietUntil = 0;
+  window.__haulageForceLiveRefresh = true;
+  window.__haulageLiveRecords = true;
+}
+
+function unmountApproveCard(id) {
+  const box = document.getElementById(id);
+  if (!box) return;
+  box.classList.add("hidden");
+  box.innerHTML = "";
+}
+
+function unmountFinishedApproveCard(id) {
+  const box = document.getElementById(id);
+  if (!box || box.querySelector(".scan-confirm")) return;
+  box.classList.add("hidden");
+  box.innerHTML = "";
+}
+
+function clearApproveSurfaces() {
+  unmountApproveCard("scan-result");
+  unmountApproveCard("income-scan-result");
+  const receiptPreview = document.getElementById("receipt-preview");
+  const incomePreview = document.getElementById("income-preview");
+  if (receiptPreview) {
+    receiptPreview.classList.add("hidden");
+    receiptPreview.innerHTML = "";
+  }
+  if (incomePreview) {
+    incomePreview.classList.add("hidden");
+    incomePreview.innerHTML = "";
+  }
+}
+
+function dropLedgerRow(kind, id) {
+  if (!state.records || !id) return;
+  const key = kind === "income" ? "income" : "expenses";
+  state.records[key] = (state.records[key] || []).filter((row) => !row || String(row.id) !== String(id));
+  if (kind === "income") renderIncomeList();
+  else {
+    renderExpenseList();
+    renderExpenseTotals();
+  }
+  if (typeof renderRecentActivity === "function") renderRecentActivity();
+}
+
+function dropReceiptLocal(id) {
+  if (!state.records || !id) return;
+  state.records.receipts = (state.records.receipts || []).filter((row) => !row || String(row.id) !== String(id));
+}
+
+window.haulageReleaseLedgerRefresh = releaseLedgerRefresh;
+window.haulageClearApproveSurfaces = clearApproveSurfaces;
+window.haulageDropLedgerRow = dropLedgerRow;
+window.haulageDropReceipt = dropReceiptLocal;
+
+async function deleteLedgerEntry(kind, id, button) {
+  const key = `${kind}:${id}`;
+  if (!id || ledgerDeletesInFlight.has(key)) return;
+  ledgerDeletesInFlight.add(key);
+  if (button) {
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+  }
+  releaseLedgerRefresh();
+  dropLedgerRow(kind, id);
+  const path = kind === "income" ? "income" : "expenses";
+  try {
+    await api(`/${path}/${encodeURIComponent(id)}`, { method: "DELETE" });
+    toast(kind === "income" ? "Income deleted" : "Expense deleted");
+  } catch (err) {
+    const gone =
+      err &&
+      (err.code === "already_deleted" ||
+        err.status === 404 ||
+        /already deleted/i.test(String(err.message || "")));
+    toast(gone ? (kind === "income" ? "Income deleted" : "Expense deleted") : err.message || "Could not delete");
+  } finally {
+    ledgerDeletesInFlight.delete(key);
+  }
+  unmountFinishedApproveCard("scan-result");
+  unmountFinishedApproveCard("income-scan-result");
+  try {
+    await refreshAll();
+  } catch {
+    /* the row is already gone locally */
+  }
+}
+
 function renderExpenseList() {
   const saved = [...(state.records?.expenses || [])].sort((a, b) => {
     const byDate = String(b.date || "").localeCompare(String(a.date || ""));
@@ -1872,10 +1974,8 @@ function renderExpenseList() {
   `;
 
   el.querySelectorAll("[data-del-expense]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      await api(`/expenses/${btn.dataset.delExpense}`, { method: "DELETE" });
-      toast("Expense deleted");
-      await refreshAll();
+    btn.addEventListener("click", () => {
+      void deleteLedgerEntry("expense", btn.dataset.delExpense, btn);
     });
   });
   el.querySelectorAll("[data-view-receipt]").forEach((btn) => {
@@ -1895,6 +1995,13 @@ function highlightExpenseInList(expenseId) {
 }
 
 async function afterExpenseSaved(entry, message) {
+  releaseLedgerRefresh();
+  unmountApproveCard("scan-result");
+  const expensePreview = document.getElementById("receipt-preview");
+  if (expensePreview) {
+    expensePreview.classList.add("hidden");
+    expensePreview.innerHTML = "";
+  }
   if (entry && state.records) {
     state.records.expenses = state.records.expenses || [];
     if (!state.records.expenses.some((row) => row && row.id === entry.id)) {
@@ -1908,9 +2015,6 @@ async function afterExpenseSaved(entry, message) {
     }
   }
   toast(message || "Expense saved");
-  window.__haulageBlockRefreshAll = 0;
-  window.__haulageSkipNextRefreshAll = false;
-  window.__haulageQuietUntil = 0;
   await alignFinancialYearToEntry(entry);
   await refreshAll();
   setView("expenses");
@@ -1972,17 +2076,8 @@ function renderIncomeList() {
     </table>
   `;
   el.querySelectorAll("[data-del-income]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      window.__haulageBlockRefreshAll = 0;
-      window.__haulageSkipNextRefreshAll = false;
-      await api(`/income/${btn.dataset.delIncome}`, { method: "DELETE" });
-      toast("Income deleted");
-      await refreshAll();
-      try {
-        await refreshEofyLive();
-      } catch {
-        /* the row is already deleted */
-      }
+    btn.addEventListener("click", () => {
+      void deleteLedgerEntry("income", btn.dataset.delIncome, btn);
     });
   });
   el.querySelectorAll("[data-view-receipt]").forEach((btn) => {
@@ -2002,12 +2097,16 @@ function highlightIncomeInList(incomeId) {
 }
 
 async function afterIncomeSaved(entry, message) {
+  releaseLedgerRefresh();
+  unmountApproveCard("income-scan-result");
+  const incomePreview = document.getElementById("income-preview");
+  if (incomePreview) {
+    incomePreview.classList.add("hidden");
+    incomePreview.innerHTML = "";
+  }
   toast(message || "Income saved");
   setView("income");
   await new Promise((resolve) => setTimeout(resolve, 0));
-  window.__haulageBlockRefreshAll = 0;
-  window.__haulageSkipNextRefreshAll = false;
-  window.__haulageQuietUntil = 0;
   try {
     await alignFinancialYearToEntry(entry);
     await refreshAll();
@@ -2350,9 +2449,7 @@ function showIncomePreview(prepared, filename) {
   if (!preview) return;
   preview.classList.remove("hidden");
   if (prepared.kind === "pdf") {
-    preview.innerHTML = `
-      <iframe class="pdf-preview" title="${escapeHtml(filename || "PDF preview")}" src="${prepared.dataUrl}"></iframe>
-    `;
+    showPdfPreviewPlaceholder(preview, filename);
   } else {
     preview.innerHTML = `<img src="${prepared.dataUrl}" alt="Income document preview" />`;
   }
@@ -2675,7 +2772,27 @@ document.getElementById("export-report").addEventListener("click", () => {
   toast("Report downloaded — share with your accountant");
 });
 
+async function viewerMayUseForecast() {
+  if (window.__haulageForecastAccess === true) return true;
+  if (window.__haulageForecastAccess === false) return false;
+  try {
+    const me = await api("/auth/me");
+    const ent = (me && me.entitlements) || null;
+    const user = (me && me.user) || null;
+    const ok = Boolean(
+      (ent && (ent.isPro || ent.isAdmin || ent.canUseForecast)) ||
+        (user && (user.isAdmin || user.isPro))
+    );
+    window.__haulageForecastAccess = ok;
+    window.__haulageEntitlements = ent;
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 async function loadForecast() {
+  if (!(await viewerMayUseForecast())) return;
   const q =
     state.forecastMode === "manual"
       ? `?mode=manual&projectedIncome=${document.querySelector('[name="projectedIncome"]')?.value || 0}&projectedDeductions=${document.querySelector('[name="projectedDeductions"]')?.value || 0}`
@@ -2965,7 +3082,23 @@ async function refreshEofyLive() {
 }
 
 async function refreshAll() {
-  state.records = await api("/records");
+  const live = Boolean(window.__haulageForceLiveRefresh || window.__haulageLiveRecords);
+  if (live) {
+    window.__haulageLiveRecords = true;
+    window.__haulageForceLiveRefresh = true;
+  }
+  let recordsResponse;
+  try {
+    recordsResponse = await api("/records", {
+      headers: live ? { "X-Haulage-Live-Records": "1" } : {},
+    });
+  } finally {
+    if (live) {
+      window.__haulageLiveRecords = false;
+      window.__haulageForceLiveRefresh = false;
+    }
+  }
+  state.records = recordsResponse;
 
   const currentFy = getCurrentFinancialYear();
   const profileFy = state.records.profile?.financialYear || currentFy;
