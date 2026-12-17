@@ -1527,6 +1527,7 @@ input[type="checkbox"] { width: 16px; height: 16px; }
 .scan-box h3 { margin-top: 0; }
 .banner { background: rgba(245, 158, 11, 0.12); border: 1px solid var(--accent); color: var(--text); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.86rem; }
 .enh-vendor-missing { border-color: #c45c26; background: rgba(196, 92, 38, 0.14); }
+.enh-needs-input { outline: 2px solid #c45c26; background: rgba(196, 92, 38, 0.12); }
 .input-needs-attention {
   outline: 2px solid #c45c26;
   outline-offset: 1px;

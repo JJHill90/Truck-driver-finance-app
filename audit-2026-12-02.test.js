@@ -65,8 +65,8 @@ describe("2 Dec audit — expense receipts", () => {
     );
     expect(park.vendor).toBe("Queen Street Car Park");
     expect(park.date).toBe("2026-11-07");
-    expect(park.suggestedCategory).toBe("parking");
-    expect(categorizeExpense({ product: "haulage", vendor: park.vendor, text: "Queen Street Car Park", suggested: "parking_tolls" }).category).toBe("parking");
+    expect(park.suggestedCategory).toBe("parking_tolls");
+    expect(categorizeExpense({ product: "haulage", vendor: park.vendor, text: "Queen Street Car Park", suggested: "parking_tolls" }).category).toBe("parking_tolls");
     const hardware = buildExpenseSummaryFromText("Redgum Hardware\nDrill bits 40.00\nABN 53 004 085 616\nTOTAL 40.00");
     expect(hardware.vendor).toBe("Redgum Hardware");
     const market = buildExpenseSummaryFromText("Hartley Fresh Market\nApples 4.00\nruTAL\nTOTAL 51.20");

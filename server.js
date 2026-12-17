@@ -18,6 +18,9 @@ const {
 } = require("./lib/expense-menu");
 const { listMenuIncomeTypes, normalizeIncomeTypeId } = require("./lib/income-menu");
 const { toIsoAusDate, resolveDocumentDate } = require("./lib/aus-date");
+const { auLocalIsoDate } = require("./lib/au-local-date");
+const { canonicalCategoryId, officialCategoryLabel } = require("./lib/official-categories");
+const { isFuelPurchaseText, applyScanQualityCompliance, negateMoney } = require("./lib/scan-quality");
 const { refineExpenseDetectedTotals } = require("./lib/expense-total");
 const {
   refineIncomeDetectedTotals,
@@ -726,11 +729,13 @@ function applyResolvedDocumentDate(ocrResult, purpose, payPeriod) {
   });
   if (resolved) {
     ocrResult.date = resolved;
+    ocrResult.dateNeedsInput = false;
   } else {
-    // Drop far-future / unparsable OCR dates (e.g. 20/07/70 → 2070) so the
-    // confirm form falls back to today instead of inventing FY 2070-71.
+    // Leave the date empty so the approval screen asks for it. Do not fill
+    // UTC "today", which is still yesterday on an Australian morning.
     const iso = ocrResult.date ? toIsoAusDate(ocrResult.date) : null;
     ocrResult.date = iso || null;
+    ocrResult.dateNeedsInput = !ocrResult.date;
   }
   return ocrResult.date || null;
 }
@@ -4093,7 +4098,7 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
 
   const selectedFy =
     (records.profile && records.profile.financialYear) ||
-    getFinancialYearForDate(new Date().toISOString().slice(0, 10));
+    getFinancialYearForDate(auLocalIsoDate());
 
   if (scanPurpose === "income") {
     const entityType =
@@ -4151,13 +4156,24 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
       ocrResult.gstAmount = gstFromSlip;
     }
     if (ocrResult.suggestedCategory) {
-      ocrResult.suggestedCategory = normalizeExpenseCategoryId(ocrResult.suggestedCategory);
+      ocrResult.suggestedCategory = canonicalCategoryId(
+        normalizeExpenseCategoryId(ocrResult.suggestedCategory)
+      );
+      const categoryLabel = officialCategoryLabel(ocrResult.suggestedCategory, product);
+      if (categoryLabel) ocrResult.suggestedCategoryLabel = categoryLabel;
     }
     if (product !== "suite") {
       const scanText = `${ocrResult.vendor || ""}\n${ocrResult.description || ""}\n${ocrResult.rawText || ""}`;
       const litres = extractDieselLitres(scanText);
-      if (litres) ocrResult.dieselLitres = litres;
+      if (litres && isFuelPurchaseText(scanText)) ocrResult.dieselLitres = litres;
+      if (!isFuelPurchaseText(scanText)) {
+        ocrResult.dieselLitres = null;
+        ocrResult.fuelType = "";
+      }
       if (!ocrResult.suggestedCategory && /\bdiesel\b/i.test(scanText)) ocrResult.suggestedCategory = "fuel";
+    } else if (!isFuelPurchaseText(`${ocrResult.vendor || ""}\n${ocrResult.rawText || ""}`)) {
+      ocrResult.dieselLitres = null;
+      ocrResult.fuelType = "";
     }
   }
   stampFyWarning(ocrResult, selectedFy);
@@ -4168,8 +4184,17 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
   } else {
     detectedTotals = refineIncomeDetectedTotals(detectedTotals, ocrResult, componentBreakdown);
   }
-  const primaryTotal = detectedTotals.find((t) => t.primary) || detectedTotals[0];
-  if (primaryTotal && primaryTotal.amount > 0) {
+  let primaryTotal = detectedTotals.find((t) => t.primary) || detectedTotals[0];
+  if (ocrResult.creditNote) {
+    detectedTotals = detectedTotals.map((row) =>
+      row && row.amount != null ? { ...row, amount: negateMoney(row.amount) } : row
+    );
+    primaryTotal = detectedTotals.find((t) => t.primary) || detectedTotals[0];
+    ocrResult.amount = negateMoney(ocrResult.amount);
+    if (ocrResult.gstAmount != null && ocrResult.gstAmount !== "") ocrResult.gstAmount = negateMoney(ocrResult.gstAmount);
+    if (ocrResult.gst != null && ocrResult.gst !== "") ocrResult.gst = negateMoney(ocrResult.gst);
+  }
+  if (primaryTotal && Math.abs(Number(primaryTotal.amount)) > 0) {
     if (scanPurpose === "expense") {
       ocrResult.amount = primaryTotal.amount;
     } else {
@@ -4181,8 +4206,16 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
         ocrResult.taxableIncome = Number(ocrResult.grossTotal);
       }
     }
-  } else if (scanPurpose === "expense") {
+  } else if (scanPurpose === "expense" && !ocrResult.creditNote) {
     ocrResult.amount = null;
+  }
+
+  if (!ocrResult.vendor && !ocrResult.entity && !ocrResult.payer) ocrResult.vendorNeedsInput = true;
+  if (!ocrResult.date) ocrResult.dateNeedsInput = true;
+  applyScanQualityCompliance(ocrResult);
+  compliance = ocrResult.compliance || compliance;
+  if (compliance && compliance.status !== "within_policy" && compliance.status !== "unreadable") {
+    ocrResult.notes = String(ocrResult.notes || "").replace(/Within ATO policy/gi, compliance.statusLabel || "Needs review");
   }
 
   return {
