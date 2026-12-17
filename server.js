@@ -33,6 +33,8 @@ const { applyHubBusinessIncomeGst } = require("./lib/hub-income-gst");
 const { applyExpensePresets, applyOcrCategoryPreset } = require("./lib/user-presets");
 const { applyAbnEntityPairing } = require("./lib/abn-entity");
 const { updateExpense, updateIncome } = require("./lib/ledger-edit");
+const { stampLineGst } = require("./lib/line-gst");
+const { alignLedgerSummary } = require("./lib/ledger-figures");
 const { attachReceiptToEntry } = require("./lib/attach-receipt");
 const {
   withActiveLedger,
@@ -409,7 +411,7 @@ function persist(req, meta = {}) {
 
 function catchUpRecurring(req, records) {
   return recurringExpenses.materializeDue(records, {
-    addExpense: (recs, payload) => storage.addExpense(recs, payload),
+    addExpense: (recs, payload) => addExpenseWithGst(recs, payload),
     stampBody: (payload) => {
       if (productOf(req) === "suite") suite.extraEntity.stampActiveEntity(records, payload);
     },
@@ -470,7 +472,7 @@ function handleRecurringExpenseCreate(req, records, body) {
   }
   if (recStart) body.date = recStart;
   if (productOf(req) === "suite") suite.extraEntity.stampActiveEntity(records, body);
-  const entry = storage.addExpense(records, body);
+  const entry = addExpenseWithGst(records, body);
   stampManualExpenseFlags(entry, body);
   if (productOf(req) === "suite" && body.category === "home_office_hours") {
     const hours = Number(body.hours || body.homeOfficeHours || 0);
@@ -506,7 +508,7 @@ function startRecurringCatchupScheduler() {
       const parsed = suite.parseCacheKey(key);
       if (!parsed.user) continue;
       const result = recurringExpenses.materializeDue(records, {
-        addExpense: (recs, payload) => storage.addExpense(recs, payload),
+        addExpense: (recs, payload) => addExpenseWithGst(recs, payload),
         stampBody: (payload) => {
           if (parsed.product === "suite") suite.extraEntity.stampActiveEntity(records, payload);
         },
@@ -535,6 +537,16 @@ function flushAllCachedRecordsToDisk() {
   }
 }
 
+function addExpenseWithGst(records, payload) {
+  const entry = storage.addExpense(records, payload);
+  stampLineGst(entry, payload);
+  return entry;
+}
+
+function finaliseSummary(summary, records, profile, product) {
+  return alignLedgerSummary(summary, records, profile || (records && records.profile) || {}, product);
+}
+
 function expenseAnalysis(req, entry) {
   const product = productOf(req);
   const profile = (getRecords(req) && getRecords(req).profile) || {};
@@ -558,11 +570,12 @@ function scopedSuiteRecords(records) {
 function summariseFor(req, records, profile) {
   if (productOf(req) === "suite") {
     const scoped = scopedSuiteRecords(records);
-    return suite.summariseYear(scoped, profile || scoped.profile);
+    const summary = suite.summariseYear(scoped, profile || scoped.profile);
+    return finaliseSummary(summary, scoped, profile || scoped.profile, "suite");
   }
   const summary = summariseYear(records, profile);
   applyHistoricalRates(summary, records, profile && profile.financialYear);
-  return summary;
+  return finaliseSummary(summary, records, profile, "haulage");
 }
 
 function clearRecordsCache() {
@@ -1957,6 +1970,7 @@ function userRecordsSummary(username, req) {
       ? suite.summariseYear(records, profileFor(records, fy))
       : summariseYear(records, profileFor(records, fy));
   if (prod !== "suite") applyHistoricalRates(summary, records, fy);
+  finaliseSummary(summary, records, profileFor(records, fy), prod === "suite" ? "suite" : "haulage");
   return {
     user: auth.getUser(username),
     profile: records.profile || {},
@@ -2276,7 +2290,7 @@ api.post("/admin/users/:username/:type(expenses|income)", (req, res) => {
   if (isIncome && body.type) body.type = normalizeIncomeTypeId(body.type) || body.type;
   const entry = isIncome
     ? storage.addIncome(loaded.records, body)
-    : storage.addExpense(loaded.records, body);
+    : addExpenseWithGst(loaded.records, body);
   entry.adminCreatedAt = new Date().toISOString();
   entry.adminCreatedBy = sessionUsername(req);
   if (isIncome) {
@@ -2739,7 +2753,7 @@ api.post("/admin/users/:username/car-trips", (req, res) => {
   }
   if (result.trip.method === carTrips.METHODS.CENTS) {
     carTrips.syncCentsTripExpense(loaded.records, result.trip, {
-      storageAddExpense: (recs, payload) => storage.addExpense(recs, payload),
+      storageAddExpense: (recs, payload) => addExpenseWithGst(recs, payload),
     });
   }
   persistTarget(loaded, { reason: "admin-car-trip-create", actor: sessionUsername(req) });
@@ -3165,7 +3179,7 @@ api.post("/car-trips", (req, res) => {
   }
   if (result.trip.method === carTrips.METHODS.CENTS) {
     carTrips.syncCentsTripExpense(records, result.trip, {
-      storageAddExpense: (recs, payload) => storage.addExpense(recs, payload),
+      storageAddExpense: (recs, payload) => addExpenseWithGst(recs, payload),
     });
   }
   persist(req);
@@ -3217,7 +3231,7 @@ api.put("/car-trips/:id", (req, res) => {
   }
   if (result.trip.method === carTrips.METHODS.CENTS && result.trip.status === "closed") {
     carTrips.syncCentsTripExpense(records, result.trip, {
-      storageAddExpense: (recs, payload) => storage.addExpense(recs, payload),
+      storageAddExpense: (recs, payload) => addExpenseWithGst(recs, payload),
       storageUpdate: (recs, id, patch) => updateExpense(recs, id, patch),
     });
   }
@@ -3320,6 +3334,7 @@ api.get("/report", (req, res) => {
     applyHistoricalRates(report.summary, records, fy);
     report.hubGstRegistration = buildHubGstTracker(records, fy);
   }
+  finaliseSummary(report.summary, records, profile, productOf(req) === "suite" ? "suite" : "haulage");
   stampReport(report, profile, productOf(req));
   attachLodgementBrief(report, records, profile, {
     product: productOf(req),
@@ -3344,6 +3359,7 @@ api.get("/report.pdf", (req, res) => {
   } else {
     applyHistoricalRates(report.summary, records, fy);
   }
+  finaliseSummary(report.summary, records, profile, productOf(req) === "suite" ? "suite" : "haulage");
   stampReport(report, profile, productOf(req));
   attachLodgementBrief(report, records, profile, {
     product: productOf(req),
@@ -3392,7 +3408,7 @@ api.get("/forecast", (req, res) => {
   forecast.atoReturn = rollupAtoReturn(
     applyAtoReturnLabels(paceSummary, {
       product: paceProduct,
-      entity: entityFromProfile(paceProfile, paceProduct),
+      entity: entityFromProfile(paceProfile, paceProduct, paceSummary),
     })
   );
   res.json(forecast);
@@ -3641,8 +3657,24 @@ api.post("/expenses", (req, res) => {
     res.status(result.status).json(result.json);
     return;
   }
-  const entry = storage.addExpense(records, body);
+  const entry = addExpenseWithGst(records, body);
   stampManualExpenseFlags(entry, body);
+  if (productOf(req) !== "suite" && (body.dieselLitres != null || body.fuelTaxCreditUse)) {
+    const litres = Number(body.dieselLitres);
+    if (entry.category === "fuel" && litres > 0) {
+      const credit = creditFromStoredInputs({
+        category: "fuel",
+        dieselLitres: litres,
+        date: entry.date,
+        use: body.fuelTaxCreditUse || "on_road",
+      });
+      if (credit) {
+        entry.dieselLitres = litres;
+        entry.fuelTaxCreditUse = credit.use;
+        entry.fuelTaxCredit = credit;
+      }
+    }
+  }
   if (productOf(req) === "suite" && body.category === "home_office_hours") {
     const hours = Number(body.hours || body.homeOfficeHours || 0);
     if (hours > 0) entry.hours = hours;
@@ -3847,7 +3879,7 @@ api.post("/csv/import", (req, res) => {
       const body = { ...payload };
       if (isSuite) suite.extraEntity.stampActiveEntity(recs, body);
       if (account) applyExpensePresets(body, account);
-      const entry = storage.addExpense(recs, body);
+      const entry = addExpenseWithGst(recs, body);
       stampManualExpenseFlags(entry, { noReceipt: true });
       entry.source = "csv_import";
       rememberVendor(recs, {
@@ -4613,6 +4645,7 @@ api.post("/receipts/manual", (req, res) => {
   if (!assertCanUpload(req, res)) return;
   if (blockDuplicateLedger(res, records, "expense", body)) return;
   const { expense, receipt } = storage.addManualReceipt(records, body);
+  stampLineGst(expense, body);
   // Cash / no-receipt / vending flags (layered; storage.js is verbatim).
   if (body.cashTransaction != null) {
     expense.cashTransaction = Boolean(body.cashTransaction);
@@ -4818,7 +4851,7 @@ api.post("/receipts/:id/confirm", (req, res) => {
       delete expensePayload.fuelTaxCredit;
     }
   }
-  const entry = storage.addExpense(records, expensePayload);
+  const entry = addExpenseWithGst(records, expensePayload);
   if (expensePayload.fuelTaxCredit) entry.fuelTaxCredit = expensePayload.fuelTaxCredit;
   rememberVendor(records, {
     name: expensePayload.vendor || entry.vendor,
@@ -4973,6 +5006,7 @@ function buildSharePack(username, product, financialYear) {
   } else {
     applyHistoricalRates(report.summary, scoped, fy);
   }
+  finaliseSummary(report.summary, scoped, profile, product === "suite" ? "suite" : "haulage");
   stampReport(report, profile, product);
   const owner = auth.getUserRecord(username);
   const ownerEnt = entitlements.resolveEntitlements(owner, scoped, new Date(), { product });
@@ -5161,8 +5195,12 @@ api.get("/tax-pack", (req, res) => {
   if (!assertProPlusFeature(req, res, "year_compare")) return;
   const raw = getActiveRecords(req);
   const records = productOf(req) === "suite" ? scopedSuiteRecords(raw) : raw;
-  const summarise = (recs, profile) =>
-    productOf(req) === "suite" ? suite.summariseYear(recs, profile) : summariseYear(recs, profile);
+  const summarise = (recs, profile) => {
+    const product = productOf(req) === "suite" ? "suite" : "haulage";
+    const summary = product === "suite" ? suite.summariseYear(recs, profile) : summariseYear(recs, profile);
+    if (product !== "suite") applyHistoricalRates(summary, recs, profile && profile.financialYear);
+    return finaliseSummary(summary, recs, profile, product);
+  };
   const pack = yearCompare.buildYearCompare(records, records.profile, {
     years: req.query.years,
     financialYear: req.query.financialYear || req.query.fy || records.profile.financialYear,
