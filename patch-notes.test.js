@@ -33,9 +33,10 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(247);
-    expect(notes[0].label).toBe("Version 4.43");
-    expect(notes[0].bullets.join("\n")).toMatch(/straightened/);
+    expect(notes[0].prNumber).toBe(248);
+    expect(notes[0].label).toBe("Version 4.44");
+    expect(notes[0].bullets.join("\n")).toMatch(/skewed fuel photo/);
+    expect(notes.find((note) => note.prNumber === 247).bullets.join("\n")).toMatch(/straightened/);
     expect(notes.find((note) => note.prNumber === 246).bullets.join("\n")).toMatch(/\$0\.00/);
     expect(notes.find((note) => note.prNumber === 245).bullets.join("\n")).toMatch(/credit note/);
     expect(notes.find((note) => note.prNumber === 243).bullets.join("\n")).toMatch(/owner-driver/);
