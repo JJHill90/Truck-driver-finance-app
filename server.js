@@ -33,7 +33,7 @@ const { applyHubBusinessIncomeGst } = require("./lib/hub-income-gst");
 const { applyExpensePresets, applyOcrCategoryPreset } = require("./lib/user-presets");
 const { applyAbnEntityPairing } = require("./lib/abn-entity");
 const { updateExpense, updateIncome } = require("./lib/ledger-edit");
-const { stampLineGst } = require("./lib/line-gst");
+const { stampLineGst, gstFromConfirm } = require("./lib/line-gst");
 const { alignLedgerSummary } = require("./lib/ledger-figures");
 const { attachReceiptToEntry } = require("./lib/attach-receipt");
 const {
@@ -4836,6 +4836,8 @@ api.post("/receipts/:id/confirm", (req, res) => {
   delete expensePayload.workUseFromCarProfile;
   if (productOf(req) === "suite") suite.extraEntity.stampActiveEntity(records, expensePayload);
   if (blockDuplicateLedger(res, records, "expense", expensePayload, receipt && receipt.id)) return;
+  const confirmedGst = gstFromConfirm(expensePayload, receipt && receipt.ocrResult);
+  if (confirmedGst != null) expensePayload.gstAmount = confirmedGst;
   if (productOf(req) !== "suite") {
     const credit = creditFromStoredInputs({
       category: expensePayload.category,

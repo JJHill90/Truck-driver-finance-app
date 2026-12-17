@@ -14277,6 +14277,22 @@
     return `${d.getFullYear()}-${m}-${day}`;
   }
 
+  function gstFieldValue(ocr) {
+    const source = ocr || {};
+    const raw = source.gstAmount != null && source.gstAmount !== "" ? source.gstAmount : source.gst;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  }
+
+  function readAwaitingGst(ocr) {
+    const el = document.getElementById("enh-await-gst");
+    if (el && el.value !== "") {
+      const n = Number(el.value);
+      if (Number.isFinite(n)) return Math.round(n * 100) / 100;
+    }
+    return gstFieldValue(ocr);
+  }
+
   async function postConfirm(receiptId, purpose, payload) {
     const res = await fetch(`${apiBase()}/receipts/${encodeURIComponent(receiptId)}/confirm`, {
       method: "POST",
@@ -14331,7 +14347,7 @@
             o.grossTotal ?? amount
           )}" /></label>
           <label>GST ($)<input type="number" id="enh-await-gst" step="0.01" value="${esc(
-            o.gstAmount ?? o.gst ?? 0
+            gstFieldValue(o)
           )}" /></label>
           <label>Living Away from Home days (LAFHA)<input type="number" id="enh-await-overnight-days" step="1" min="0" max="31" value="${esc(
             (o.travelAllowance && o.travelAllowance.overnightDays) || ""
@@ -14340,6 +14356,9 @@
           <label>Vendor<input type="text" id="enh-await-entity" value="${esc(entity)}" /></label>
           <label>Category<input type="text" id="enh-await-category" value="${esc(
             o.suggestedCategory || "other_work"
+          )}" /></label>
+          <label>GST ($)<input type="number" id="enh-await-gst" step="0.01" value="${esc(
+            gstFieldValue(o)
           )}" /></label>`;
 
     modal.innerHTML = `
@@ -14397,7 +14416,7 @@
                 amount: amt,
                 grossTotal: grossVal,
                 taxableIncome: grossVal,
-                gstAmount: Number(document.getElementById("enh-await-gst")?.value) || 0,
+                gstAmount: readAwaitingGst(o),
                 netPay: amt,
                 type: chosenType,
                 acknowledgeOutsideFy: Boolean(o.fyWarning),
@@ -14417,6 +14436,7 @@
                 vendor: document.getElementById("enh-await-entity")?.value || entity,
                 category: document.getElementById("enh-await-category")?.value || "other_work",
                 amount: amt,
+                gstAmount: readAwaitingGst(o),
                 description: document.getElementById("enh-await-desc")?.value || o.description || "",
                 workUsePercent: 100,
               };
@@ -18397,6 +18417,50 @@
     return [expenses.deductionBasisNote, expenses.assetTreatmentNote].filter(Boolean).join(" ");
   }
 
+  function suitePeriodDeductible() {
+    if (!document.body || !document.body.classList.contains("gotax-suite")) return null;
+    const expenses =
+      typeof state !== "undefined" && state.summary && state.summary.expenses ? state.summary.expenses : null;
+    if (!expenses) return null;
+    const period = (typeof state !== "undefined" && state.expenseTotalPeriod) || "yearly";
+    const periodRange = globalThis.getExpensePeriodRange;
+    const range = typeof periodRange === "function" ? periodRange(period) : null;
+    const buckets = Array.isArray(expenses.breakdown) ? expenses.breakdown : [];
+    let sum = 0;
+    let saw = false;
+    let anyItem = false;
+    for (const bucket of buckets) {
+      const items = bucket && Array.isArray(bucket.items) ? bucket.items : [];
+      for (const item of items) {
+        if (!item) continue;
+        anyItem = true;
+        if (range && item.date && (item.date < range.start || item.date > range.end)) continue;
+        const n = Number(item.deductibleAmount);
+        if (!Number.isFinite(n)) continue;
+        sum = Math.round((sum + n) * 100) / 100;
+        saw = true;
+      }
+    }
+    if (saw) return sum;
+    if (anyItem) return 0;
+    if (expenses.deductibleTotal != null && expenses.deductibleTotal !== "") return Number(expenses.deductibleTotal);
+    return null;
+  }
+
+  function paintSuiteDeductible() {
+    const ded = suitePeriodDeductible();
+    if (ded == null || !Number.isFinite(Number(ded))) return;
+    const text = money(ded);
+    document
+      .querySelectorAll("#expense-totals .stat-card, #dashboard-expense-totals .stat-card, #receipt-expense-totals .stat-card")
+      .forEach((card) => {
+        const label = card.querySelector(".label");
+        if (!label || !/est\.?\s*deductible/i.test(label.textContent || "")) return;
+        const value = card.querySelector(".value");
+        if (value) value.textContent = text;
+      });
+  }
+
   function labelExpenseDeductible() {
     const note = deductionCopy();
     document.querySelectorAll("#expense-totals .sub, #dashboard-expense-totals .sub").forEach((el) => {
@@ -18419,6 +18483,7 @@
       host.insertAdjacentElement("afterend", extra);
     }
     if (extra) extra.textContent = note;
+    paintSuiteDeductible();
   }
 
   function showGrossIncome(summary) {
@@ -18482,9 +18547,10 @@
         if (init && typeof init.body === "string" && /\/receipts\/manual(\?|$)/.test(url)) {
           const payload = JSON.parse(init.body);
           const gstEl = document.querySelector('#manual-receipt-form [name="gstAmount"]');
-          if (gstEl && gstEl.value !== "") {
-            const gst = Number(gstEl.value);
-            if (Number.isFinite(gst)) payload.gstAmount = gst;
+          if (gstEl) {
+            const raw = gstEl.value;
+            const gst = raw === "" || raw == null ? 0 : Number(raw);
+            if (Number.isFinite(gst)) payload.gstAmount = Math.round(gst * 100) / 100;
           }
           init = { ...init, body: JSON.stringify(payload) };
         }
