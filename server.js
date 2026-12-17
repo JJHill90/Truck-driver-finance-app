@@ -3672,6 +3672,7 @@ api.post("/expenses", (req, res) => {
         dieselLitres: litres,
         date: entry.date,
         use: body.fuelTaxCreditUse || "on_road",
+        fuelType: body.fuelType || entry.fuelType || "",
       });
       if (credit) {
         entry.dieselLitres = litres;
@@ -3737,11 +3738,15 @@ api.put("/expenses/:id", (req, res) => {
         dieselLitres: litres,
         date: entry.date,
         use: body.fuelTaxCreditUse || (entry.fuelTaxCredit && entry.fuelTaxCredit.use) || "on_road",
+        fuelType: body.fuelType || entry.fuelType || "",
       });
       if (credit) {
         entry.dieselLitres = litres;
         entry.fuelTaxCreditUse = credit.use;
         entry.fuelTaxCredit = credit;
+      } else if (body.fuelType && !/diesel|distillate/i.test(String(body.fuelType))) {
+        delete entry.fuelTaxCredit;
+        entry.dieselLitres = litres;
       }
     } else if (!(litres > 0)) {
       delete entry.fuelTaxCredit;
@@ -4880,6 +4885,7 @@ api.post("/receipts/:id/confirm", (req, res) => {
       dieselLitres: expensePayload.dieselLitres,
       date: expensePayload.date,
       use: expensePayload.fuelTaxCreditUse,
+      fuelType: expensePayload.fuelType || (receipt && receipt.ocrResult && receipt.ocrResult.fuelType) || "",
     });
     if (credit) {
       expensePayload.fuelTaxCredit = credit;

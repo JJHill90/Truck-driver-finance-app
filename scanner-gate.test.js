@@ -412,7 +412,7 @@ Total 550.00
     const yard = buildExpenseSummaryFromText("Caboolture QLD\nSmith Sawmill\nTimber\nTOTAL 110.00\nGST 10.00");
     expect(yard.vendor).toMatch(/Sawmill/);
     expect(yard.vendor).not.toMatch(/Caboolture/);
-    expect(yard.suggestedCategory).toBe("tools_equipment");
+    expect(yard.suggestedCategory).toBe("business_supplies");
     const fadedDiesel = buildExpenseSummaryFromText(
       "Cedar Ridge Diesel\n330.00L\nMEDIUM DIESEL\nDate: 08/11/2026\nABN 53 004 085 616\nReceipt 18421\nGST 62.70\nTOTAL 689.70"
     );

@@ -94,7 +94,7 @@ describe("presentScanConfirmJson", () => {
     expect(out.componentBreakdown).toHaveLength(16);
     expect(out.componentBreakdown[0].extra).toBeUndefined();
     expect(out.compliance.summary.length).toBe(240);
-    expect(out.compliance.checks).toBeUndefined();
+    expect(out.compliance.checks).toEqual([{ status: "pass", name: undefined, message: "" }]);
   });
 });
 

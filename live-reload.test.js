@@ -47,7 +47,7 @@ describe("live reload", () => {
   });
 
   it("ships the same build number in the app pages and the version constant", () => {
-    expect(HAULAGE_PR_NUMBER).toBe(248);
+    expect(HAULAGE_PR_NUMBER).toBe(251);
     for (const file of ["public/index.html", "public/suite/index.html"]) {
       const html = fs.readFileSync(path.join(__dirname, file), "utf8");
       expect(html).toMatch(/name="haulage-build" content="248"/);
