@@ -79,6 +79,8 @@ describe("looksLikeGluedAmount", () => {
     expect(looksLikeGluedAmount(599.44, 99.44)).toBe(true);
     expect(looksLikeGluedAmount(99.44, 99.44)).toBe(false);
     expect(looksLikeGluedAmount(187.5, 45)).toBe(false);
+    expect(looksLikeGluedAmount(220, 20)).toBe(false);
+    expect(looksLikeGluedAmount(22.6, 2)).toBe(false);
   });
 });
 
@@ -297,5 +299,77 @@ Specials $17.00
 `;
     const pick = pickBestExpenseTotal({ ocrAmount: 17, rawText: text });
     expect(pick.amount).toBe(105.07);
+  });
+});
+
+describe("Version 4.53 browser-path totals", () => {
+  const parking = `2026-11-07 08:50-18:10
+INVOICE
+ipt 44108
+y-bird parking $22.00
+TOTAL $22.60
+T INCLUDED $2.00
+AID CARD 9004
+Queen Street Car Park
+ABN 57 667 788 900
+GST INCLUDED $2.00`;
+
+  const hardware = `11/2026 15:08
+TAX INVOICE
+Receipt 77402
+HSS drill bits (set) $33.00
+Adjustable wrench $55.00
+Safety boots $132.00
+TOTAL $220.00
+GST INCLUDED $20.00
+l 90 445 566 778 i 11/2026 15:08 TAX INVOICE Receipt 77402 HSS drill bits (set) $33.00 Adjustable wrench $55.00 Safety boots $132.00 TOTAL $220.00 GST INCLUDED $20.00 EFTPOS x9021
+5S drill bits (set) $33.00
+Adjustable wrench $55.00
+Safety boots $132.00
+1/11/2026 15:08
+11/11/2026 15:08`;
+
+  it("keeps Queen Street at $22.00 and drops the truncated GST line", () => {
+    const pick = pickBestExpenseTotal({
+      ocrAmount: 22.6,
+      rawText: parking,
+      lineItems: [
+        { description: "y-bird parking", amount: 22 },
+        { description: "T INCLUDED", amount: 2 },
+      ],
+    });
+    expect(pick.amount).toBe(22);
+    const breakdown = buildComponentBreakdown({ rawText: parking, amount: 22.6, gst: 2, lineItems: [] }, false, "2026-27");
+    const lines = breakdown.components.filter((row) => row.type === "line");
+    expect(lines.map((row) => row.label)).toEqual(["y-bird parking"]);
+    const total = breakdown.components.find((row) => row.type === "total");
+    expect(total.amount).toBe(22);
+  });
+
+  it("does not let a GST-sized EFTPOS figure replace $220 when the lines sum to 11 × GST", () => {
+    const pick = pickBestExpenseTotal({
+      ocrAmount: 220,
+      rawText: hardware,
+      lineItems: [
+        { description: "HSS drill bits (set)", amount: 33 },
+        { description: "Adjustable wrench", amount: 55 },
+        { description: "Safety boots", amount: 132 },
+        { description: "5S drill bits (set)", amount: 33 },
+        { description: "Adjustable wrench", amount: 55 },
+        { description: "Safety boots", amount: 132 },
+      ],
+    });
+    expect(pick.amount).toBe(220);
+    expect(pick.amount).not.toBe(20);
+    const breakdown = buildComponentBreakdown(
+      { rawText: hardware, amount: 20, gst: 20, lineItems: [] },
+      false,
+      "2026-27"
+    );
+    const lines = breakdown.components.filter((row) => row.type === "line");
+    expect(lines).toHaveLength(3);
+    expect(lines.map((row) => row.amount).sort((a, b) => a - b)).toEqual([33, 55, 132]);
+    const total = breakdown.components.find((row) => row.type === "total");
+    expect(total.amount).toBe(220);
   });
 });

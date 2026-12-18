@@ -515,6 +515,7 @@ GST INCLUDED $2.00`;
     expect(row.vendor).toBe("Queen Street Car Park");
     expect(row.amount).toBe(22);
     expect(row.gstAmount).toBe(2);
+    expect((row.lineItems || []).some((item) => /included/i.test(item.description || ""))).toBe(false);
     expect(row.date).toBe("2026-11-07");
     expect(row.receiptNumber).toBe("44108");
     expect(row.receiptNumber).not.toBe("667");
@@ -646,11 +647,39 @@ GST INCLUDED $20.00`
       expect(cedar.reshoot).not.toBe(true);
       expect(String(cedar.notes || "")).not.toMatch(/too blurry/);
 
+      const { buildComponentBreakdown } = require("./lib/document-breakdown");
+      const { mergeDetectedTotals } = require("./lib/receipt-ocr");
+      const { refineExpenseDetectedTotals } = require("./lib/expense-total");
+      const { resolveDocumentDate } = require("./lib/aus-date");
+      function shown(ocr) {
+        const breakdown = buildComponentBreakdown(ocr, false, "2026-27");
+        const detected = refineExpenseDetectedTotals(
+          mergeDetectedTotals(ocr, breakdown.components, "expense"),
+          ocr,
+          breakdown.components
+        );
+        const primary = detected.find((row) => row.primary) || detected[0];
+        return {
+          amount: primary ? primary.amount : ocr.amount,
+          date: resolveDocumentDate({
+            ocrDate: ocr.date,
+            rawText: ocr.rawText || "",
+            purpose: "expense",
+          }),
+          lines: (breakdown.components || []).filter((row) => row.type === "line"),
+        };
+      }
+
       const hardware = await uploadPair("40_redgum_hardware_medium.jpg");
       expect(hardware.vendor).toBe("Redgum Hardware");
       expect(hardware.date).toBe("2026-11-11");
       expect(hardware.amount).toBe(220);
       expect(Number(hardware.gstAmount ?? hardware.gst)).toBe(20);
+      const hardwareShown = shown(hardware);
+      expect(hardwareShown.amount).toBe(220);
+      expect(hardwareShown.date).toBe("2026-11-11");
+      expect(hardwareShown.lines.length).toBeLessThanOrEqual(3);
+      expect(new Set(hardwareShown.lines.map((row) => row.amount)).size).toBe(hardwareShown.lines.length);
 
       const parking = await uploadPair("48_queen_street_parking_medium.jpg");
       expect(parking.vendor).toBe("Queen Street Car Park");
@@ -658,6 +687,9 @@ GST INCLUDED $20.00`
       expect(Number(parking.gstAmount ?? parking.gst)).toBe(2);
       expect(parking.date).toBe("2026-11-07");
       expect(parking.receiptNumber).toBe("44108");
+      const parkingShown = shown(parking);
+      expect(parkingShown.amount).toBe(22);
+      expect(parkingShown.lines.some((row) => /included/i.test(row.label || ""))).toBe(false);
 
       const illegible = settleUnreadScan(await uploadPair("42_redgum_hardware_near_illegible.jpg"));
       expect(illegible.reshoot).toBe(true);
