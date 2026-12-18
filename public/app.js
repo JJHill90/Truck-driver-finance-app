@@ -156,18 +156,26 @@ function compressImage(file, maxDim = 2000, quality = 0.85, mime = "image/jpeg",
       if (options.contrast) {
         const frame = ctx.getImageData(0, 0, width, height);
         const d = frame.data;
+        const ys = [];
         let min = 255;
         let max = 0;
         for (let i = 0; i < d.length; i += 4) {
           const y = Math.round(d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11);
           d[i] = d[i + 1] = d[i + 2] = y;
+          ys.push(y);
           if (y < min) min = y;
           if (y > max) max = y;
         }
-        const span = Math.max(1, max - min);
-        for (let i = 0; i < d.length; i += 4) {
-          const stretched = Math.max(0, Math.min(255, ((d[i] - min) * 255) / span));
-          d[i] = d[i + 1] = d[i + 2] = stretched;
+        ys.sort((a, b) => a - b);
+        const p10 = ys[Math.floor(ys.length * 0.1)] || 0;
+        // A dark desk behind a pale slip makes a full-frame stretch turn the
+        // writing white. Leave that photo grey. A flat faded docket still stretches.
+        if (p10 >= 60) {
+          const span = Math.max(1, max - min);
+          for (let i = 0; i < d.length; i += 4) {
+            const stretched = Math.max(0, Math.min(255, ((d[i] - min) * 255) / span));
+            d[i] = d[i + 1] = d[i + 2] = stretched;
+          }
         }
         ctx.putImageData(frame, 0, 0);
       }

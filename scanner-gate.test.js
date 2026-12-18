@@ -470,3 +470,201 @@ Total 550.00
     expect((hartley.lineItems || []).some((row) => /milk/i.test(row.description || ""))).toBe(true);
   });
 });
+
+describe("Version 4.52 degraded scans", () => {
+  const { scanNeedsReshoot, settleUnreadScan, RESHOOT_NOTE } = require("./lib/scan-quality");
+  const { mergeOcrResults, needsVisionFallback } = require("./lib/receipt-ocr");
+
+  const cedar = `i eda Ridge DIESEL Gatton
+ABN 31 112 233 445
+date: 05/11/2026 04:18
+TAX INVOICE
+leceipt 88421
+DIESEL 330.00L 2.090
+UEL (on-road) $689.70
+gL $689.70
+RELWED $62.70
+TCARD %6620`;
+
+  const parking = `2026-11-07 08:50-18:10
+INVOICE
+ipt 44108
+y-bird parking $22.00
+TOTAL $22.60
+T INCLUDED $2.00
+AID CARD 9004
+Queen Street Car Park
+ABN 57 667 788 900
+Receipt 44108
+GST INCLUDED $2.00`;
+
+  it("reads Cedar Ridge total, GST and vendor from the garbled contrast text and does not ask for a retake", () => {
+    const row = buildExpenseSummaryFromText(cedar);
+    expect(row.vendor).toBe("Cedar Ridge Diesel Gatton");
+    expect(row.amount).toBeCloseTo(689.7, 2);
+    expect(row.gstAmount).toBeCloseTo(62.7, 2);
+    expect(row.date).toBe("2026-11-05");
+    expect(String(row.vendorAbn).replace(/\s/g, "")).toBe("31112233445");
+    expect(row.dieselLitres).toBe(330);
+    expect(scanNeedsReshoot(row)).toBe(false);
+    expect(needsVisionFallback(row)).toBe(false);
+  });
+
+  it("keeps $22.00 when GST is $2.00 and does not use an ABN fragment as the receipt number", () => {
+    const row = buildExpenseSummaryFromText(parking);
+    expect(row.vendor).toBe("Queen Street Car Park");
+    expect(row.amount).toBe(22);
+    expect(row.gstAmount).toBe(2);
+    expect(row.date).toBe("2026-11-07");
+    expect(row.receiptNumber).toBe("44108");
+    expect(row.receiptNumber).not.toBe("667");
+    const merged = mergeOcrResults(
+      {
+        ocrSource: "openai",
+        vendor: "",
+        amount: 22.6,
+        gst: 2,
+        date: null,
+        receiptNumber: "667",
+        vendorAbn: "57 667 788 900",
+        rawText: "ABN 57 667 788 900",
+        confidence: "low",
+      },
+      {
+        ...row,
+        ocrSource: "tesseract",
+        lowConfidence: true,
+      }
+    );
+    expect(merged.amount).toBe(22);
+    expect(merged.receiptNumber).toBe("44108");
+    expect(merged.vendor).toBe("Queen Street Car Park");
+  });
+
+  it("repairs a collapsed 11/2026 date and asks Vision when the shop name is still missing", () => {
+    const row = buildExpenseSummaryFromText(
+      `Redgum Hardware
+11/2026 15:08
+ABN 90 445 566 778
+TOTAL $220.00
+GST INCLUDED $20.00`
+    );
+    expect(row.date).toBe("2026-11-11");
+    expect(row.amount).toBe(220);
+    expect(row.gstAmount).toBe(20);
+    expect(row.vendor).toBe("Redgum Hardware");
+    const missing = { ...row, vendor: "", vendorNeedsInput: true, date: null, dateNeedsInput: true, lowConfidence: true, confidence: "low" };
+    expect(needsVisionFallback(missing)).toBe(true);
+    const filled = mergeOcrResults(
+      {
+        ocrSource: "openai",
+        vendor: "Redgum Hardware",
+        date: "2026-11-11",
+        amount: 220,
+        gst: 20,
+        vendorAbn: "90 445 566 778",
+        rawText: "",
+        confidence: "high",
+      },
+      missing
+    );
+    expect(filled.vendor).toBe("Redgum Hardware");
+    expect(filled.date).toBe("2026-11-11");
+    expect(filled.amount).toBe(220);
+  });
+
+  it("still asks for a retake on the near-illegible hardware photo and does not send it to Vision", () => {
+    const faded = settleUnreadScan({
+      amount: null,
+      date: null,
+      vendorAbn: "",
+      vendor: "art bananiitl (-t Rees",
+      entity: "art bananiitl (-t Rees",
+      rawText: "art bananiitl (-t Rees faded smear hardware docket",
+      notes: "No dollar total detected automatically — enter the total from the document.",
+      ocrSource: "tesseract",
+    });
+    expect(faded.reshoot).toBe(true);
+    expect(faded.vendor).toBe("");
+    expect(faded.amount).toBeNull();
+    expect(faded.notes).toBe(RESHOOT_NOTE);
+    expect(needsVisionFallback(faded)).toBe(false);
+    const src = fs.readFileSync(path.join(__dirname, "public/app.js"), "utf8");
+    expect(src).toMatch(/p10 >= 60/);
+    expect(src).toMatch(/dark desk/);
+  });
+
+  const samples = "/cursor/stores/bot/tier3c-samples";
+  const hasSamples = fs.existsSync(path.join(samples, "28_cedar_ridge_diesel_medium.jpg"));
+
+  (hasSamples ? it : it.skip)(
+    "reads the staged medium photos and still retakes the near-illegible one",
+    async () => {
+      const sharp = require("sharp");
+      const { bakeExifOrientation } = require("./lib/scan-orient");
+      const { extractReceiptData } = require("./lib/receipt-ocr");
+      async function uploadPair(file, { stretchAlways = false } = {}) {
+        const buf = fs.readFileSync(path.join(samples, file));
+        const upright = await bakeExifOrientation(buf);
+        const meta = await sharp(upright).metadata();
+        const raw = await sharp(upright).removeAlpha().raw().toBuffer();
+        const ys = [];
+        const grey = Buffer.alloc(meta.width * meta.height);
+        for (let i = 0, p = 0; i < raw.length; i += 3, p += 1) {
+          const y = Math.round(raw[i] * 0.3 + raw[i + 1] * 0.59 + raw[i + 2] * 0.11);
+          grey[p] = y;
+          ys.push(y);
+        }
+        ys.sort((a, b) => a - b);
+        const p10 = ys[Math.floor(ys.length * 0.1)] || 0;
+        let out = grey;
+        if (stretchAlways || p10 >= 60) {
+          const min = ys[0];
+          const max = ys[ys.length - 1];
+          const span = Math.max(1, max - min);
+          out = Buffer.alloc(grey.length);
+          for (let i = 0; i < grey.length; i += 1) {
+            out[i] = Math.max(0, Math.min(255, Math.round(((grey[i] - min) * 255) / span)));
+          }
+        }
+        const contrast = await sharp(out, { raw: { width: meta.width, height: meta.height, channels: 1 } })
+          .jpeg({ quality: 80 })
+          .toBuffer();
+        return extractReceiptData(null, `data:image/jpeg;base64,${upright.toString("base64")}`, "image/jpeg", file, {
+          purpose: "expense",
+          tesseractImage: `data:image/jpeg;base64,${contrast.toString("base64")}`,
+          tesseractMime: "image/jpeg",
+          visionMode: "off",
+        });
+      }
+
+      const cedar = await uploadPair("28_cedar_ridge_diesel_medium.jpg", { stretchAlways: true });
+      expect(cedar.vendor).toBe("Cedar Ridge Diesel Gatton");
+      expect(cedar.amount).toBeCloseTo(689.7, 2);
+      expect(Number(cedar.gstAmount ?? cedar.gst)).toBeCloseTo(62.7, 2);
+      expect(cedar.date).toBe("2026-11-05");
+      expect(cedar.reshoot).not.toBe(true);
+      expect(String(cedar.notes || "")).not.toMatch(/too blurry/);
+
+      const hardware = await uploadPair("40_redgum_hardware_medium.jpg");
+      expect(hardware.vendor).toBe("Redgum Hardware");
+      expect(hardware.date).toBe("2026-11-11");
+      expect(hardware.amount).toBe(220);
+      expect(Number(hardware.gstAmount ?? hardware.gst)).toBe(20);
+
+      const parking = await uploadPair("48_queen_street_parking_medium.jpg");
+      expect(parking.vendor).toBe("Queen Street Car Park");
+      expect(parking.amount).toBe(22);
+      expect(Number(parking.gstAmount ?? parking.gst)).toBe(2);
+      expect(parking.date).toBe("2026-11-07");
+      expect(parking.receiptNumber).toBe("44108");
+
+      const illegible = settleUnreadScan(await uploadPair("42_redgum_hardware_near_illegible.jpg"));
+      expect(illegible.reshoot).toBe(true);
+      expect(illegible.vendor).toBe("");
+      expect(illegible.amount).toBeNull();
+      expect(illegible.notes).toBe(RESHOOT_NOTE);
+    },
+    120000
+  );
+});
