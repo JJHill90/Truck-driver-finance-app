@@ -225,6 +225,44 @@ EFTPOS 24.48
     expect(resolved).toBe("2026-08-18");
   });
 
+  it("keeps 11 November when one pass drops the first 1 of 11/11/2026 15:08", () => {
+    const now = new Date(2026, 11, 18);
+    const text = `Redgum Hardware
+11/2026 15:08
+TOTAL $220.00
+GST INCLUDED $20.00
+1/11/2026 15:08
+11/11/2026 15:08`;
+    expect(
+      resolveDocumentDate({
+        ocrDate: "2026-11-11",
+        rawText: text,
+        purpose: "expense",
+        now,
+      })
+    ).toBe("2026-11-11");
+    expect(
+      resolveDocumentDate({
+        ocrDate: "2026-11-01",
+        rawText: "11/2026 15:08\n1/11/2026 15:08\nTOTAL $220.00",
+        purpose: "expense",
+        now,
+      })
+    ).toBe("2026-11-11");
+  });
+
+  it("keeps a real 1 November invoice date that is not a dropped digit", () => {
+    const now = new Date(2026, 11, 18);
+    expect(
+      resolveDocumentDate({
+        ocrDate: "2026-11-01",
+        rawText: "Invoice date: 01/11/2026\nDue date: 15/11/2026\nTOTAL 2420.00",
+        purpose: "expense",
+        now,
+      })
+    ).toBe("2026-11-01");
+  });
+
   it("keeps a real prior-FY date that is only 1–2 years old", () => {
     const now = new Date(2026, 9, 22);
     expect(toIsoAusDate("18/08/2025", now)).toBe("2025-08-18");

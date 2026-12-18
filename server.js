@@ -4194,7 +4194,12 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
   } else {
     applyDescription(ocrResult);
     const gstFromSlip = gstAmountFromText(`${ocrResult.rawText || ""}\n${ocrResult.description || ""}`);
-    if (gstFromSlip != null) {
+    const totalNow = Number(ocrResult.amount);
+    const currentGst = Number(ocrResult.gstAmount ?? ocrResult.gst);
+    const agrees = (gst, total) => gst > 0 && total > 0 && Math.abs(total / 11 - gst) <= 0.05;
+    // A noisy second pass can put a stray integer after the word GST.
+    // Keep the GST that already matches the total.
+    if (gstFromSlip != null && !(agrees(currentGst, totalNow) && !agrees(Number(gstFromSlip), totalNow))) {
       ocrResult.gstAmount = gstFromSlip;
       ocrResult.gst = gstFromSlip;
       ocrResult.gstPrinted = Number(gstFromSlip) > 0;
