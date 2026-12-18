@@ -20,7 +20,8 @@ const { listMenuIncomeTypes, normalizeIncomeTypeId } = require("./lib/income-men
 const { toIsoAusDate, resolveDocumentDate } = require("./lib/aus-date");
 const { auLocalIsoDate } = require("./lib/au-local-date");
 const { canonicalCategoryId, officialCategoryLabel } = require("./lib/official-categories");
-const { isFuelPurchaseText, applyScanQualityCompliance, negateMoney } = require("./lib/scan-quality");
+const { isFuelPurchaseText, applyScanQualityCompliance, negateMoney, resolveConfirmDate, stampMissingDate, RESHOOT_NOTE } = require("./lib/scan-quality");
+const { bakeExifOrientation } = require("./lib/scan-orient");
 const { refineExpenseDetectedTotals } = require("./lib/expense-total");
 const {
   refineIncomeDetectedTotals,
@@ -747,6 +748,7 @@ function applyResolvedDocumentDate(ocrResult, purpose, payPeriod) {
     ocrResult.date = iso || null;
     ocrResult.dateNeedsInput = !ocrResult.date;
   }
+  stampMissingDate(ocrResult);
   return ocrResult.date || null;
 }
 
@@ -4066,12 +4068,17 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
   const payPeriod = analyzed.payPeriod;
   let compliance = analyzed.compliance;
   ocrResult.componentBreakdown = componentBreakdown;
+  const reshoot =
+    Boolean(ocrResult.reshoot) || /too blurry\/faded to read/i.test(String(ocrResult.notes || ocrResult.ocrError || ""));
   const unreadable =
     ocrResult.ocrSource === "unreadable" ||
+    reshoot ||
     /Couldn't read this receipt/i.test(String(ocrResult.notes || ocrResult.ocrError || ""));
   if (unreadable) {
     ocrResult.ocrSource = "unreadable";
-    ocrResult.notes = "Couldn't read this receipt, try again or enter manually";
+    ocrResult.reshoot = reshoot;
+    ocrResult.amount = null;
+    ocrResult.notes = reshoot ? RESHOOT_NOTE : "Couldn't read this receipt, try again or enter manually";
     compliance = {
       status: "unreadable",
       statusLabel: "Couldn't read this receipt",
@@ -4238,6 +4245,11 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
 
   if (!ocrResult.vendor && !ocrResult.entity && !ocrResult.payer) ocrResult.vendorNeedsInput = true;
   if (!ocrResult.date) ocrResult.dateNeedsInput = true;
+  if (ocrResult.ocrSource === "unreadable") {
+    ocrResult.amount = null;
+    detectedTotals = [];
+    primaryTotal = null;
+  }
   applyScanQualityCompliance(ocrResult);
   compliance = ocrResult.compliance || compliance;
   if (compliance && compliance.status !== "within_policy" && compliance.status !== "unreadable") {
@@ -4381,19 +4393,52 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
       });
       return;
     }
-    if (isHeic(mimeType, filename)) {
+    const isPdfUpload = mimeType === "application/pdf" || /\.pdf$/i.test(filename || "");
+    const heicUpload = !isPdfUpload && isHeic(mimeType, filename);
+    if (!isPdfUpload) {
+      const raw = imageBase64.includes(",") ? imageBase64.split(",").pop() : imageBase64;
+      let buf = Buffer.from(raw, "base64");
+      if (heicUpload) {
+        try {
+          buf = await jpegFromHeic(buf);
+          mimeType = "image/jpeg";
+        } catch (err) {
+          console.warn("HEIC convert failed:", err && err.message);
+          res.status(400).json({
+            error: "This HEIC photo could not be converted. Save it as JPEG and try again.",
+            code: "HEIC_CONVERT",
+          });
+          return;
+        }
+      }
       try {
-        const raw = imageBase64.includes(",") ? imageBase64.split(",").pop() : imageBase64;
-        const jpeg = await limitScanBuffer(await jpegFromHeic(Buffer.from(raw, "base64")));
-        imageBase64 = `data:image/jpeg;base64,${jpeg.toString("base64")}`;
-        mimeType = "image/jpeg";
+        const upright = await bakeExifOrientation(buf);
+        if (upright && upright !== buf) {
+          buf = upright;
+          mimeType = upright[0] === 0x89 && upright[1] === 0x50 ? "image/png" : "image/jpeg";
+        }
+        buf = await limitScanBuffer(buf);
+        if (buf[0] === 0xff && buf[1] === 0xd8) mimeType = "image/jpeg";
+        else if (buf[0] === 0x89 && buf[1] === 0x50) mimeType = "image/png";
+        imageBase64 = `data:${mimeType};base64,${buf.toString("base64")}`;
+        if (upload.tesseractImage) {
+          const tRaw = upload.tesseractImage.includes(",")
+            ? upload.tesseractImage.split(",").pop()
+            : upload.tesseractImage;
+          const tBuf = Buffer.from(tRaw, "base64");
+          const tUpright = await bakeExifOrientation(tBuf);
+          if (tUpright && tUpright !== tBuf) {
+            const tMime = tUpright[0] === 0x89 && tUpright[1] === 0x50 ? "image/png" : "image/jpeg";
+            upload.tesseractImage = `data:${tMime};base64,${tUpright.toString("base64")}`;
+            upload.tesseractMime = tMime;
+          }
+        }
       } catch (err) {
-        console.warn("HEIC convert failed:", err && err.message);
-        res.status(400).json({
-          error: "This HEIC photo could not be converted. Save it as JPEG and try again.",
-          code: "HEIC_CONVERT",
-        });
-        return;
+        console.warn("Scan image orient skipped:", err && err.message);
+        if (buf && buf.length > 32 && (buf[0] === 0xff || buf[0] === 0x89)) {
+          mimeType = buf[0] === 0x89 && buf[1] === 0x50 ? "image/png" : "image/jpeg";
+          imageBase64 = `data:${mimeType};base64,${buf.toString("base64")}`;
+        }
       }
     }
     if (String(imageBase64).length > 12_000_000) {
@@ -4745,6 +4790,16 @@ api.post("/receipts/:id/confirm", (req, res) => {
     res.json({ ok: true, discarded: true });
     return;
   }
+
+  const dateDecision = resolveConfirmDate(payload, receipt && receipt.ocrResult);
+  if (dateDecision.missing) {
+    res.status(400).json({
+      error: "Date was not read. Enter the date printed on the document.",
+      code: "DATE_REQUIRED",
+    });
+    return;
+  }
+  if (dateDecision.date) payload.date = dateDecision.date;
 
   const selectedFy =
     (records.profile && records.profile.financialYear) || getCurrentFinancialYear();

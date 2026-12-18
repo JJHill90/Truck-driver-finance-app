@@ -432,6 +432,12 @@
         };
       }
       pendingScanFile = null;
+      try {
+        const upright = await uprightJpegFile(file);
+        if (upright) return orig.call(this, upright, ...rest);
+      } catch {
+        /* the server still bakes EXIF when the original JPEG is uploaded */
+      }
       return orig.call(this, file, ...rest);
     }
     patched.__haulagePdfPatch = true;
@@ -1816,9 +1822,10 @@
     let complianceHtml = "";
     const comp = data.compliance;
     if (comp && (comp.status === "unreadable" || data.ocrSource === "unreadable")) {
+      const reshoot = /too blurry\/faded to read/i.test(String(data.notes || data.ocrError || ""));
       complianceHtml = `<div class="enh-section enh-compliance enh-status-breach">
-          <h4>Couldn't read this receipt</h4>
-          <p>Try again or enter the amount, date and vendor manually.</p>
+          <h4>${reshoot ? "Photo needs a retake" : "Couldn't read this receipt"}</h4>
+          <p>${reshoot ? "Photo is too blurry/faded to read — please retake in good light" : "Try again or enter the amount, date and vendor manually."}</p>
         </div>`;
     } else if (comp) {
       const checks = (comp.checks || [])
@@ -2287,6 +2294,7 @@
     box.appendChild(buildPanel(latest));
     paintScanMealNote(box);
     gateExpenseConfirmVendor(box);
+    gateMissingScanDate(box);
     box.querySelectorAll(
       "#scan-confirm-amount, #scan-confirm-gst, #income-confirm-amount, #income-confirm-gross, #income-confirm-gst, #income-confirm-taxable"
     ).forEach((el) => el.removeAttribute("min"));
@@ -2351,6 +2359,151 @@
     if (typeof globalThis.afterExpenseSaved === "function") {
       await globalThis.afterExpenseSaved(entry, "Credit note saved");
     }
+  }
+
+  const RESHOOT_NOTE = "Photo is too blurry/faded to read — please retake in good light";
+
+  function jpegOrientationFromFile(buffer) {
+    const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    if (bytes.length < 16 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return 1;
+    let offset = 2;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    while (offset + 4 < bytes.length) {
+      if (bytes[offset] !== 0xff) break;
+      const marker = bytes[offset + 1];
+      if (marker === 0xd8 || marker === 0x01) {
+        offset += 2;
+        continue;
+      }
+      if (marker === 0xd9 || marker === 0xda) break;
+      const size = view.getUint16(offset + 2, false);
+      if (size < 2 || offset + 2 + size > bytes.length) break;
+      if (marker === 0xe1 && bytes.length >= offset + 10) {
+        const label = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7], bytes[offset + 8], bytes[offset + 9]);
+        if (label === "Exif\0\0") {
+          const exif = new DataView(bytes.buffer, bytes.byteOffset + offset + 10, size - 8);
+          const little = exif.getUint16(0, false) === 0x4949;
+          const read16 = (at) => exif.getUint16(at, little);
+          const read32 = (at) => exif.getUint32(at, little);
+          if (read16(2) !== 0x002a) return 1;
+          const ifd = read32(4);
+          if (ifd + 2 > exif.byteLength) return 1;
+          const count = read16(ifd);
+          for (let i = 0; i < count; i += 1) {
+            const entry = ifd + 2 + i * 12;
+            if (entry + 12 > exif.byteLength) break;
+            if (read16(entry) !== 0x0112) continue;
+            const value = read16(entry + 8);
+            return value >= 1 && value <= 8 ? value : 1;
+          }
+          return 1;
+        }
+      }
+      offset += 2 + size;
+    }
+    return 1;
+  }
+
+  function drawUpright(ctx, bitmap, orientation) {
+    const width = ctx.canvas.width;
+    const height = ctx.canvas.height;
+    switch (orientation) {
+      case 2:
+        ctx.translate(width, 0);
+        ctx.scale(-1, 1);
+        break;
+      case 3:
+        ctx.translate(width, height);
+        ctx.rotate(Math.PI);
+        break;
+      case 4:
+        ctx.translate(0, height);
+        ctx.scale(1, -1);
+        break;
+      case 5:
+        ctx.rotate(0.5 * Math.PI);
+        ctx.scale(1, -1);
+        break;
+      case 6:
+        ctx.rotate(0.5 * Math.PI);
+        ctx.translate(0, -height);
+        break;
+      case 7:
+        ctx.rotate(0.5 * Math.PI);
+        ctx.translate(width, -height);
+        ctx.scale(-1, 1);
+        break;
+      case 8:
+        ctx.rotate(-0.5 * Math.PI);
+        ctx.translate(-width, 0);
+        break;
+      default:
+        break;
+    }
+    ctx.drawImage(bitmap, 0, 0);
+  }
+
+  async function uprightJpegFile(file) {
+    if (!file || typeof createImageBitmap !== "function") return null;
+    const name = String(file.name || "");
+    const type = String(file.type || "");
+    if (!/jpe?g$/i.test(name) && !/jpeg/.test(type)) return null;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const orientation = jpegOrientationFromFile(bytes);
+    if (orientation <= 1) return null;
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }), { imageOrientation: "none" });
+    const swap = orientation >= 5;
+    const canvas = document.createElement("canvas");
+    canvas.width = swap ? bitmap.height : bitmap.width;
+    canvas.height = swap ? bitmap.width : bitmap.height;
+    const ctx = canvas.getContext("2d");
+    drawUpright(ctx, bitmap, orientation);
+    if (bitmap.close) bitmap.close();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    if (!blob) return null;
+    return new File([blob], name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+  }
+
+  /** Don't save a scan into the wrong quarter when the date was not read. */
+  function gateMissingScanDate(box) {
+    if (!box || box.__enhDateGate) return;
+    box.__enhDateGate = true;
+    box.addEventListener(
+      "click",
+      (ev) => {
+        const btn = ev.target && ev.target.closest && ev.target.closest(
+          "#scan-confirm-yes, #scan-confirm-apply, #income-confirm-yes, #income-confirm-apply"
+        );
+        if (!btn || !box.contains(btn)) return;
+        const pending = typeof pendingReceiptConfirm !== "undefined" ? pendingReceiptConfirm : null;
+        const ocr = (pending && pending.ocrResult) || {};
+        if (ocr.reshoot || /too blurry\/faded to read/i.test(String(ocr.notes || ""))) {
+          if (btn.id === "scan-confirm-yes" || btn.id === "income-confirm-yes") {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            if (typeof toast === "function") toast(RESHOOT_NOTE);
+          }
+          return;
+        }
+        if (!ocr.dateNeedsInput && ocr.date) return;
+        const dateEl = document.getElementById("scan-confirm-date") || document.getElementById("income-confirm-date");
+        if (dateEl && String(dateEl.value || "").trim()) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        const openDetails = globalThis.showScanConfirmDetails;
+        if (btn.id === "scan-confirm-yes" && typeof openDetails === "function") {
+          openDetails(box);
+        }
+        const field = document.getElementById("scan-confirm-date") || document.getElementById("income-confirm-date");
+        if (field) {
+          field.classList.add("enh-needs-input");
+          field.setAttribute("aria-invalid", "true");
+          field.focus();
+        }
+        if (typeof toast === "function") toast("Date was not read. Enter the date printed on the document.");
+      },
+      true
+    );
   }
 
   /** Block Approve when expense vendor is still blank / OCR junk. */
