@@ -4117,9 +4117,23 @@
 
   function setSelectValueIfPresent(selectEl, value) {
     if (!selectEl || value == null || value === "") return false;
-    const ok = [...selectEl.options].some((o) => o.value === value);
+    const canonical =
+      typeof globalThis.haulageCanonicalCategory === "function"
+        ? globalThis.haulageCanonicalCategory(value)
+        : value;
+    let ok = [...selectEl.options].some((o) => o.value === canonical);
+    if (!ok && typeof globalThis.haulageOfficialCategoryLabel === "function") {
+      const label = globalThis.haulageOfficialCategoryLabel(canonical);
+      if (label) {
+        const opt = document.createElement("option");
+        opt.value = canonical;
+        opt.textContent = label;
+        selectEl.appendChild(opt);
+        ok = true;
+      }
+    }
     if (!ok) return false;
-    selectEl.value = value;
+    selectEl.value = canonical;
     return true;
   }
 
@@ -9966,9 +9980,18 @@
 
   function lookupMenuLabel(list, id) {
     if (!id) return "";
-    const found = (list || []).find((item) => (item && item.id ? item.id : item) === id);
-    if (!found) return String(id).replace(/_/g, " ");
-    return found.label || String(found.id || id).replace(/_/g, " ");
+    const canonical =
+      typeof globalThis.haulageCanonicalCategory === "function"
+        ? globalThis.haulageCanonicalCategory(id)
+        : id;
+    const found = (list || []).find((item) => (item && item.id ? item.id : item) === canonical);
+    if (found && found.label) return found.label;
+    if (typeof globalThis.haulageOfficialCategoryLabel === "function") {
+      const official = globalThis.haulageOfficialCategoryLabel(canonical);
+      if (official) return official;
+    }
+    if (!found) return String(canonical || id).replace(/_/g, " ");
+    return found.label || String(found.id || canonical).replace(/_/g, " ");
   }
 
   function categoryLabel(id) {
@@ -14482,7 +14505,11 @@
   }
 
   function canonicalScanCategory(id) {
-    const key = String(id || "").trim().toLowerCase().replace(/\s+/g, " ");
+    const key = String(id || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[_-]+/g, " ")
+      .replace(/\s+/g, " ");
     if (
       key === "parking" ||
       key === "tolls" ||
@@ -14493,24 +14520,54 @@
     ) {
       return "parking_tolls";
     }
+    if (key === "insurance business" || key === "business insurance") return "insurance_business";
+    if (!/\s/.test(String(id || "").trim())) return String(id || "").trim();
     return String(id || "").trim();
   }
   globalThis.haulageCanonicalCategory = canonicalScanCategory;
+
+  function officialScanCategoryLabel(id) {
+    const canonical = canonicalScanCategory(id);
+    const suite = Boolean(document.body && document.body.classList.contains("gotax-suite"));
+    if (canonical === "insurance_business" && suite) return "Business insurance";
+    if (canonical === "tax_affairs") return "Cost of managing tax affairs";
+    if (canonical === "parking_tolls") {
+      return suite ? "Parking, tolls & road charges (work)" : "Parking tolls & road charges";
+    }
+    return "";
+  }
+  globalThis.haulageOfficialCategoryLabel = officialScanCategoryLabel;
+
+  function installOfficialCategoryLabels() {
+    if (typeof globalThis.categoryLabel !== "function" || globalThis.categoryLabel.__official) return;
+    const orig = globalThis.categoryLabel;
+    function wrapped(id) {
+      const canonical = canonicalScanCategory(id);
+      const official = officialScanCategoryLabel(canonical);
+      let fromMenu = "";
+      try {
+        fromMenu = orig(canonical) || "";
+      } catch {
+        fromMenu = "";
+      }
+      const rawSlug = String(canonical || "").replace(/_/g, " ");
+      const rawInput = String(id || "").replace(/_/g, " ");
+      if (official && (!fromMenu || fromMenu === rawSlug || fromMenu === rawInput || fromMenu === canonical)) {
+        return official;
+      }
+      return fromMenu || official || rawSlug;
+    }
+    wrapped.__official = true;
+    globalThis.categoryLabel = wrapped;
+  }
 
   function categoryOptionHtml(selected) {
     const id = canonicalScanCategory(selected || "other_work");
     const cats =
       (typeof state !== "undefined" && state.standards && state.standards.categories) || [];
+    const official = officialScanCategoryLabel(id);
     if (!cats.length) {
-      const suite = document.body.classList.contains("gotax-suite");
-      const label =
-        id === "parking_tolls"
-          ? suite
-            ? "Parking, tolls & road charges (work)"
-            : "Parking tolls & road charges"
-          : id === "tax_affairs"
-            ? "Cost of managing tax affairs"
-            : id;
+      const label = official || id;
       return `<option value="${esc(id)}" selected>${esc(label)}</option>`;
     }
     const known = cats.some((row) => row.id === id);
@@ -14521,7 +14578,8 @@
       )
       .join("");
     if (known) return options;
-    return `<option value="${esc(id)}" selected>${esc(id)}</option>${options}`;
+    const fallback = official || id;
+    return `<option value="${esc(id)}" selected>${esc(fallback)}</option>${options}`;
   }
 
   function gstFieldValue(ocr) {
@@ -15038,6 +15096,7 @@
   }
 
   function start() {
+    installOfficialCategoryLabels();
     document.addEventListener("click", onClick, true);
 
     const observe = (id) => {
@@ -18478,14 +18537,22 @@
 
   function pinCategory(select, id) {
     if (!select || !id) return;
-    if (![...select.options].some((opt) => opt.value === id)) {
-      const label = typeof globalThis.categoryLabel === "function" ? globalThis.categoryLabel(id) : id;
+    const canonical =
+      typeof globalThis.haulageCanonicalCategory === "function" ? globalThis.haulageCanonicalCategory(id) : id;
+    if (![...select.options].some((opt) => opt.value === canonical)) {
+      const official =
+        typeof globalThis.haulageOfficialCategoryLabel === "function"
+          ? globalThis.haulageOfficialCategoryLabel(canonical)
+          : "";
+      const label =
+        official ||
+        (typeof globalThis.categoryLabel === "function" ? globalThis.categoryLabel(canonical) : canonical);
       const opt = document.createElement("option");
-      opt.value = id;
+      opt.value = canonical;
       opt.textContent = label;
       select.appendChild(opt);
     }
-    select.value = id;
+    select.value = canonical;
   }
 
   function installSaveShownCategory() {
@@ -18597,6 +18664,23 @@
 
   function start() {
     installSaveShownCategory();
+    if (typeof globalThis.showScanConfirmDetails === "function" && !globalThis.showScanConfirmDetails.__officialCategory) {
+      const origDetails = globalThis.showScanConfirmDetails;
+      function wrappedDetails(box) {
+        const pending = typeof pendingReceiptConfirm !== "undefined" ? pendingReceiptConfirm : null;
+        const suggested = pending && pending.ocrResult && pending.ocrResult.suggestedCategory;
+        const canonical =
+          typeof globalThis.haulageCanonicalCategory === "function"
+            ? globalThis.haulageCanonicalCategory(suggested)
+            : suggested;
+        if (canonical && pending.ocrResult) pending.ocrResult.suggestedCategory = canonical;
+        origDetails(box);
+        const select = document.getElementById("scan-confirm-category");
+        if (select && canonical) pinCategory(select, canonical);
+      }
+      wrappedDetails.__officialCategory = true;
+      globalThis.showScanConfirmDetails = wrappedDetails;
+    }
     installIncomeTypeRequired();
     hideHubCarTab();
     if (!document.documentElement.dataset.fyAckBound) {
