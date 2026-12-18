@@ -20,7 +20,15 @@ const { listMenuIncomeTypes, normalizeIncomeTypeId } = require("./lib/income-men
 const { toIsoAusDate, resolveDocumentDate } = require("./lib/aus-date");
 const { auLocalIsoDate } = require("./lib/au-local-date");
 const { canonicalCategoryId, officialCategoryLabel } = require("./lib/official-categories");
-const { isFuelPurchaseText, applyScanQualityCompliance, negateMoney, resolveConfirmDate, stampMissingDate, RESHOOT_NOTE } = require("./lib/scan-quality");
+const {
+  isFuelPurchaseText,
+  applyScanQualityCompliance,
+  negateMoney,
+  resolveConfirmDate,
+  stampMissingDate,
+  settleUnreadScan,
+  RESHOOT_NOTE,
+} = require("./lib/scan-quality");
 const { bakeExifOrientation } = require("./lib/scan-orient");
 const { refineExpenseDetectedTotals } = require("./lib/expense-total");
 const {
@@ -4068,6 +4076,7 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
   const payPeriod = analyzed.payPeriod;
   let compliance = analyzed.compliance;
   ocrResult.componentBreakdown = componentBreakdown;
+  settleUnreadScan(ocrResult);
   const reshoot =
     Boolean(ocrResult.reshoot) || /too blurry\/faded to read/i.test(String(ocrResult.notes || ocrResult.ocrError || ""));
   const unreadable =
@@ -4247,6 +4256,7 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
   if (!ocrResult.date) ocrResult.dateNeedsInput = true;
   if (ocrResult.ocrSource === "unreadable") {
     ocrResult.amount = null;
+    ocrResult.description = "";
     detectedTotals = [];
     primaryTotal = null;
   }
