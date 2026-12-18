@@ -44,8 +44,15 @@ price bands, fuel cards and GPS or offline route planning. Standard commands
   WebView at `https://godriverhub.com/` (marketing homepage). Do not set Capacitor `server.url`
   (see `docs/store-listing-driverhub.md`). Keep Suite Play on the onrender
   `/suite/` URL until Suite DNS + TLS are verified. Native shells still
-  load `/suite/` or `/haulage/`. Build Hub from `mobile/`, Suite from
-  `mobile-suite/`. Optional Ace Host static pack: `npm run cpanel-site`
+  load `/suite/` or `/haulage/`.  Build the Hub Play shell from `mobile/`, Suite from
+ `mobile-suite/`. The Go Driver Hub iOS TestFlight shell is
+ `mobile-driverhub/` (`com.gotaxation.godriverhub`, user-agent
+ `GoDriverHubApp`, keychain `com.gotaxation.godriverhub.shell`). It loads
+ `https://haulage-finance.onrender.com/haulage/` and may navigate <!-- pragma: allowlist secret -->
+ `godriverhub.com` and `www.godriverhub.com` on `/haulage` paths. Do not
+ set Capacitor `server.url` there, and do not reuse the Android token
+ `DriverHubApp` or the Suite bundle id. Codemagic workflow
+ `driverhub-ios-testflight` in `codemagic.yaml`. Optional Ace Host static pack: `npm run cpanel-site`
   (see `docs/cpanel-site.md`) — does not replace the Render official host.
   When Play / App Store listings exist, set `SUITE_PLAY_STORE_URL` /
   `SUITE_APP_STORE_URL` (Suite host) or `DRIVERHUB_PLAY_STORE_URL` /

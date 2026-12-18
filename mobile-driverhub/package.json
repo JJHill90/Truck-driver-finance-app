@@ -1,0 +1,20 @@
+{
+  "name": "go-driver-hub-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Capacitor iOS shell for Go Driver Hub (loads hosted Render app at /haulage/). Android Play stays in mobile/.",
+  "scripts": {
+    "sync": "npx cap sync ios",
+    "sync:ios": "npx cap sync ios",
+    "open:ios": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.8",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/camera": "^7.0.5",
+    "@capacitor/cli": "^7.6.8",
+    "@capacitor/core": "^7.6.8",
+    "@capacitor/filesystem": "^7.1.8",
+    "@capacitor/ios": "^7.6.9"
+  }
+}

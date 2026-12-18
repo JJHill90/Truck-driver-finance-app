@@ -37,5 +37,7 @@ mobile-suite/android/.gradle
 mobile-suite/android/app/build
 mobile-suite/android/build
 mobile-suite/ios/App/Pods
+mobile-driverhub/node_modules
+mobile-driverhub/ios/App/Pods
 *.jks
 *.keystore

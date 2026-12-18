@@ -71,16 +71,10 @@ python3 mobile/store/generate-icons.py
 
 ## iOS
 
-On a Mac (Xcode + signing):
+The App Store / TestFlight shell is [`mobile-driverhub/`](../mobile-driverhub/README.md)
+(`com.gotaxation.godriverhub`, user-agent `GoDriverHubApp`). Do not run
+`npx cap add ios` in this folder. This Android project stays
+`com.haulagefinance.app` with user-agent `DriverHubApp`.
 
-```bash
-cd mobile
-npx cap add ios
-npx cap sync ios
-```
-
-Paste `ios-info.plist.additions.xml` into `ios/App/App/Info.plist`, then
-`npx cap open ios`. App id: `com.haulagefinance.app`.
-
-Go Taxation Suite is a **second listing** under `mobile-suite/`
+Go Taxation Suite is a **separate listing** under `mobile-suite/`
 (`com.gotaxation.suite` → `/suite/`). See `docs/store-listing.md`.

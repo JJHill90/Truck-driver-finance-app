@@ -31,10 +31,14 @@ describe("Suite iOS shell bridge", () => {
     expect(shell).toMatch(/function isIosSuiteShell/);
     expect(shell.indexOf("if (!isIosSuiteShell()) return;")).toBeLessThan(shell.indexOf("scanReceipt"));
     expect(shell).toMatch(/GoTaxationSuiteApp/);
+    expect(shell).toMatch(/GoDriverHubApp/);
+    expect(shell).toMatch(/com\.gotaxation\.godriverhub/);
     expect(shell).toMatch(/getPlatform\(\) === "ios"/);
     expect(shell).not.toMatch(/DriverHubApp\|/);
+    expect(shell).not.toMatch(/\|DriverHubApp/);
     expect(suiteHtml).toMatch(/ios-suite-shell\.js/);
-    expect(hubHtml).not.toMatch(/ios-suite-shell\.js/);
+    expect(hubHtml).toMatch(/ios-suite-shell\.js/);
+    expect(hubHtml).toMatch(/GoDriverHubApp/);
   });
 
   it("hands the scanned image to the existing upload functions", () => {
@@ -110,5 +114,86 @@ describe("Suite iOS project and Codemagic", () => {
     expect(workflow).not.toMatch(/BEGIN PRIVATE KEY/);
     expect(workflow).not.toMatch(/\.p8/);
     expect(workflow).not.toMatch(/ABR/);
+  });
+});
+
+describe("Go Driver Hub iOS project and Codemagic", () => {
+  const hubRoot = path.join(root, "mobile-driverhub");
+  const hubPlugin = fs.readFileSync(path.join(hubRoot, "ios/App/App/SuiteShellPlugin.swift"), "utf8");
+  const hubBridge = fs.readFileSync(path.join(hubRoot, "ios/App/App/SuiteBridgeViewController.swift"), "utf8");
+  const hubInfo = fs.readFileSync(path.join(hubRoot, "ios/App/App/Info.plist"), "utf8");
+  const hubPbx = fs.readFileSync(path.join(hubRoot, "ios/App/App.xcodeproj/project.pbxproj"), "utf8");
+
+  it("uses the Driver Hub bundle id, user agent and /haulage hosts", () => {
+    const parsed = require(path.join(hubRoot, "capacitor.config.js"));
+    expect(parsed.appId).toBe("com.gotaxation.godriverhub");
+    expect(parsed.appName).toBe("Go Driver Hub");
+    expect(parsed.ios.appendUserAgent).toBe("GoDriverHubApp");
+    expect(parsed.ios.appendUserAgent).not.toBe("DriverHubApp");
+    expect(parsed.ios.deploymentTarget).toBe("15.0");
+    expect(parsed.server && parsed.server.url).toBeUndefined();
+    const allowed = parsed.server.allowNavigation.join("\n");
+    expect(allowed).toMatch(/haulage-finance\.onrender\.com\/haulage/);
+    expect(allowed).toMatch(/haulage-finance\.onrender\.com\/api\/haulage/);
+    expect(allowed).toMatch(/godriverhub\.com\/haulage/);
+    expect(allowed).toMatch(/www\.godriverhub\.com\/haulage/);
+    expect(allowed).not.toMatch(/\/suite/);
+    expect(hubPbx).toMatch(/PRODUCT_BUNDLE_IDENTIFIER = com\.gotaxation\.godriverhub;/);
+    expect(hubPbx.match(/PRODUCT_BUNDLE_IDENTIFIER = com\.gotaxation\.godriverhub;/g)).toHaveLength(2);
+    expect(hubPbx).toMatch(/MARKETING_VERSION = 1\.0;/);
+    expect(hubPbx).toMatch(/CURRENT_PROJECT_VERSION = 1;/);
+    expect(hubPbx).not.toMatch(/IPHONEOS_DEPLOYMENT_TARGET = 14\.0/);
+    expect(hubPbx).toMatch(/IPHONEOS_DEPLOYMENT_TARGET = 15\.0/);
+    expect(hubPbx).not.toMatch(/com\.gotaxation\.suite/);
+    const podfile = fs.readFileSync(path.join(hubRoot, "ios/App/Podfile"), "utf8");
+    expect(podfile).toMatch(/platform :ios, '15\.0'/);
+  });
+
+  it("keeps the camera at 1080p and names Go Driver Hub on the lock and offline screens", () => {
+    expect(hubPlugin).toMatch(/maxEdge = 1920/);
+    expect(hubPlugin).toMatch(/\.hd1920x1080/);
+    expect(hubPlugin).not.toMatch(/hd4K3840x2160/);
+    expect(hubPlugin).not.toMatch(/3840/);
+    expect(hubPlugin).not.toMatch(/\.photo/);
+    expect(hubPlugin).toMatch(/activeFormat\.supportedMaxPhotoDimensions/);
+    expect(hubPlugin).toMatch(/isHighResolutionCaptureEnabled = false/);
+    expect(hubPlugin).toMatch(/com\.gotaxation\.godriverhub\.shell/);
+    expect(hubPlugin).toMatch(/haulage-finance\.onrender\.com\/haulage\//);
+    expect(hubPlugin).toMatch(/hasPrefix\("\/haulage"\)/);
+    expect(hubPlugin).not.toMatch(/hasPrefix\("\/suite"\)/);
+    expect(hubPlugin).toMatch(/Unlock Go Driver Hub with Face ID or Touch ID/);
+    expect(hubBridge).toMatch(/Go Driver Hub could not open/);
+    expect(hubBridge).toMatch(/Go Driver Hub needs a connection/);
+    expect(hubBridge).toMatch(/title\.text = "Go Driver Hub"/);
+    expect(hubBridge).toMatch(/Unlock Go Driver Hub"/);
+    expect(hubInfo).toMatch(/<string>Go Driver Hub<\/string>/);
+    expect(hubInfo).toMatch(/Go Driver Hub uses the camera/);
+    expect(hubInfo).toMatch(/Go Driver Hub uses Face ID/);
+    expect(hubInfo).toMatch(/Go Driver Hub uses your photo library/);
+    expect(hubInfo).toMatch(/Go Driver Hub can save a captured receipt photo/);
+    expect(hubInfo).toMatch(/<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);
+    expect(hubPlugin + hubBridge).not.toMatch(/Go Taxation Suite/);
+  });
+
+  it("uses the Driver Hub app icon and a separate TestFlight workflow", () => {
+    const icon = fs.readFileSync(
+      path.join(hubRoot, "ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png")
+    );
+    const master = fs.readFileSync(path.join(root, "mobile/store/icon-appstore-1024.png"));
+    expect(Buffer.compare(icon, master)).toBe(0);
+    expect(icon.readUInt32BE(16)).toBe(1024);
+    expect(icon.readUInt32BE(20)).toBe(1024);
+    expect(icon[25]).toBe(2);
+    const workflow = fs.readFileSync(path.join(root, "codemagic.yaml"), "utf8");
+    expect(workflow).toMatch(/driverhub-ios-testflight:/);
+    expect(workflow).toMatch(/name: Go Driver Hub iOS TestFlight/);
+    expect(workflow).toMatch(/working_directory: mobile-driverhub/);
+    expect(workflow).toMatch(/bundle_identifier: com\.gotaxation\.godriverhub/);
+    expect(workflow).toMatch(/BUNDLE_ID: com\.gotaxation\.godriverhub/);
+    expect(workflow).toMatch(/- mobile-driverhub\/\*\*/);
+    expect(workflow).toMatch(/submit_to_testflight:\s*true/);
+    expect(workflow).toMatch(/Codemagic iOS/);
+    expect(workflow).toMatch(/suite-ios-testflight:/);
+    expect(workflow).toMatch(/working_directory: mobile-suite/);
   });
 });
