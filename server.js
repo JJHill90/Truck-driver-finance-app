@@ -27,7 +27,7 @@ const {
   applyIncomePrimaryToOcr,
 } = require("./lib/income-total");
 const { enrichOcrFromVendors, rememberVendor } = require("./lib/vendor-enrichment");
-const { applyTaxInvoiceToOcr, incomeTypeForInvoice, gstAmountFromText, documentIsGstRegistered } = require("./lib/income-invoice");
+const { applyTaxInvoiceToOcr, incomeTypeForInvoice, gstAmountFromText, documentIsGstRegistered, reconcileFullyTaxableGst } = require("./lib/income-invoice");
 const { applyDescription } = require("./lib/scan-description");
 const { stampFyWarning, assessDocumentFy } = require("./lib/fy-date-guard");
 const { creditFromStoredInputs, extractDieselLitres } = require("./lib/fuel-tax-credit");
@@ -4170,6 +4170,16 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
       ocrResult.gst = gstFromSlip;
       ocrResult.gstPrinted = Number(gstFromSlip) > 0;
       ocrResult.gstRegistered = documentIsGstRegistered(ocrResult.rawText || "", gstFromSlip);
+    }
+    const reconciledGst = reconcileFullyTaxableGst({
+      total: ocrResult.amount,
+      gst: ocrResult.gstAmount != null && ocrResult.gstAmount !== "" ? ocrResult.gstAmount : ocrResult.gst,
+      text: `${ocrResult.rawText || ""}\n${ocrResult.description || ""}`,
+      gstRegistered: ocrResult.gstRegistered,
+    });
+    if (reconciledGst != null && Number(ocrResult.gstAmount ?? ocrResult.gst) > 0) {
+      ocrResult.gstAmount = reconciledGst;
+      ocrResult.gst = reconciledGst;
     }
     if (ocrResult.suggestedCategory) {
       ocrResult.suggestedCategory = canonicalCategoryId(
