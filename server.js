@@ -692,6 +692,17 @@ function openaiForReq(req) {
   return ent && ent.canCloudOcr ? openai : null;
 }
 
+/**
+ * Pro+ runs Vision with the local read. Any other signed-in scan still
+ * calls Vision when the key is set and the local read is missing a shop,
+ * a date, a total, or a total that matches the GST.
+ */
+function visionForScan(req) {
+  if (openaiForReq(req)) return { client: openai, mode: "primary" };
+  if (openai) return { client: openai, mode: "fallback" };
+  return { client: null, mode: "off" };
+}
+
 function profileFor(records, financialYear) {
   return { ...records.profile, financialYear: financialYear || records.profile.financialYear };
 }
@@ -1811,8 +1822,10 @@ api.post("/fuelhub/receipts/scan", optionalScanMultipart, async (req, res) => {
       });
       return;
     }
-    const ocrResult = await extractReceiptData(openaiForReq(req), imageBase64, mimeType, filename, {
+    const vision = visionForScan(req);
+    const ocrResult = await extractReceiptData(vision.client, imageBase64, mimeType, filename, {
       purpose: "expense",
+      visionMode: vision.mode,
     });
     applyAbnEntityPairing(ocrResult, "expense");
     applyResolvedDocumentDate(ocrResult, "expense", null);
@@ -4474,12 +4487,14 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
       async () => {
         let ocrResult;
         try {
-          ocrResult = await extractForScan(openaiForReq(req), imageBase64, mimeType, filename, {
+          const vision = visionForScan(req);
+          ocrResult = await extractForScan(vision.client, imageBase64, mimeType, filename, {
             purpose: ocrPurpose,
             signal: scanAbort.signal,
             tesseractImage: upload.tesseractImage || "",
             tesseractMime: upload.tesseractMime || mimeType,
             product: productOf(req),
+            visionMode: vision.mode,
           });
         } catch (err) {
           ocrResult = {
