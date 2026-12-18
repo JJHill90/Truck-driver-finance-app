@@ -74,10 +74,26 @@ describe("push device store", () => {
     expect(pushDevices.listDevices(username)).toHaveLength(0);
   });
 
+  it("stores a Go Driver Hub token separately from the Suite bundle id", () => {
+    const saved = pushDevices.saveDevice(username, {
+      token,
+      platform: "ios",
+      bundleId: "com.gotaxation.godriverhub",
+      topics: ["tax_deadline"],
+    });
+    expect(saved.bundleId).toBe("com.gotaxation.godriverhub");
+    expect(saved.tokenLast4).toBe(token.slice(-4));
+    expect(pushDevices.listDevices(username)[0].bundleId).toBe("com.gotaxation.godriverhub");
+    expect(pushDevices.BUNDLE_IDS).toEqual(
+      expect.arrayContaining(["com.gotaxation.suite", "com.gotaxation.godriverhub"])
+    );
+  });
+
   it("rejects other platforms, bundle ids, topics and short tokens", () => {
     const base = { token, platform: "ios", bundleId: "com.gotaxation.suite", topics: ["bas"] };
     expect(() => pushDevices.saveDevice(username, { ...base, platform: "android" })).toThrow(/iOS app/);
     expect(() => pushDevices.saveDevice(username, { ...base, bundleId: "com.example.other" })).toThrow(/Unknown app/);
+    expect(() => pushDevices.saveDevice(username, { ...base, bundleId: "com.haulagefinance.app" })).toThrow(/Unknown app/);
     expect(() => pushDevices.saveDevice(username, { ...base, topics: ["marketing"] })).toThrow(/Unknown reminder/);
     expect(() => pushDevices.saveDevice(username, { ...base, topics: [] })).toThrow(/Choose BAS/);
     expect(() => pushDevices.saveDevice(username, { ...base, token: "abcd" })).toThrow(/not valid/);

@@ -243,7 +243,8 @@ Two listings with separate application ids (do not reuse one app):
 
 | App | Id | Folder | Loads |
 |-----|----|--------|-------|
-| Driver Hub | `com.haulagefinance.app` | [`mobile/`](mobile/README.md) | hosted `/haulage/` |
+| Driver Hub (Android) | `com.haulagefinance.app` | [`mobile/`](mobile/README.md) | hosted `/haulage/` |
+| Go Driver Hub (iOS) | `com.gotaxation.godriverhub` | [`mobile-driverhub/`](mobile-driverhub/README.md) | hosted `/haulage/` |
 | Go Taxation Suite | `com.gotaxation.suite` | [`mobile-suite/`](mobile-suite/README.md) | hosted `/suite/` |
 
 Public **Privacy** / **Terms** (store URLs, no login): `/privacy` and `/terms`

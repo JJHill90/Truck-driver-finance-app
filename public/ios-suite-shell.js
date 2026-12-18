@@ -1,25 +1,57 @@
 /**
- * Go Taxation Suite iOS shell bridge.
+ * Shared iOS shell bridge for Go Taxation Suite and Go Driver Hub.
  *
- * No-ops in a browser and in the Android app. The native plugin exists only
- * inside the Capacitor iOS shell (user agent GoTaxationSuiteApp, or
- * Capacitor.getPlatform() === "ios"). A later Hub iOS clone can load this
- * file and add its own user-agent token. Do not treat the Android Hub token
- * as iOS.
+ * No-ops in a browser and in either Android app. The native plugin exists
+ * only inside a Capacitor iOS shell (Capacitor.getPlatform() === "ios", or
+ * user agent GoTaxationSuiteApp / GoDriverHubApp on iPhone). The Android Hub
+ * token DriverHubApp is not an iOS shell.
  */
 (function () {
   "use strict";
+
+  var SUITE_BUNDLE_ID = "com.gotaxation.suite";
+  var HUB_BUNDLE_ID = "com.gotaxation.godriverhub";
+
+  function userAgent() {
+    try {
+      return String((navigator && navigator.userAgent) || "");
+    } catch {
+      return "";
+    }
+  }
 
   function isIosSuiteShell() {
     try {
       var cap = window.Capacitor;
       if (cap && typeof cap.getPlatform === "function" && cap.getPlatform() === "ios") return true;
-      var ua = String((navigator && navigator.userAgent) || "");
-      if (/\bGoTaxationSuiteApp\b/i.test(ua) && /iPhone|iPad|iPod/i.test(ua)) return true;
+      var ua = userAgent();
+      if (!/iPhone|iPad|iPod/i.test(ua)) return false;
+      if (/\bGoTaxationSuiteApp\b/i.test(ua)) return true;
+      if (/\bGoDriverHubApp\b/i.test(ua)) return true;
     } catch {
       return false;
     }
     return false;
+  }
+
+  function iosBundleId() {
+    var ua = userAgent();
+    if (/\bGoDriverHubApp\b/i.test(ua)) return HUB_BUNDLE_ID;
+    if (/\bGoTaxationSuiteApp\b/i.test(ua)) return SUITE_BUNDLE_ID;
+    var host = "";
+    try {
+      host = String(window.location.hostname || "").toLowerCase();
+    } catch {
+      host = "";
+    }
+    if (
+      host === "haulage-finance.onrender.com" ||
+      host === "godriverhub.com" ||
+      host === "www.godriverhub.com"
+    ) {
+      return HUB_BUNDLE_ID;
+    }
+    return SUITE_BUNDLE_ID;
   }
 
   if (!isIosSuiteShell()) return;
@@ -27,7 +59,7 @@
   document.documentElement.classList.add("ios-suite-shell");
 
   var API = window.location.origin + "/api/haulage";
-  var BUNDLE_ID = "com.gotaxation.suite";
+  var BUNDLE_ID = iosBundleId();
 
   function plugin() {
     var cap = window.Capacitor;

@@ -382,7 +382,7 @@
   }
 
   function isNativeAppUserAgent(ua) {
-    return /\b(DriverHubApp|GoTaxationSuiteApp)\b/i.test(String(ua || ""));
+    return /\b(DriverHubApp|GoTaxationSuiteApp|GoDriverHubApp)\b/i.test(String(ua || ""));
   }
 
   function isAndroidLike() {
@@ -3580,7 +3580,7 @@
   /** Capacitor Play / App Store WebView — hide Stripe checkout (not store IAP). */
   function isNativeShell() {
     try {
-      if (typeof navigator !== "undefined" && /\b(DriverHubApp|GoTaxationSuiteApp)\b/i.test(navigator.userAgent || "")) {
+      if (typeof navigator !== "undefined" && /\b(DriverHubApp|GoTaxationSuiteApp|GoDriverHubApp)\b/i.test(navigator.userAgent || "")) {
         return true;
       }
       const cap = window.Capacitor;
@@ -3599,15 +3599,18 @@
   window.haulageIsNativeShell = isNativeShell;
 
   /**
-   * Go Taxation Suite iOS shell only. Android WebViews and desktop/mobile
-   * browsers do not match, so their plan buttons stay as they are.
+   * Go Taxation Suite and Go Driver Hub iOS shells. Android WebViews
+   * (DriverHubApp) and desktop/mobile browsers do not match, so their plan
+   * buttons stay as they are.
    */
   function isIosShell() {
     try {
       const cap = window.Capacitor;
       if (cap && typeof cap.getPlatform === "function" && cap.getPlatform() === "ios") return true;
       const ua = String((typeof navigator !== "undefined" && navigator.userAgent) || "");
-      if (/\bGoTaxationSuiteApp\b/i.test(ua) && /iPhone|iPad|iPod/i.test(ua)) return true;
+      if (!/iPhone|iPad|iPod/i.test(ua)) return false;
+      if (/\bGoTaxationSuiteApp\b/i.test(ua)) return true;
+      if (/\bGoDriverHubApp\b/i.test(ua)) return true;
     } catch {
       /* ignore */
     }
@@ -16243,7 +16246,7 @@
   function isAndroidCameraWebView() {
     try {
       const ua = String(navigator.userAgent || "");
-      if (/\b(DriverHubApp|GoTaxationSuiteApp)\b/i.test(ua)) return true;
+      if (/\b(DriverHubApp|GoTaxationSuiteApp|GoDriverHubApp)\b/i.test(ua)) return true;
       const cap = window.Capacitor;
       if (cap && typeof cap.getPlatform === "function" && cap.getPlatform() === "android") return true;
       return /Android/i.test(ua) && /\bwv\b/.test(ua);
