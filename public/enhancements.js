@@ -323,8 +323,18 @@
         return Number.isFinite(n) && n !== 0;
       };
       const foundTotal = [opts.amount, domAmount].some(readableTotal);
-      if (title) title.textContent = foundTotal ? "OCR finished" : "Check the document";
-      if (phase) phase.textContent = foundTotal ? "Totals are ready to review." : "The total was not read. Enter it from the document.";
+      const reshoot =
+        Boolean(opts.reshoot) || /too blurry\/faded to read/i.test(String(opts.notes || ""));
+      if (title) {
+        title.textContent = foundTotal ? "OCR finished" : reshoot ? "Photo needs a retake" : "Check the document";
+      }
+      if (phase) {
+        phase.textContent = foundTotal
+          ? "Totals are ready to review."
+          : reshoot
+            ? "Photo is too blurry/faded to read — please retake in good light"
+            : "The total was not read. Enter it from the document.";
+      }
       if (elapsedEl) elapsedEl.innerHTML = `Took <strong>${formatElapsed(elapsedMs)}</strong>`;
       if (hint) hint.textContent = "";
       if (cancelBtn) cancelBtn.classList.add("hidden");
@@ -778,6 +788,7 @@
         offerAsIncome: Boolean(ocr.offerAsIncome),
         ocrError: ocr.ocrError || "",
         ocrSource: ocr.ocrSource || "",
+        reshoot: Boolean(ocr.reshoot),
         travelAllowance: ocr.travelAllowance || null,
         notes: notes || "",
       },
@@ -1650,7 +1661,16 @@
             const n = Number(value);
             return Number.isFinite(n) && n !== 0;
           });
-          stopOcrProgress({ amount: hintedTotal });
+          const scanNotes = String(scanOcr.notes || scanOcr.ocrError || "");
+          const complianceNotes = String((scanOcr.compliance && scanOcr.compliance.summary) || "");
+          stopOcrProgress({
+            amount: hintedTotal,
+            reshoot:
+              Boolean(scanOcr.reshoot) ||
+              (scanOcr.ocrSource === "unreadable" &&
+                /too blurry\/faded to read/i.test(`${scanNotes}\n${complianceNotes}`)),
+            notes: `${scanNotes}\n${complianceNotes}`,
+          });
           scanProgressStopped = true;
           await yieldToUi();
           await new Promise((resolve) => setTimeout(resolve, 40));
@@ -2084,6 +2104,8 @@
       const vowels = (letters.match(/[aeiouAEIOU]/g) || []).length;
       if (vowels === 0) return true;
     }
+    if (/[()[\]{}]/.test(s) && !/\([A-Za-z]{3,}\)/.test(s)) return true;
+    if (/[A-Za-z]{7,}/.test(s) && /ii[bcdfghjklmnpqrstvwxyz]/i.test(s)) return true;
     return false;
   }
 
@@ -2363,105 +2385,79 @@
 
   const RESHOOT_NOTE = "Photo is too blurry/faded to read — please retake in good light";
 
-  function jpegOrientationFromFile(buffer) {
-    const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
-    if (bytes.length < 16 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return 1;
-    let offset = 2;
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    while (offset + 4 < bytes.length) {
-      if (bytes[offset] !== 0xff) break;
-      const marker = bytes[offset + 1];
-      if (marker === 0xd8 || marker === 0x01) {
-        offset += 2;
-        continue;
-      }
-      if (marker === 0xd9 || marker === 0xda) break;
-      const size = view.getUint16(offset + 2, false);
-      if (size < 2 || offset + 2 + size > bytes.length) break;
-      if (marker === 0xe1 && bytes.length >= offset + 10) {
-        const label = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7], bytes[offset + 8], bytes[offset + 9]);
-        if (label === "Exif\0\0") {
-          const exif = new DataView(bytes.buffer, bytes.byteOffset + offset + 10, size - 8);
-          const little = exif.getUint16(0, false) === 0x4949;
-          const read16 = (at) => exif.getUint16(at, little);
-          const read32 = (at) => exif.getUint32(at, little);
-          if (read16(2) !== 0x002a) return 1;
-          const ifd = read32(4);
-          if (ifd + 2 > exif.byteLength) return 1;
-          const count = read16(ifd);
-          for (let i = 0; i < count; i += 1) {
-            const entry = ifd + 2 + i * 12;
-            if (entry + 12 > exif.byteLength) break;
-            if (read16(entry) !== 0x0112) continue;
-            const value = read16(entry + 8);
-            return value >= 1 && value <= 8 ? value : 1;
-          }
-          return 1;
-        }
-      }
-      offset += 2 + size;
+  let exifProbePromise = null;
+
+  async function probeBrowserExif(exif) {
+    const bytes = exif.probeJpegBytes();
+    const blob = new Blob([bytes], { type: "image/jpeg" });
+    try {
+      const bmp = await createImageBitmap(blob, { imageOrientation: "none" });
+      const applied = exif.browserAppliedProbe(bmp.width, bmp.height);
+      if (bmp.close) bmp.close();
+      return applied;
+    } catch {
+      return undefined;
     }
-    return 1;
   }
 
-  function drawUpright(ctx, bitmap, orientation) {
-    const width = ctx.canvas.width;
-    const height = ctx.canvas.height;
-    switch (orientation) {
-      case 2:
-        ctx.translate(width, 0);
-        ctx.scale(-1, 1);
-        break;
-      case 3:
-        ctx.translate(width, height);
-        ctx.rotate(Math.PI);
-        break;
-      case 4:
-        ctx.translate(0, height);
-        ctx.scale(1, -1);
-        break;
-      case 5:
-        ctx.rotate(0.5 * Math.PI);
-        ctx.scale(1, -1);
-        break;
-      case 6:
-        ctx.rotate(0.5 * Math.PI);
-        ctx.translate(0, -height);
-        break;
-      case 7:
-        ctx.rotate(0.5 * Math.PI);
-        ctx.translate(width, -height);
-        ctx.scale(-1, 1);
-        break;
-      case 8:
-        ctx.rotate(-0.5 * Math.PI);
-        ctx.translate(-width, 0);
-        break;
-      default:
-        break;
-    }
-    ctx.drawImage(bitmap, 0, 0);
+  function exifBrowserAppliesDespiteNone() {
+    const exif = globalThis.HaulageExif;
+    if (!exif || typeof createImageBitmap !== "function") return Promise.resolve(undefined);
+    if (!exifProbePromise) exifProbePromise = probeBrowserExif(exif);
+    return exifProbePromise;
   }
 
+  /**
+   * Turn a JPEG once when the decoder left the stored pixels sideways.
+   * Returns null when the browser already applied EXIF, so the later <img>
+   * draw is the only rotation and the upload is not turned a second time.
+   */
   async function uprightJpegFile(file) {
-    if (!file || typeof createImageBitmap !== "function") return null;
+    const exif = globalThis.HaulageExif;
+    if (!file || !exif || typeof createImageBitmap !== "function") return null;
     const name = String(file.name || "");
     const type = String(file.type || "");
     if (!/jpe?g$/i.test(name) && !/jpeg/.test(type)) return null;
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const orientation = jpegOrientationFromFile(bytes);
+    const orientation = exif.jpegOrientation(bytes);
     if (orientation <= 1) return null;
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }), { imageOrientation: "none" });
-    const swap = orientation >= 5;
+    const frame = exif.jpegFrameSize(bytes);
+    const blob = new Blob([bytes], { type: "image/jpeg" });
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(blob, { imageOrientation: "none" });
+    } catch {
+      bitmap = await createImageBitmap(blob);
+    }
+    let browserApplies;
+    try {
+      browserApplies = await exifBrowserAppliesDespiteNone();
+    } catch {
+      browserApplies = undefined;
+    }
+    const plan = exif.rotationPlan({
+      orientation,
+      sofWidth: frame && frame.width,
+      sofHeight: frame && frame.height,
+      bitmapWidth: bitmap.width,
+      bitmapHeight: bitmap.height,
+      browserAppliesDespiteNone: browserApplies,
+    });
+    if (!plan.rotate) {
+      if (bitmap.close) bitmap.close();
+      return null;
+    }
+    const size = exif.orientedCanvasSize(orientation, bitmap.width, bitmap.height);
     const canvas = document.createElement("canvas");
-    canvas.width = swap ? bitmap.height : bitmap.width;
-    canvas.height = swap ? bitmap.width : bitmap.height;
+    canvas.width = size.width;
+    canvas.height = size.height;
     const ctx = canvas.getContext("2d");
-    drawUpright(ctx, bitmap, orientation);
+    exif.applyOrientationTransform(ctx, orientation, bitmap.width, bitmap.height);
+    ctx.drawImage(bitmap, 0, 0);
     if (bitmap.close) bitmap.close();
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
-    if (!blob) return null;
-    return new File([blob], name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+    const out = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    if (!out) return null;
+    return new File([out], name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
   }
 
   /** Don't save a scan into the wrong quarter when the date was not read. */

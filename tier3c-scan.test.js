@@ -14,11 +14,14 @@ const {
   preferTotalNotGst,
   repairLitresAgainstPrice,
   scanNeedsReshoot,
+  settleUnreadScan,
   resolveConfirmDate,
   stampMissingDate,
   scanQualityReasons,
   RESHOOT_NOTE,
 } = require("./lib/scan-quality");
+const { isGarbageVendorName } = require("./lib/ocr-keywords");
+const { looksLikeJunkVendor } = require("./lib/vendor-enrichment");
 const { auLocalIsoDate } = require("./lib/au-local-date");
 
 const NOW = new Date("2026-12-18T00:00:00Z");
@@ -58,12 +61,37 @@ describe("Tier 3C — EXIF orientation", () => {
     expect(again).toBe(upright);
   });
 
+  it("leaves an already-upright canvas JPEG unchanged", async () => {
+    const canvasJpeg = await sharp({
+      create: { width: 20, height: 10, channels: 3, background: { r: 8, g: 40, b: 90 } },
+    })
+      .jpeg()
+      .toBuffer();
+    expect(jpegOrientationFromBytes(canvasJpeg)).toBe(1);
+    const again = await bakeExifOrientation(canvasJpeg);
+    expect(again).toBe(canvasJpeg);
+    const meta = await sharp(again, { failOn: "none" }).metadata();
+    expect(meta.width).toBe(20);
+    expect(meta.height).toBe(10);
+  });
+
   it("turns a sideways JPEG upright in the browser upload path", () => {
     const src = fs.readFileSync(path.join(__dirname, "public/enhancements.js"), "utf8");
+    const orient = fs.readFileSync(path.join(__dirname, "public/exif-orient.js"), "utf8");
     expect(src).toMatch(/imageOrientation:\s*"none"/);
-    expect(src).toMatch(/case 6:/);
-    expect(src).toMatch(/case 8:/);
-    expect(src).toMatch(/case 3:/);
+    expect(src).toMatch(/rotationPlan/);
+    expect(src).toMatch(/decoder-applied|!plan\.rotate/);
+    expect(orient).toMatch(/reason: "decoder-applied"/);
+    expect(orient).toMatch(/reason: "raw-pixels"/);
+    expect(orient).toMatch(/case 6:/);
+    expect(orient).toMatch(/case 8:/);
+    expect(orient).toMatch(/case 3:/);
+    const hub = fs.readFileSync(path.join(__dirname, "public/index.html"), "utf8");
+    const suite = fs.readFileSync(path.join(__dirname, "public/suite/index.html"), "utf8");
+    expect(hub).toMatch(/exif-orient\.js/);
+    expect(suite).toMatch(/exif-orient\.js/);
+    expect(hub.indexOf("exif-orient.js")).toBeLessThan(hub.indexOf("enhancements.js"));
+    expect(suite.indexOf("exif-orient.js")).toBeLessThan(suite.indexOf("enhancements.js"));
   });
 });
 
@@ -242,12 +270,78 @@ describe("Tier 3C — near-illegible re-shoot", () => {
       })
     ).toBe(false);
     expect(scanNeedsReshoot({ amount: null, rawText: "" })).toBe(false);
+    expect(isGarbageVendorName("art bananiitl (-t Rees")).toBe(true);
+    expect(looksLikeJunkVendor("art bananiitl (-t Rees")).toBe(true);
+    expect(looksLikeJunkVendor("Joe's Roadhouse")).toBe(false);
+    expect(looksLikeJunkVendor("Redgum Hardware")).toBe(false);
+    expect(
+      scanNeedsReshoot({
+        amount: null,
+        vendor: "art bananiitl (-t Rees",
+        rawText: "art bananiitl (-t Rees faded smear hardware docket extra words",
+      })
+    ).toBe(true);
+    expect(
+      scanNeedsReshoot({
+        amount: null,
+        vendor: "Redgum Hardware",
+        date: "2026-11-07",
+        rawText: "Redgum Hardware\nHSS drill bits\nAdjustable wrench\nSafety boots\nDate 07/11/2026",
+      })
+    ).toBe(false);
+
+    const faded = settleUnreadScan({
+      amount: null,
+      date: null,
+      vendorAbn: "",
+      vendor: "art bananiitl (-t Rees",
+      entity: "art bananiitl (-t Rees",
+      rawText: "art bananiitl (-t Rees faded smear hardware docket",
+      notes: "No dollar total detected automatically — enter the total from the document.",
+      ocrSource: "tesseract",
+    });
+    expect(faded.reshoot).toBe(true);
+    expect(faded.vendor).toBe("");
+    expect(faded.entity).toBe("");
+    expect(faded.amount).toBeNull();
+    expect(faded.notes).toBe(RESHOOT_NOTE);
+    expect(faded.ocrSource).toBe("unreadable");
+
+    const guessed = settleUnreadScan({
+      ocrSource: "unreadable",
+      notes: "Couldn't read this receipt, try again or enter manually",
+      vendor: "Jira",
+      entity: "Jira",
+      payer: "Jira",
+      amount: null,
+      date: null,
+      vendorAbn: "",
+      rawText: "",
+    });
+    expect(guessed.vendor).toBe("");
+    expect(guessed.entity).toBe("");
+    expect(guessed.payer).toBe("");
+    expect(guessed.notes).toMatch(/Couldn't read this receipt/);
+
+    const kept = settleUnreadScan({
+      amount: 65.45,
+      vendor: "City Servo Woolloongabba",
+      date: "2026-11-06",
+      vendorAbn: "66 201 102 013",
+      rawText: "City Servo Woolloongabba TOTAL $65.45 GST INCLUDED $5.95",
+      notes: "Confirm the total below.",
+      ocrSource: "tesseract",
+    });
+    expect(kept.vendor).toBe("City Servo Woolloongabba");
+    expect(kept.reshoot).not.toBe(true);
+    expect(kept.amount).toBe(65.45);
     const src = fs.readFileSync(path.join(__dirname, "lib/receipt-ocr.js"), "utf8");
     expect(src).toMatch(/Never use today's date/);
     expect(src).toMatch(/GST line is not the total/);
     expect(src).toMatch(/too blurry, dark or faded/);
     const ui = fs.readFileSync(path.join(__dirname, "public/enhancements.js"), "utf8");
     expect(ui).toMatch(new RegExp(RESHOOT_NOTE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    expect(ui).toMatch(/Photo needs a retake/);
     expect(ui).toMatch(/Date was not read/);
   });
 });
