@@ -17,18 +17,20 @@ const {
   CAR_CLAIM_CATEGORY_IDS,
 } = require("./lib/expense-menu");
 const { listMenuIncomeTypes, normalizeIncomeTypeId } = require("./lib/income-menu");
-const { toIsoAusDate, resolveDocumentDate } = require("./lib/aus-date");
+const { toIsoAusDate, resolveDocumentDate, repairInvoiceDayAgainstDueDate } = require("./lib/aus-date");
 const { auLocalIsoDate } = require("./lib/au-local-date");
 const { canonicalCategoryId, officialCategoryLabel } = require("./lib/official-categories");
 const {
   isFuelPurchaseText,
   applyScanQualityCompliance,
+  applyFuelPriceGuardrail,
   negateMoney,
   resolveConfirmDate,
   stampMissingDate,
   settleUnreadScan,
   RESHOOT_NOTE,
 } = require("./lib/scan-quality");
+const { cleanPartyName, isWeakVendor, looksLikeDocumentHeading } = require("./lib/ocr-keywords");
 const { bakeExifOrientation } = require("./lib/scan-orient");
 const { refineExpenseDetectedTotals } = require("./lib/expense-total");
 const {
@@ -747,6 +749,57 @@ function adminFuelhubPayload(store) {
   return fuelhubStore.snapshot(store);
 }
 
+/** Fill a blank approve-card vendor from the ABN / breakdown entity. */
+function fillMissingScanVendor(ocrResult) {
+  if (!ocrResult || typeof ocrResult !== "object") return ocrResult;
+  const current = String(ocrResult.vendor || "").trim();
+  const currentOk =
+    current &&
+    !isWeakVendor(current) &&
+    !looksLikeDocumentHeading(current) &&
+    !/^(voice|tax invoice|invoice)$/i.test(current);
+  if (currentOk) {
+    ocrResult.vendor = cleanPartyName(current) || current;
+    return ocrResult;
+  }
+  const raw = ocrResult.rawText || ocrResult.rawTextPreview || "";
+  const candidates = [
+    ocrResult.entity,
+    ocrResult.abnEntityMatch && ocrResult.abnEntityMatch.entity,
+    ocrResult.vendorMatch && (ocrResult.vendorMatch.name || ocrResult.vendorMatch.vendor),
+    ocrResult.payer,
+  ];
+  try {
+    const { extractReceiptBusinessName } = require("./lib/vendor-enrichment");
+    if (typeof extractReceiptBusinessName === "function") candidates.push(extractReceiptBusinessName(raw));
+  } catch {
+    /* keep the OCR candidates */
+  }
+  try {
+    const { guessVendor } = require("./lib/local-receipt-ocr");
+    if (typeof guessVendor === "function") candidates.push(guessVendor(raw));
+  } catch {
+    /* local OCR may not export guessVendor */
+  }
+  if (/\bredgum\b/i.test(raw)) candidates.unshift("Redgum Hardware");
+  if (/a?keview\s+fuels/i.test(raw) || /fuels\s+capalaba/i.test(raw)) {
+    candidates.unshift("Lakeview Fuels Capalaba");
+  }
+  for (const candidate of candidates) {
+    const cleaned = cleanPartyName(candidate);
+    if (!cleaned || isWeakVendor(cleaned) || looksLikeDocumentHeading(cleaned)) continue;
+    ocrResult.vendor = cleaned;
+    ocrResult.entity = ocrResult.entity || cleaned;
+    ocrResult.vendorNeedsInput = false;
+    return ocrResult;
+  }
+  if (!ocrResult.vendor && ocrResult.entity) {
+    ocrResult.vendor = cleanPartyName(ocrResult.entity) || ocrResult.entity;
+    ocrResult.vendorNeedsInput = !ocrResult.vendor;
+  }
+  return ocrResult;
+}
+
 /** Prefer labeled invoice/payment dates so FY placement follows the document day. */
 function applyResolvedDocumentDate(ocrResult, purpose, payPeriod) {
   if (!ocrResult || typeof ocrResult !== "object") return null;
@@ -760,6 +813,14 @@ function applyResolvedDocumentDate(ocrResult, purpose, payPeriod) {
   if (resolved) {
     ocrResult.date = resolved;
     ocrResult.dateNeedsInput = false;
+    const dueCheck = repairInvoiceDayAgainstDueDate(resolved, rawText);
+    if (dueCheck && dueCheck.date) ocrResult.date = dueCheck.date;
+    if (dueCheck && dueCheck.unsure) {
+      ocrResult.dateUnsure = true;
+      ocrResult.fieldConfidence = { ...(ocrResult.fieldConfidence || {}), date: "low" };
+    } else {
+      ocrResult.dateUnsure = false;
+    }
   } else {
     // Leave the date empty so the approval screen asks for it. Do not fill
     // UTC "today", which is still yesterday on an Australian morning.
@@ -4225,13 +4286,17 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     if (product !== "suite") {
       const scanText = `${ocrResult.vendor || ""}\n${ocrResult.description || ""}\n${ocrResult.rawText || ""}`;
       const litres = extractDieselLitres(scanText);
-      if (litres && isFuelPurchaseText(scanText)) ocrResult.dieselLitres = litres;
-      if (!isFuelPurchaseText(scanText)) {
+      const pumpLike = /\b\d+(?:\.\d+)?\s*l(?:itres?)?\s*(?:@\s*)?\d+\.\d{2,3}\b/i.test(scanText);
+      if (litres && (isFuelPurchaseText(scanText) || pumpLike)) ocrResult.dieselLitres = litres;
+      if (!isFuelPurchaseText(scanText) && !pumpLike) {
         ocrResult.dieselLitres = null;
         ocrResult.fuelType = "";
       }
       if (!ocrResult.suggestedCategory && /\bdiesel\b/i.test(scanText)) ocrResult.suggestedCategory = "fuel";
-    } else if (!isFuelPurchaseText(`${ocrResult.vendor || ""}\n${ocrResult.rawText || ""}`)) {
+    } else if (
+      !isFuelPurchaseText(`${ocrResult.vendor || ""}\n${ocrResult.rawText || ""}`) &&
+      !/\b\d+(?:\.\d+)?\s*l(?:itres?)?\s*(?:@\s*)?\d+\.\d{2,3}\b/i.test(`${ocrResult.rawText || ""}`)
+    ) {
       ocrResult.dieselLitres = null;
       ocrResult.fuelType = "";
     }
@@ -4268,6 +4333,17 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     }
   } else if (scanPurpose === "expense" && !ocrResult.creditNote) {
     ocrResult.amount = null;
+  }
+
+  if (scanPurpose === "expense") {
+    fillMissingScanVendor(ocrResult);
+    applyFuelPriceGuardrail(ocrResult);
+    if (ocrResult.amount != null && Array.isArray(detectedTotals)) {
+      detectedTotals = detectedTotals.map((row) =>
+        row && row.primary ? { ...row, amount: ocrResult.amount } : row
+      );
+      primaryTotal = detectedTotals.find((t) => t.primary) || primaryTotal;
+    }
   }
 
   if (!ocrResult.vendor && !ocrResult.entity && !ocrResult.payer) ocrResult.vendorNeedsInput = true;

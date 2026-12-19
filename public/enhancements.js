@@ -635,7 +635,14 @@
       if (mini[0] && o.grossTotal != null) mini[0].textContent = fmt(o.grossTotal);
       if (mini[1] && (primary || o.netPay)) mini[1].textContent = fmt(primary || o.netPay);
     } else {
-      setScanFieldValue("scan-confirm-vendor", o.vendor || o.entity);
+      setScanFieldValue(
+        "scan-confirm-vendor",
+        o.vendor ||
+          o.entity ||
+          (o.abnEntityMatch && o.abnEntityMatch.entity) ||
+          (o.vendorMatch && o.vendorMatch.name) ||
+          ""
+      );
       setScanFieldValue("scan-confirm-amount", primary || o.amount);
       setScanFieldValue("scan-confirm-description", o.description);
       setScanFieldValue("scan-confirm-abn", o.vendorAbn);
@@ -647,6 +654,18 @@
         setScanFieldValue("scan-confirm-category", categoryId);
       }
       setScanFieldValue("scan-confirm-date", o.dateNeedsInput ? "" : o.date || "");
+      const dateField = document.getElementById("scan-confirm-date");
+      if (dateField && o.dateUnsure) {
+        dateField.classList.add("enh-needs-input");
+        dateField.setAttribute("aria-invalid", "true");
+        if (!document.getElementById("enh-date-unsure")) {
+          const warn = document.createElement("p");
+          warn.id = "enh-date-unsure";
+          warn.className = "tag warn";
+          warn.textContent = "Date needs a check against the invoice and due date.";
+          dateField.parentElement && dateField.parentElement.appendChild(warn);
+        }
+      }
       const printed = breakdownPrintedGst(data.componentBreakdown);
       const gstValue = printed != null ? printed : o.gstAmount ?? o.gst;
       setScanFieldValue("scan-confirm-gst", gstValue ?? "");
@@ -761,7 +780,7 @@
         date: ocr.date || null,
         issueDate: ocr.issueDate || ocr.date || null,
         dueDate: ocr.dueDate || null,
-        vendor: ocr.vendor || "",
+        vendor: ocr.vendor || ocr.entity || (ocr.abnEntityMatch && ocr.abnEntityMatch.entity) || (ocr.vendorMatch && ocr.vendorMatch.name) || "",
         entity: ocr.entity || ocr.vendor || "",
         amount: ocr.amount ?? null,
         grossTotal: ocr.grossTotal ?? null,
@@ -785,6 +804,13 @@
         paymentMethod: ocr.paymentMethod || "",
         receiptNumber: ocr.receiptNumber || "",
         fieldConfidence: ocr.fieldConfidence || null,
+        dateUnsure: Boolean(ocr.dateUnsure),
+        dateNeedsInput: Boolean(ocr.dateNeedsInput),
+        amountNeedsCheck: Boolean(ocr.amountNeedsCheck),
+        gstUnsure: Boolean(ocr.gstUnsure),
+        fuelPriceOutOfRange: Boolean(ocr.fuelPriceOutOfRange),
+        vendorMatch: ocr.vendorMatch || null,
+        abnEntityMatch: ocr.abnEntityMatch || null,
         offerAsIncome: Boolean(ocr.offerAsIncome),
         ocrError: ocr.ocrError || "",
         ocrSource: ocr.ocrSource || "",
@@ -5319,6 +5345,7 @@
       try {
         const res = await fetch(`${API}/bas${basQueryString()}`, {
           credentials: "same-origin",
+          cache: "no-store",
           signal,
         });
         const pack = await res.json().catch(() => ({}));
@@ -5346,14 +5373,20 @@
     if (basQuarterSelect && !basQuarterSelect.dataset.fetchWired) {
       basQuarterSelect.dataset.fetchWired = "1";
       basQuarterSelect.addEventListener("change", () => {
-        if (basQuarterSelect.dataset.loaded !== "1") return;
         const shown = byId("bas-pack-result");
+        const alreadyShown = Boolean(shown && shown.querySelector(".bas-worksheet"));
+        if (basQuarterSelect.dataset.loaded !== "1" && !alreadyShown) return;
+        basQuarterSelect.dataset.loaded = "1";
         if (upgradePlanForPacks(cachedEntitlements)) {
           if (shown) {
             shown.innerHTML = "";
             shown.classList.add("muted");
           }
           return;
+        }
+        if (shown) {
+          shown.classList.add("muted");
+          shown.innerHTML = `<p class="muted">Loading ${esc((basQuarterSelect.options[basQuarterSelect.selectedIndex] || {}).text || "worksheet")}…</p>`;
         }
         void loadBasWorksheet();
       });
@@ -14686,6 +14719,22 @@
     if (canonical === "parking_tolls") {
       return suite ? "Parking, tolls & road charges (work)" : "Parking tolls & road charges";
     }
+    if (!suite) {
+      const hub = {
+        fuel: "Truck fuel & AdBlue",
+        meals: "Overnight travel meals",
+        meals_breakfast: "Breakfast",
+        meals_lunch: "Lunch",
+        meals_dinner: "Dinner",
+        repairs_maintenance: "Repairs & maintenance",
+        tyres: "Tyres",
+        registration_insurance: "Registration, insurance & NHVR",
+        weighbridge: "Weighbridge & NHVR compliance",
+        cleaning_supplies: "Truck cleaning (truck washing)",
+        office_admin: "Logbook/Work Diary/EWD (Purchase and subscription)",
+      };
+      if (hub[canonical]) return hub[canonical];
+    }
     return "";
   }
   globalThis.haulageOfficialCategoryLabel = officialScanCategoryLabel;
@@ -18901,6 +18950,15 @@
       const gst = Number(raw);
       if (!Number.isFinite(gst)) return;
       const cell = tr.children[2];
+      if (cell && entry.vendor && entry.description) {
+        const vendor = String(entry.vendor).trim();
+        const description = String(entry.description).trim();
+        if (vendor && description && vendor.toLowerCase() === description.toLowerCase()) {
+          const gstBit = cell.querySelector(".enh-line-gst");
+          cell.textContent = vendor;
+          if (gstBit) cell.appendChild(gstBit);
+        }
+      }
       if (!cell || cell.querySelector(".enh-line-gst")) return;
       if (gst > 0 && /GST/.test(cell.textContent || "")) return;
       const span = document.createElement("span");
