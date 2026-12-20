@@ -24,13 +24,16 @@ const {
   isFuelPurchaseText,
   applyScanQualityCompliance,
   applyFuelPriceGuardrail,
+  applyGstTotalSanity,
   negateMoney,
   resolveConfirmDate,
   stampMissingDate,
   settleUnreadScan,
   RESHOOT_NOTE,
 } = require("./lib/scan-quality");
-const { cleanPartyName, isWeakVendor, looksLikeDocumentHeading } = require("./lib/ocr-keywords");
+const { applyFuelLineItems, polishLineItems, polishBreakdown } = require("./lib/fuel-line-items");
+const { guessPrintedExtras } = require("./lib/local-receipt-ocr");
+const { cleanPartyName, isWeakVendor, looksLikeDocumentHeading, isGarbageVendorName } = require("./lib/ocr-keywords");
 const { bakeExifOrientation } = require("./lib/scan-orient");
 const { refineExpenseDetectedTotals } = require("./lib/expense-total");
 const {
@@ -758,8 +761,19 @@ function fillMissingScanVendor(ocrResult) {
     !isWeakVendor(current) &&
     !looksLikeDocumentHeading(current) &&
     !/^(voice|tax invoice|invoice)$/i.test(current);
+  const sanitizeAbnEntity = () => {
+    if (!ocrResult.abnEntityMatch || !ocrResult.abnEntityMatch.entity) return;
+    const cleanedEntity = cleanPartyName(ocrResult.abnEntityMatch.entity) || ocrResult.abnEntityMatch.entity;
+    const usable =
+      cleanedEntity &&
+      !isWeakVendor(cleanedEntity) &&
+      !isGarbageVendorName(cleanedEntity) &&
+      !looksLikeDocumentHeading(cleanedEntity);
+    ocrResult.abnEntityMatch.entity = usable ? cleanedEntity : ocrResult.vendor || cleanedEntity;
+  };
   if (currentOk) {
     ocrResult.vendor = cleanPartyName(current) || current;
+    sanitizeAbnEntity();
     return ocrResult;
   }
   const raw = ocrResult.rawText || ocrResult.rawTextPreview || "";
@@ -782,7 +796,7 @@ function fillMissingScanVendor(ocrResult) {
     /* local OCR may not export guessVendor */
   }
   if (/\bredgum\b/i.test(raw)) candidates.unshift("Redgum Hardware");
-  if (/a?keview\s+fuels/i.test(raw) || /fuels\s+capalaba/i.test(raw)) {
+  if (/a?keview\s+fuels/i.test(raw) || /fuels\s+capalaba/i.test(raw) || /akeview/i.test(current)) {
     candidates.unshift("Lakeview Fuels Capalaba");
   }
   for (const candidate of candidates) {
@@ -791,12 +805,14 @@ function fillMissingScanVendor(ocrResult) {
     ocrResult.vendor = cleaned;
     ocrResult.entity = ocrResult.entity || cleaned;
     ocrResult.vendorNeedsInput = false;
+    sanitizeAbnEntity();
     return ocrResult;
   }
   if (!ocrResult.vendor && ocrResult.entity) {
     ocrResult.vendor = cleanPartyName(ocrResult.entity) || ocrResult.entity;
     ocrResult.vendorNeedsInput = !ocrResult.vendor;
   }
+  sanitizeAbnEntity();
   return ocrResult;
 }
 
@@ -4145,7 +4161,7 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     productOf(req) === "suite"
       ? suite.analyzeScan(ocrResult, scanPurpose, records.profile)
       : analyzeScan(ocrResult, scanPurpose, records.profile);
-  const componentBreakdown = analyzed.componentBreakdown;
+  let componentBreakdown = analyzed.componentBreakdown;
   const breakdownKind = analyzed.breakdownKind;
   const payPeriod = analyzed.payPeriod;
   let compliance = analyzed.compliance;
@@ -4161,6 +4177,10 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     ocrResult.ocrSource = "unreadable";
     ocrResult.reshoot = reshoot;
     ocrResult.amount = null;
+    ocrResult.gst = null;
+    ocrResult.gstAmount = null;
+    ocrResult.lineItems = [];
+    ocrResult.candidateAmounts = [];
     ocrResult.notes = reshoot ? RESHOOT_NOTE : "Couldn't read this receipt, try again or enter manually";
     compliance = {
       status: "unreadable",
@@ -4336,8 +4356,15 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
   }
 
   if (scanPurpose === "expense") {
-    fillMissingScanVendor(ocrResult);
+    if (ocrResult.ocrSource !== "unreadable" && !ocrResult.reshoot) fillMissingScanVendor(ocrResult);
     applyFuelPriceGuardrail(ocrResult);
+    applyGstTotalSanity(ocrResult);
+    polishLineItems(ocrResult);
+    applyFuelLineItems(ocrResult);
+    if (!ocrResult.paymentMethod) {
+      const extras = guessPrintedExtras(ocrResult.rawText || ocrResult.rawTextPreview || "");
+      if (extras && extras.paymentMethod) ocrResult.paymentMethod = extras.paymentMethod;
+    }
     if (ocrResult.amount != null && Array.isArray(detectedTotals)) {
       detectedTotals = detectedTotals.map((row) =>
         row && row.primary ? { ...row, amount: ocrResult.amount } : row
@@ -4350,9 +4377,17 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
   if (!ocrResult.date) ocrResult.dateNeedsInput = true;
   if (ocrResult.ocrSource === "unreadable") {
     ocrResult.amount = null;
+    ocrResult.gst = null;
+    ocrResult.gstAmount = null;
     ocrResult.description = "";
+    ocrResult.lineItems = [];
     detectedTotals = [];
     primaryTotal = null;
+    componentBreakdown = [];
+    ocrResult.componentBreakdown = componentBreakdown;
+  } else if (scanPurpose === "expense") {
+    polishBreakdown(componentBreakdown, ocrResult);
+    ocrResult.componentBreakdown = componentBreakdown;
   }
   applyScanQualityCompliance(ocrResult);
   compliance = ocrResult.compliance || compliance;

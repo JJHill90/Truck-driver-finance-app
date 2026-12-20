@@ -33,9 +33,10 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(262);
-    expect(notes[0].label).toBe("Version 5.04");
-    expect(notes[0].bullets.join("\n")).toMatch(/BAS quarters refresh/);
+    expect(notes[0].prNumber).toBe(263);
+    expect(notes[0].label).toBe("Version 5.05");
+    expect(notes[0].bullets.join("\n")).toMatch(/missing receipt date/);
+    expect(notes.find((note) => note.prNumber === 262).bullets.join("\n")).toMatch(/BAS quarters refresh/);
     expect(notes.find((note) => note.prNumber === 258).bullets.join("\n")).toMatch(/Face ID/);
     expect(notes.find((note) => note.prNumber === 257).bullets.join("\n")).toMatch(/GST/);
     expect(notes.find((note) => note.prNumber === 255).bullets.join("\n")).toMatch(/retake/);
