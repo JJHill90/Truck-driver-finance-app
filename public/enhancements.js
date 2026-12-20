@@ -22,6 +22,20 @@
   const fmt = (n) =>
     new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format(Number(n) || 0);
 
+  function cleanScanVendorName(raw) {
+    let s = String(raw || "").replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    const dangling = s.match(/^(.*\S)\s*\(([^)]*)$/);
+    if (dangling) {
+      const inside = dangling[2].trim();
+      const site = /\b(inbound|outbound|bp|service|roadhouse|depot|terminal)\b/i.test(inside);
+      if (!site) s = dangling[1].trim();
+    }
+    if (/^akeview\b/i.test(s)) s = `L${s}`;
+    s = s.replace(/\s+\d{1,2}$/g, "").trim();
+    return s;
+  }
+
   function fmtDateShort(d) {
     if (!d) return "—";
     try {
@@ -808,6 +822,7 @@
         dateNeedsInput: Boolean(ocr.dateNeedsInput),
         amountNeedsCheck: Boolean(ocr.amountNeedsCheck),
         gstUnsure: Boolean(ocr.gstUnsure),
+        gstTotalMismatch: Boolean(ocr.gstTotalMismatch),
         fuelPriceOutOfRange: Boolean(ocr.fuelPriceOutOfRange),
         vendorMatch: ocr.vendorMatch || null,
         abnEntityMatch: ocr.abnEntityMatch || null,
@@ -1838,14 +1853,20 @@
     let vendorHtml = "";
     if (data.vendorMatch || data.vendorAbn || data.categorySource) {
       const matchBits = [];
+      const panelVendor = cleanScanVendorName(
+        data.vendor ||
+          (data.vendorMatch && data.vendorMatch.name) ||
+          (data.abnEntityMatch && data.abnEntityMatch.entity) ||
+          ""
+      );
       if (data.vendorMatch) {
         matchBits.push(
           data.vendorMatch.source === "abn"
-            ? `Matched known business by ABN (${esc(data.vendorMatch.name || data.vendor || "—")})`
-            : `Matched known business by name (${esc(data.vendorMatch.name || data.vendor || "—")})`
+            ? `Matched known business by ABN (${esc(panelVendor || data.vendorMatch.name || data.vendor || "—")})`
+            : `Matched known business by name (${esc(panelVendor || data.vendorMatch.name || data.vendor || "—")})`
         );
-      } else if (data.vendor) {
-        matchBits.push(`Vendor ${esc(data.vendor)}`);
+      } else if (panelVendor) {
+        matchBits.push(`Vendor ${esc(panelVendor)}`);
       }
       if (data.vendorAbn) matchBits.push(`ABN ${esc(data.vendorAbn)}`);
       if (data.categorySource === "business_type") {
@@ -2313,6 +2334,9 @@
       syncPrintedGstField(box);
       if (typeof window.haulageAskFuelTaxCredit === "function") window.haulageAskFuelTaxCredit(box);
       paintScanMealNote(box);
+      paintGstMismatchBanner(box);
+      ensureScanDateField(box);
+      syncMissingDateApprove(box);
       return;
     }
     if (!box.querySelector(".scan-confirm")) return;
@@ -2341,8 +2365,11 @@
     if (existing) existing.remove();
     box.appendChild(buildPanel(latest));
     paintScanMealNote(box);
+    paintGstMismatchBanner(box);
+    ensureScanDateField(box);
     gateExpenseConfirmVendor(box);
     gateMissingScanDate(box);
+    syncMissingDateApprove(box);
     box.querySelectorAll(
       "#scan-confirm-amount, #scan-confirm-gst, #income-confirm-amount, #income-confirm-gross, #income-confirm-gst, #income-confirm-taxable"
     ).forEach((el) => el.removeAttribute("min"));
@@ -2486,6 +2513,92 @@
     return new File([out], name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
   }
 
+  function currentScanOcr() {
+    const pending = typeof pendingReceiptConfirm !== "undefined" ? pendingReceiptConfirm : null;
+    return (pending && pending.ocrResult) || latest || {};
+  }
+
+  function scanDateField() {
+    return document.getElementById("scan-confirm-date") || document.getElementById("income-confirm-date");
+  }
+
+  function scanDateIsMissing() {
+    const ocr = currentScanOcr();
+    const typed = scanDateField() && String(scanDateField().value || "").trim();
+    if (typed) return false;
+    return Boolean(ocr.dateNeedsInput) || !ocr.date;
+  }
+
+  function scanTotalIsMissing() {
+    const amountEl =
+      document.getElementById("scan-confirm-amount") || document.getElementById("income-confirm-amount");
+    const typed = amountEl && String(amountEl.value || "").trim();
+    const n = Number(typed);
+    if (typed && Number.isFinite(n) && n !== 0) return false;
+    const ocr = currentScanOcr();
+    return !Number.isFinite(Number(ocr.amount)) || Number(ocr.amount) === 0;
+  }
+
+  function ensureScanDateField(box) {
+    if (!box || latest?.purpose === "income") return;
+    if (box.querySelector("#scan-confirm-date")) return;
+    const form = box.querySelector(".scan-confirm-form") || box.querySelector(".scan-confirm");
+    if (!form) return;
+    const ocr = currentScanOcr();
+    const missing = Boolean(ocr.dateNeedsInput) || !ocr.date;
+    const label = document.createElement("label");
+    label.innerHTML = `Date<input type="date" id="scan-confirm-date" value="${missing ? "" : esc(ocr.date || "")}" />`;
+    form.insertAdjacentElement("afterbegin", label);
+    if (missing && !box.querySelector("#enh-date-missing")) {
+      const banner = document.createElement("p");
+      banner.id = "enh-date-missing";
+      banner.className = "enh-vendor-missing banner";
+      banner.textContent = "Date was not read. Enter the date printed on the document.";
+      label.insertAdjacentElement("afterend", banner);
+    }
+    label.querySelector("input")?.addEventListener("input", () => syncMissingDateApprove(box));
+    label.querySelector("input")?.addEventListener("change", () => syncMissingDateApprove(box));
+  }
+
+  function syncMissingDateApprove(box) {
+    if (!box) return;
+    const missing = scanDateIsMissing() || scanTotalIsMissing();
+    box.querySelectorAll("#scan-confirm-yes, #income-confirm-yes").forEach((btn) => {
+      btn.disabled = missing;
+      btn.setAttribute("aria-disabled", missing ? "true" : "false");
+    });
+    const amountEl = document.getElementById("scan-confirm-amount");
+    if (amountEl && !amountEl.__enhApproveSync) {
+      amountEl.__enhApproveSync = true;
+      amountEl.addEventListener("input", () => syncMissingDateApprove(box));
+    }
+  }
+
+  function paintGstMismatchBanner(box) {
+    if (!box || !latest) return;
+    if (box.querySelector("#enh-gst-mismatch")) return;
+    const notes = String(latest.notes || "");
+    const flagged =
+      latest.gstTotalMismatch ||
+      (latest.gstUnsure && /does not match the total/i.test(notes));
+    if (!flagged) return;
+    const banner = document.createElement("p");
+    banner.id = "enh-gst-mismatch";
+    banner.className = "enh-vendor-missing banner";
+    banner.textContent =
+      notes.match(/GST \$[\d.]+ does not match the total[^.]*\./)?.[0] ||
+      "GST does not match the total. Check the amount and GST before saving.";
+    const host = box.querySelector(".scan-confirm") || box;
+    host.insertAdjacentElement("afterbegin", banner);
+    ["scan-confirm-amount", "scan-confirm-gst"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.add("enh-needs-input");
+        el.setAttribute("aria-invalid", "true");
+      }
+    });
+  }
+
   /** Don't save a scan into the wrong quarter when the date was not read. */
   function gateMissingScanDate(box) {
     if (!box || box.__enhDateGate) return;
@@ -2507,8 +2620,8 @@
           }
           return;
         }
-        if (!ocr.dateNeedsInput && ocr.date) return;
-        const dateEl = document.getElementById("scan-confirm-date") || document.getElementById("income-confirm-date");
+        if (!scanDateIsMissing()) return;
+        const dateEl = scanDateField();
         if (dateEl && String(dateEl.value || "").trim()) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
@@ -14904,6 +15017,12 @@
           document.getElementById("enh-await-amount")?.focus();
           return;
         }
+        const awaitDate = String(document.getElementById("enh-await-date")?.value || "").trim();
+        if (!awaitDate) {
+          notify("Date was not read. Enter the date printed on the document.");
+          document.getElementById("enh-await-date")?.focus();
+          return;
+        }
         const grossVal = Number(document.getElementById("enh-await-gross")?.value) || amt;
         const chosenType = document.getElementById("enh-await-type")?.value || "";
         if (purpose === "income" && !chosenType) {
@@ -18763,6 +18882,10 @@
       const payload = orig(showDetails);
       const pending = typeof pendingReceiptConfirm !== "undefined" ? pendingReceiptConfirm : null;
       applyOutsideFyAck(payload, pending);
+      const ocr = (pending && pending.ocrResult) || {};
+      const typedDate = String(document.getElementById("scan-confirm-date")?.value || "").trim();
+      if (typedDate) payload.date = typedDate;
+      else if (ocr.dateNeedsInput || !ocr.date) payload.date = "";
       const suggested = pending && pending.ocrResult && pending.ocrResult.suggestedCategory;
       const select = document.getElementById("scan-confirm-category");
       if (suggested) {

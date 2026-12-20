@@ -88,6 +88,7 @@
     const invoice = kind === "tax_invoice" || kind === "invoice";
     const party = shownParty(doc);
     const billTo = cleanName(doc.billTo);
+    const payer = cleanName(doc.payer || doc.issuer || party);
     const header = invoice
       ? "Approve tax invoice?"
       : kind === "payslip"
@@ -111,6 +112,7 @@
           <div class="income-mini-title">${esc(party || "Entity / company")}</div>
           <div class="income-mini-row"><span>Gross total</span><strong>${esc(doc.grossTotal ?? doc.amount ?? "")}</strong></div>
           <div class="income-mini-row"><span>Amount / net</span><strong>${esc(primary)}</strong></div>
+          ${payer ? `<div class="income-mini-row"><span>Payer</span><strong>${esc(payer)}</strong></div>` : ""}
           ${billTo && billTo !== party ? `<div class="income-mini-row"><span>Bill to</span><strong>${esc(billTo)}</strong></div>` : ""}
         </div>
         <div class="form-grid scan-confirm-form">
