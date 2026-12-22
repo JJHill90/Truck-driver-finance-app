@@ -4191,6 +4191,10 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     ocrResult.gstAmount = null;
     ocrResult.lineItems = [];
     ocrResult.candidateAmounts = [];
+    ocrResult.date = null;
+    ocrResult.dateNeedsInput = true;
+    ocrResult.vendor = "";
+    ocrResult.vendorNeedsInput = true;
     ocrResult.notes = reshoot ? RESHOOT_NOTE : "Couldn't read this receipt, try again or enter manually";
     compliance = {
       status: "unreadable",
