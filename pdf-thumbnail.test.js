@@ -144,7 +144,7 @@ describe("gallery uses PDF thumbs", () => {
     expect(src).toMatch(/__haulagePdfThumb/);
     expect(src).toMatch(/__suiteThumbFallback/);
     expect(src).toMatch(/function restorePdfIcon/);
-    expect(hub).toMatch(/enhancements\.js\?v=266/);
-    expect(suiteHtml).toMatch(/enhancements\.js\?v=266/);
+    expect(hub).toMatch(/enhancements\.js\?v=267/);
+    expect(suiteHtml).toMatch(/enhancements\.js\?v=267/);
   });
 });

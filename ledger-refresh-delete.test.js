@@ -73,6 +73,15 @@ describe("ledger list refresh after save, edit and delete", () => {
     expect(api.isLedgerMutation("http://127.0.0.1:3000/api/haulage/income/i1", "DELETE")).toBe(true);
     expect(api.isLedgerMutation("http://127.0.0.1:3000/api/haulage/expenses/preview", "POST")).toBe(false);
     expect(api.isLedgerMutation("http://127.0.0.1:3000/api/haulage/records", "GET")).toBe(false);
+    expect(api.isLedgerMutation("http://127.0.0.1:3000/api/suite/receipts/abc/confirm", "POST")).toBe(true);
+    expect(api.isLedgerMutation("http://127.0.0.1:3000/api/suite/income", "POST")).toBe(true);
+    expect(api.isLedgerMutation("http://127.0.0.1:3000/api/suite/expenses/e1", "DELETE")).toBe(true);
+  });
+
+  it("treats Suite /api/suite/records as a live records GET", () => {
+    expect(api.isRecordsGet("http://127.0.0.1:3000/api/suite/records", "GET")).toBe(true);
+    expect(api.isRecordsGet("http://127.0.0.1:3000/api/haulage/records", "GET")).toBe(true);
+    expect(api.isRecordsGet("http://127.0.0.1:3000/api/suite/summary", "GET")).toBe(false);
   });
 
   it("refetches live records when a mutation lands during an in-flight GET", () => {
