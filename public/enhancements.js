@@ -1091,9 +1091,37 @@
   let lastSummaryBody = null;
   let lastReportBody = null;
   let lastForecastBody = null;
+  let recordsEpoch = 0;
 
   function isRecordsGet(url, method) {
     return String(method || "GET").toUpperCase() === "GET" && /\/api\/haulage\/records(\?|$)/.test(String(url || ""));
+  }
+
+  function isLedgerMutation(url, method) {
+    const m = String(method || "GET").toUpperCase();
+    const u = String(url || "");
+    if (m === "POST") {
+      return /\/(?:receipts\/[^/]+\/confirm|receipts\/manual|expenses|income)(?:\?|$)/.test(u);
+    }
+    if (m === "PUT") return /\/(?:expenses|income)\/[^/]+(?:\?|$)/.test(u);
+    if (m === "DELETE") return /\/(?:expenses|income|receipts)\/[^/]+(?:\?|$)/.test(u);
+    return false;
+  }
+
+  function bumpRecordsEpoch() {
+    recordsEpoch += 1;
+    lastRecordsBody = null;
+    window.__haulageRecordsEpoch = recordsEpoch;
+  }
+
+  function liveRecordsFetchOptions(options) {
+    const opts = Object.assign({}, options || {});
+    const headers = Object.assign({}, opts.headers || {});
+    headers["X-Haulage-Live-Records"] = "1";
+    opts.headers = headers;
+    opts.cache = "no-store";
+    opts.credentials = opts.credentials || "same-origin";
+    return opts;
   }
 
   /**
@@ -1336,12 +1364,18 @@
     const isLedgerWrite =
       fetchMethod === "POST" &&
       url &&
-      /\/(?:receipts\/[^/]+\/confirm|expenses|income)(?:\?|$)/.test(String(url));
+      /\/(?:receipts\/[^/]+\/confirm|receipts\/manual|expenses|income)(?:\?|$)/.test(String(url));
     const isLedgerDelete =
       fetchMethod === "DELETE" &&
       url &&
       /\/(?:expenses|income|receipts)\/[^/]+(?:\?|$)/.test(String(url));
-    if (isLedgerWrite || isLedgerDelete) {
+    const isLedgerEdit =
+      fetchMethod === "PUT" &&
+      url &&
+      /\/(?:expenses|income)\/[^/]+(?:\?|$)/.test(String(url));
+    const ledgerMutation = Boolean(isLedgerWrite || isLedgerDelete || isLedgerEdit || isLedgerMutation(url, fetchMethod));
+    const recordsEpochAtStart = isRecordsGet(url, fetchMethod) ? recordsEpoch : null;
+    if (ledgerMutation) {
       window.__haulageBlockRefreshAll = 0;
       window.__haulageSkipNextRefreshAll = false;
       window.__haulageQuietUntil = 0;
@@ -1732,6 +1766,14 @@
       // Soft gate for paid features. GET /forecast is browse-safe so opening
       // Forecast or EOFY (which refreshes forecast) does not pop the modal.
       const res = await origFetch.apply(this, args);
+      if (res && res.ok && ledgerMutation) {
+        bumpRecordsEpoch();
+        window.__haulageBlockRefreshAll = 0;
+        window.__haulageSkipNextRefreshAll = false;
+        window.__haulageQuietUntil = 0;
+        window.__haulageForceLiveRefresh = true;
+        window.__haulageLiveRecords = true;
+      }
       if (res && res.ok && isLedgerWrite) {
         window.__haulageBlockRefreshAll = 0;
         window.__haulageSkipNextRefreshAll = false;
@@ -1743,6 +1785,21 @@
         if (expenseForm && expenseForm.elements && expenseForm.elements.amount) {
           expenseForm.elements.amount.value = "";
         }
+      }
+      if (
+        recordsEpochAtStart != null &&
+        recordsEpochAtStart !== recordsEpoch &&
+        isRecordsGet(url, fetchMethod)
+      ) {
+        const liveRes = await origFetch.call(this, url, liveRecordsFetchOptions(options));
+        if (liveRes && liveRes.ok) {
+          try {
+            lastRecordsBody = await liveRes.clone().text();
+          } catch {
+            /* keep going with the live body */
+          }
+        }
+        return liveRes;
       }
       if (isLedgerSavePost(url, fetchMethod)) {
         const settled = await settleDuplicateSave(url, options, res);
@@ -10782,6 +10839,9 @@
         if (!res.ok) throw new Error(data.error || "Could not save changes.");
         closeEditModal();
         if (typeof toast === "function") toast(isExpense ? "Expense updated" : "Income updated");
+        if (typeof window.haulageReleaseLedgerRefresh === "function") window.haulageReleaseLedgerRefresh();
+        window.__haulageForceLiveRefresh = true;
+        window.__haulageLiveRecords = true;
         if (typeof refreshAll === "function") await refreshAll();
         if (typeof window.haulageRefreshOvernightDays === "function") {
           void window.haulageRefreshOvernightDays();
@@ -10970,23 +11030,96 @@
       }
     });
 
-    // Soft-delete / reconcile errors from app.js delete handlers (no try/catch there).
+    // Serialize ledger deletes so rapid clicks cannot hit a reflowed row or
+    // let an older /records response put a deleted line back on screen.
+    let ledgerDeleteChain = Promise.resolve();
+    const ledgerDeletesQueued = new Set();
+
+    async function refreshLedgerFromServer() {
+      if (typeof window.haulageReleaseLedgerRefresh === "function") {
+        window.haulageReleaseLedgerRefresh();
+      }
+      window.__haulageBlockRefreshAll = 0;
+      window.__haulageSkipNextRefreshAll = false;
+      window.__haulageQuietUntil = 0;
+      window.__haulageForceLiveRefresh = true;
+      window.__haulageLiveRecords = true;
+      if (typeof refreshAll === "function") await refreshAll();
+      else if (typeof window.refreshAll === "function") await window.refreshAll();
+    }
+
+    async function runSerializedLedgerDelete(kind, id, button) {
+      const path = kind === "income" ? "income" : "expenses";
+      try {
+        if (typeof window.haulageReleaseLedgerRefresh === "function") {
+          window.haulageReleaseLedgerRefresh();
+        }
+        const res = await fetch(`${apiBase()}/${path}/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          credentials: "same-origin",
+        });
+        const data = await res.json().catch(() => ({}));
+        const gone =
+          res.ok ||
+          data.alreadyDeleted ||
+          res.status === 404 ||
+          /already deleted/i.test(String(data.error || ""));
+        if (!gone) throw new Error(data.error || "Could not delete");
+        if (typeof window.haulageDropLedgerRow === "function") {
+          window.haulageDropLedgerRow(kind, id);
+        }
+        if (typeof toast === "function") {
+          toast(kind === "income" ? "Income deleted" : "Expense deleted");
+        }
+        await refreshLedgerFromServer();
+      } catch (err) {
+        if (button) {
+          button.disabled = false;
+          button.removeAttribute("aria-busy");
+        }
+        const row = button && button.closest ? button.closest("tr") : null;
+        if (row) row.classList.remove("is-deleting");
+        if (typeof toast === "function") toast((err && err.message) || "Could not delete");
+        try {
+          await refreshLedgerFromServer();
+        } catch {
+          /* keep the error toast */
+        }
+      } finally {
+        ledgerDeletesQueued.delete(`${kind}:${id}`);
+      }
+    }
+
     document.addEventListener(
       "click",
       (e) => {
         const del = e.target.closest("[data-del-expense], [data-del-income]");
-        if (!del || del.classList.contains("is-locked") || del.disabled) return;
+        if (!del || del.classList.contains("is-locked")) return;
         const isExpense = del.hasAttribute("data-del-expense");
         const id = isExpense ? del.getAttribute("data-del-expense") : del.getAttribute("data-del-income");
         if (!id) return;
-        const entry = findEntry(isExpense ? "expense" : "income", id);
+        const kind = isExpense ? "expense" : "income";
+        const entry = findEntry(kind, id);
         if (entry && entry.reconciled) {
           e.preventDefault();
           e.stopImmediatePropagation();
           if (typeof toast === "function") {
             toast("This entry is reconciled and cannot be deleted. Ask Haulage_Admin to unlock it first.");
           }
+          return;
         }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const key = `${kind}:${id}`;
+        if (del.disabled || ledgerDeletesQueued.has(key)) return;
+        del.disabled = true;
+        del.setAttribute("aria-busy", "true");
+        const row = del.closest("tr");
+        if (row) row.classList.add("is-deleting");
+        ledgerDeletesQueued.add(key);
+        ledgerDeleteChain = ledgerDeleteChain
+          .then(() => runSerializedLedgerDelete(kind, id, del))
+          .catch(() => {});
       },
       true
     );
@@ -15413,26 +15546,26 @@
 
   function wrapRefreshAll() {
     if (typeof globalThis.refreshAll !== "function") return;
-    if (globalThis.refreshAll.__haulageAwaitingWrapped || globalThis.refreshAll.__haulageQuietSkip) {
-      return;
-    }
+    if (globalThis.refreshAll.__haulageAwaitingWrapped) return;
     const prevRefresh = globalThis.refreshAll;
+    const quietSkip = Boolean(prevRefresh.__haulageQuietSkip);
+    let refreshSeq = 0;
     async function wrappedRefresh() {
-      if (window.__haulageForceLiveRefresh) {
-        const result = await prevRefresh.apply(this, arguments);
-        refreshUi();
-        return result;
+      if (!window.__haulageForceLiveRefresh) {
+        if (Number(window.__haulageBlockRefreshAll) > Date.now()) return;
+        if (window.__haulageSkipNextRefreshAll) {
+          window.__haulageSkipNextRefreshAll = false;
+          return;
+        }
       }
-      if (Number(window.__haulageBlockRefreshAll) > Date.now()) return;
-      if (window.__haulageSkipNextRefreshAll) {
-        window.__haulageSkipNextRefreshAll = false;
-        return;
-      }
+      const seq = ++refreshSeq;
       const result = await prevRefresh.apply(this, arguments);
+      if (seq !== refreshSeq) return result;
       refreshUi();
       return result;
     }
     wrappedRefresh.__haulageAwaitingWrapped = true;
+    if (quietSkip) wrappedRefresh.__haulageQuietSkip = true;
     globalThis.refreshAll = wrappedRefresh;
   }
 
