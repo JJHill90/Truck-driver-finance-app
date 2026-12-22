@@ -42,7 +42,7 @@ const {
 } = require("./lib/income-total");
 const { enrichOcrFromVendors, rememberVendor } = require("./lib/vendor-enrichment");
 const { applyTaxInvoiceToOcr, incomeTypeForInvoice, gstAmountFromText, documentIsGstRegistered, reconcileFullyTaxableGst } = require("./lib/income-invoice");
-const { applyDescription } = require("./lib/scan-description");
+const { applyDescription, savedExpenseFromScan } = require("./lib/scan-description");
 const { stampFyWarning, assessDocumentFy } = require("./lib/fy-date-guard");
 const { creditFromStoredInputs, extractDieselLitres } = require("./lib/fuel-tax-credit");
 const { buildHubGstTracker } = require("./lib/hub-gst-tracker");
@@ -557,6 +557,16 @@ function flushAllCachedRecordsToDisk() {
 function addExpenseWithGst(records, payload) {
   const entry = storage.addExpense(records, payload);
   stampLineGst(entry, payload);
+  if (payload && Array.isArray(payload.lineItems) && payload.lineItems.length) {
+    entry.lineItems = payload.lineItems
+      .filter((row) => row && (row.description || row.label) && Number(row.amount))
+      .map((row) => ({
+        description: String(row.description || row.label || "").trim(),
+        amount: Number(row.amount),
+      }));
+  }
+  if (payload && payload.paymentMethod) entry.paymentMethod = payload.paymentMethod;
+  if (payload && payload.receiptNumber) entry.receiptNumber = payload.receiptNumber;
   return entry;
 }
 
@@ -4229,10 +4239,12 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
         ? suite.normalizeEntityType(records.profile && (records.profile.entityType || records.profile.driverType))
         : "";
     applyTaxInvoiceToOcr(ocrResult, { product, entityType, selectedFy });
-    if (product !== "suite" && ocrResult.documentKind === "tax_invoice" && ocrResult.issuer) {
-      ocrResult.payer = ocrResult.issuer;
-      ocrResult.entity = ocrResult.issuer;
-      ocrResult.vendor = ocrResult.issuer;
+    if (ocrResult.documentKind === "tax_invoice" || ocrResult.documentKind === "invoice") {
+      if (ocrResult.issuer) {
+        ocrResult.entity = ocrResult.issuer;
+        ocrResult.vendor = ocrResult.issuer;
+      }
+      if (ocrResult.billTo) ocrResult.payer = ocrResult.billTo;
     }
     if (
       (ocrResult.documentKind === "tax_invoice" || ocrResult.documentKind === "invoice") &&
@@ -4994,6 +5006,24 @@ api.post("/receipts/:id/confirm", (req, res) => {
           : normalizeIncomeTypeId(payload.type);
     }
     if (!payload.description) payload.description = buildIncomeDescription(payload);
+    const scannedIncome = receipt && receipt.ocrResult;
+    if (
+      scannedIncome &&
+      (payload.documentKind === "tax_invoice" ||
+        payload.documentKind === "invoice" ||
+        scannedIncome.documentKind === "tax_invoice" ||
+        scannedIncome.documentKind === "invoice")
+    ) {
+      const issuer = scannedIncome.issuer || payload.issuer || "";
+      const billed = scannedIncome.billTo || payload.billTo || "";
+      if (issuer && (!payload.entity || payload.entity === billed)) {
+        payload.entity = issuer;
+        payload.vendor = issuer;
+      }
+      if (billed && (!payload.payer || payload.payer === issuer || payload.payer === payload.entity)) {
+        payload.payer = billed;
+      }
+    }
     if (productOf(req) !== "suite") {
       if (
         (payload.documentKind === "tax_invoice" || payload.documentKind === "invoice") &&
@@ -5112,6 +5142,7 @@ api.post("/receipts/:id/confirm", (req, res) => {
   if (blockDuplicateLedger(res, records, "expense", expensePayload, receipt && receipt.id)) return;
   const confirmedGst = gstFromConfirm(expensePayload, receipt && receipt.ocrResult);
   if (confirmedGst != null) expensePayload.gstAmount = confirmedGst;
+  Object.assign(expensePayload, savedExpenseFromScan(expensePayload, receipt && receipt.ocrResult));
   if (productOf(req) !== "suite") {
     const credit = creditFromStoredInputs({
       category: expensePayload.category,
