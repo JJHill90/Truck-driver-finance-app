@@ -148,7 +148,7 @@ GST 220.00
 Total 2420.00`;
     const parsed = parseTaxInvoice(text, { product: "suite", entityType: "sole_trader" });
     expect(parsed.issuer).toBe("Harbour Street Consulting");
-    expect(parsed.payer).toBe("Harbour Street Consulting");
+    expect(parsed.payer).toBe("Northside Consulting");
     expect(parsed.entity).toBe("Harbour Street Consulting");
     expect(parsed.issuer).not.toMatch(/Bookkeeping/);
     expect(parsed.date).toBe("2026-10-18");
