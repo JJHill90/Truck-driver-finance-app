@@ -4361,9 +4361,28 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     applyGstTotalSanity(ocrResult);
     polishLineItems(ocrResult);
     applyFuelLineItems(ocrResult);
-    if (!ocrResult.paymentMethod) {
+    if (!ocrResult.paymentMethod || !ocrResult.receiptNumber) {
       const extras = guessPrintedExtras(ocrResult.rawText || ocrResult.rawTextPreview || "");
-      if (extras && extras.paymentMethod) ocrResult.paymentMethod = extras.paymentMethod;
+      if (extras && extras.paymentMethod && !ocrResult.paymentMethod) {
+        ocrResult.paymentMethod = extras.paymentMethod;
+      }
+      if (extras && extras.receiptNumber && !ocrResult.receiptNumber) {
+        ocrResult.receiptNumber = extras.receiptNumber;
+      }
+    }
+    if (!ocrResult.invoiceNumber && ocrResult.receiptNumber && /\binvoice\b/i.test(ocrResult.rawText || "")) {
+      ocrResult.invoiceNumber = ocrResult.receiptNumber;
+    }
+    try {
+      const { supplierCannotIssueTaxInvoice } = require("./lib/income-invoice");
+      if (
+        ocrResult.documentKind === "tax_invoice" &&
+        supplierCannotIssueTaxInvoice(ocrResult.rawText || "", ocrResult.gstRegistered)
+      ) {
+        ocrResult.documentKind = "invoice";
+      }
+    } catch {
+      /* keep the scanned document kind */
     }
     if (ocrResult.amount != null && Array.isArray(detectedTotals)) {
       detectedTotals = detectedTotals.map((row) =>
