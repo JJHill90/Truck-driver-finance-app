@@ -1647,6 +1647,8 @@
               vendorNeedsInput: Boolean(ocr.vendorNeedsInput) || !(ocr.vendor || ocr.entity),
               dateNeedsInput: Boolean(ocr.dateNeedsInput) || !ocr.date,
               creditNote: Boolean(ocr.creditNote),
+              documentKind: ocr.documentKind || "",
+              gstRegistered: ocr.gstRegistered === true,
               suggestedCategoryLabel: ocr.suggestedCategoryLabel || "",
               fuelTaxCredit: ocr.fuelTaxCredit || null,
               fuelType: ocr.fuelType || "",
@@ -2328,6 +2330,23 @@
     if (registered && !isScanFieldDirty(registered) && printed > 0) registered.checked = true;
   }
 
+  function paintDocumentKindLabel(box) {
+    if (!box || !latest || latest.purpose === "income") return;
+    const meta = box.querySelector(".scan-confirm-meta");
+    if (!meta) return;
+    const kind = String(latest.documentKind || "");
+    const unregistered = latest.gstRegistered !== true;
+    let label = "";
+    if (kind === "invoice" || (kind === "tax_invoice" && unregistered)) label = "Invoice";
+    else if (kind === "expense_receipt") label = "Expense receipt";
+    else if (kind === "credit_note") label = "Credit note";
+    if (!label) return;
+    meta.querySelectorAll("span").forEach((span) => {
+      if (!/Document kind:/i.test(span.textContent || "")) return;
+      span.innerHTML = `<strong>Document kind:</strong> ${esc(label)}`;
+    });
+  }
+
   function enhanceBox(box) {
     if (!latest || !box) return;
     if (box.__enhToken === latest.token) {
@@ -2335,6 +2354,7 @@
       if (typeof window.haulageAskFuelTaxCredit === "function") window.haulageAskFuelTaxCredit(box);
       paintScanMealNote(box);
       paintGstMismatchBanner(box);
+      paintDocumentKindLabel(box);
       ensureScanDateField(box);
       syncMissingDateApprove(box);
       return;
@@ -2366,6 +2386,7 @@
     box.appendChild(buildPanel(latest));
     paintScanMealNote(box);
     paintGstMismatchBanner(box);
+    paintDocumentKindLabel(box);
     ensureScanDateField(box);
     gateExpenseConfirmVendor(box);
     gateMissingScanDate(box);
