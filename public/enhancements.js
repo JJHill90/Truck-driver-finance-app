@@ -622,7 +622,8 @@
     const totals = (data && data.detectedTotals) || [];
     const primary = (totals.find((t) => t.primary) || totals[0] || {}).amount;
     if (purpose === "income") {
-      setScanFieldValue("income-confirm-entity", o.entity || o.vendor);
+      setScanFieldValue("income-confirm-entity", o.issuer || o.entity || o.vendor);
+      setScanFieldValue("income-confirm-billto", o.billTo || "");
       setScanFieldValue("income-confirm-gross", o.grossTotal);
       setScanFieldValue("income-confirm-taxable", o.taxableIncome ?? o.grossTotal);
       setScanFieldValue("income-confirm-gst", o.gstAmount ?? o.gst);
@@ -660,6 +661,8 @@
       setScanFieldValue("scan-confirm-amount", primary || o.amount);
       setScanFieldValue("scan-confirm-description", o.description);
       setScanFieldValue("scan-confirm-abn", o.vendorAbn);
+      setScanFieldValue("scan-confirm-pay", o.paymentMethod || "");
+      setScanFieldValue("scan-confirm-receipt", o.receiptNumber || "");
       if (o.suggestedCategory) {
         const categoryId =
           typeof globalThis.haulageCanonicalCategory === "function"

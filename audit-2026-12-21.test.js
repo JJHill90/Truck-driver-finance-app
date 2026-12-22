@@ -84,7 +84,7 @@ describe("21 Dec audit — income payer and description", () => {
     );
     const parsed = parseTaxInvoice(HUB_INVOICE, { product: "haulage" });
     expect(parsed.issuer).toBe("Western Rim Transport");
-    expect(parsed.payer).toBe("Western Rim Transport");
+    expect(parsed.payer).toMatch(/Atlas Freight Solutions/);
     expect(parsed.billTo).toMatch(/Atlas Freight Solutions/);
     expect(parsed.description).toMatch(/Atlas Freight Solutions/);
     expect(parsed.description).toMatch(/Linehaul Roma-Brisbane \(4 trips\)/);
@@ -94,9 +94,11 @@ describe("21 Dec audit — income payer and description", () => {
       { rawText: HUB_INVOICE, documentType: "income" },
       { product: "haulage" }
     );
-    expect(ocr.payer).toBe("Western Rim Transport");
+    expect(ocr.payer).toMatch(/Atlas Freight Solutions/);
+    expect(ocr.entity).toBe("Western Rim Transport");
     const html = incomeReviewCardHtml(ocr, { product: "haulage", filename: "14.pdf" });
     expect(html).toMatch(/Payer/);
+    expect(html).toMatch(/Atlas Freight Solutions/);
     expect(html).toMatch(/Western Rim Transport/);
   });
 });

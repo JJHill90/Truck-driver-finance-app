@@ -181,7 +181,8 @@ describe("scanner gate — real HTTP upload", () => {
         expect(Number(o.grossTotal || o.amount)).toBe(7260);
         expect(Number(o.netPay || o.taxableIncome)).toBe(6600);
         expect(o.issuer || "").toBe("Western Rim Transport");
-        expect(o.payer || o.entity || "").toBe("Western Rim Transport");
+        expect(o.entity || "").toBe("Western Rim Transport");
+        expect(o.payer || "").toBe("Harbour Street Consulting");
         expect(o.billTo || "").toBe("Harbour Street Consulting");
         expect(o.description || "").not.toMatch(/\bel$/);
       }

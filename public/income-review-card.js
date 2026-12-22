@@ -88,7 +88,7 @@
     const invoice = kind === "tax_invoice" || kind === "invoice";
     const party = shownParty(doc);
     const billTo = cleanName(doc.billTo);
-    const payer = cleanName(doc.payer || doc.issuer || party);
+    const payer = cleanName(doc.billTo || doc.payer || "");
     const header = invoice
       ? "Approve tax invoice?"
       : kind === "payslip"
