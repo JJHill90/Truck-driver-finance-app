@@ -33,9 +33,11 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(267);
-    expect(notes[0].label).toBe("Version 5.09");
+    expect(notes[0].prNumber).toBe(268);
+    expect(notes[0].label).toBe("Version 5.10");
     expect(notes[0].bullets.join("\n")).toMatch(/mixed-GST|unleaded|handwritten/i);
+    expect(notes.find((note) => note.prNumber === 267).bullets.join("\n")).toMatch(/Needs approval|without a page reload/);
+    expect(notes.find((note) => note.prNumber === 266).bullets.join("\n")).toMatch(/Safety boots|billed client|Invoice/);
     expect(notes.find((note) => note.prNumber === 265).bullets.join("\n")).toMatch(/without a page reload/);
     expect(notes.find((note) => note.prNumber === 264).bullets.join("\n")).toMatch(/Overnight travel meals|fuel summary|credit note/i);
     expect(notes.find((note) => note.prNumber === 263).bullets.join("\n")).toMatch(/missing receipt date/);

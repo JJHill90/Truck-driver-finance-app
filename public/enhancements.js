@@ -1059,17 +1059,17 @@
   }
 
   function isSummaryGet(url, method) {
-    return String(method || "GET").toUpperCase() === "GET" && /\/api\/haulage\/summary(\?|$)/.test(String(url || ""));
+    return String(method || "GET").toUpperCase() === "GET" && /\/api\/(?:haulage|suite)\/summary(\?|$)/.test(String(url || ""));
   }
 
   function isReportGet(url, method) {
-    return String(method || "GET").toUpperCase() === "GET" && /\/api\/haulage\/report(\?|$)/.test(String(url || ""));
+    return String(method || "GET").toUpperCase() === "GET" && /\/api\/(?:haulage|suite)\/report(\?|$)/.test(String(url || ""));
   }
 
   function isForecastGet(url, method) {
     const u = String(url || "");
-    if (/\/api\/haulage\/fuelhub\/forecast\b/.test(u)) return false;
-    return String(method || "GET").toUpperCase() === "GET" && /\/api\/haulage\/forecast(\?|$)/.test(u);
+    if (/\/api\/(?:haulage|suite)\/fuelhub\/forecast\b/.test(u)) return false;
+    return String(method || "GET").toUpperCase() === "GET" && /\/api\/(?:haulage|suite)\/forecast(\?|$)/.test(u);
   }
 
   function cachedQuietForecastResponse(url) {
@@ -1080,7 +1080,7 @@
         headers: { "Content-Type": "application/json" },
       });
     }
-    if (/\/api\/haulage\/forecast(\?|$)/.test(u) && !/fuelhub/.test(u) && lastForecastBody) {
+    if (/\/api\/(?:haulage|suite)\/forecast(\?|$)/.test(u) && !/fuelhub/.test(u) && lastForecastBody) {
       return new Response(lastForecastBody, {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -1097,7 +1097,7 @@
   let recordsEpoch = 0;
 
   function isRecordsGet(url, method) {
-    return String(method || "GET").toUpperCase() === "GET" && /\/api\/haulage\/records(\?|$)/.test(String(url || ""));
+    return String(method || "GET").toUpperCase() === "GET" && /\/api\/(?:haulage|suite)\/records(\?|$)/.test(String(url || ""));
   }
 
   function isLedgerMutation(url, method) {
@@ -1300,8 +1300,8 @@
     const m = String(method || "GET").toUpperCase();
     if (m !== "GET") return false;
     const u = String(url || "");
-    if (/\/api\/haulage\/fuelhub\/forecast\b/.test(u)) return false;
-    return /\/api\/haulage\/forecast(?:\/|\?|$)/.test(u);
+    if (/\/api\/(?:haulage|suite)\/fuelhub\/forecast\b/.test(u)) return false;
+    return /\/api\/(?:haulage|suite)\/forecast(?:\/|\?|$)/.test(u);
   }
 
   function fetchRequestMethod(args, options) {
@@ -1843,7 +1843,7 @@
         }
       }
       try {
-        if (res.status === 402 && isHaulageApiUrl(url)) {
+        if (res.status === 402 && isAppApiUrl(url)) {
           const data = await res.clone().json();
           const method = fetchRequestMethod(args, options);
           if (window.__haulageTourActive) {
@@ -3576,6 +3576,9 @@
       window.__haulageSkipNextRefreshAll = false;
       window.__haulageQuietUntil = 0;
       window.__haulageForceLiveRefresh = true;
+      if (typeof window.haulageApplyConfirmedReceipt === "function") {
+        window.haulageApplyConfirmedReceipt("income", data && data.entry, receiptId);
+      }
       if (typeof window.refreshAll === "function") await window.refreshAll();
     } catch (err) {
       const timedOut = err && err.name === "AbortError";
@@ -14074,18 +14077,30 @@
     window.__haulageBlockRefreshAll = 0;
     window.__haulageSkipNextRefreshAll = false;
     if (!entry || !entry.date) return;
-    try {
-      const key = "haulage-ledger-week-expense";
-      const chosen = localStorage.getItem(key);
-      if (!chosen || chosen === "all") return;
-      const start =
-        globalThis.HaulageWeeks && typeof globalThis.HaulageWeeks.weekStartMonday === "function"
-          ? globalThis.HaulageWeeks.weekStartMonday(entry.date)
-          : null;
-      if (start && start !== chosen) localStorage.setItem(key, "all");
-    } catch {
-      /* ignore */
+    const start =
+      globalThis.HaulageWeeks && typeof globalThis.HaulageWeeks.weekStartMonday === "function"
+        ? globalThis.HaulageWeeks.weekStartMonday(entry.date)
+        : null;
+    const todayStart =
+      globalThis.HaulageWeeks && typeof globalThis.HaulageWeeks.weekStartMonday === "function"
+        ? globalThis.HaulageWeeks.weekStartMonday(
+            `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(
+              new Date().getDate()
+            ).padStart(2, "0")}`
+          )
+        : null;
+    function revealWeek(key) {
+      try {
+        const chosen = localStorage.getItem(key);
+        if (chosen === "all") return;
+        const visible = chosen || todayStart;
+        if (start && visible && start !== visible) localStorage.setItem(key, "all");
+      } catch {
+        /* ignore */
+      }
     }
+    revealWeek("haulage-ledger-week-expense");
+    revealWeek("haulage-gallery-week-expense");
   }
 
   function wrapAfterExpenseSaved() {
@@ -14098,6 +14113,9 @@
       const startedOnCar = Boolean(carView && carView.classList.contains("active"));
       revealSavedExpense(entry);
       await prev.apply(this, arguments);
+      if (entry && entry.receiptId && typeof window.haulageRevealReceiptPhoto === "function") {
+        window.haulageRevealReceiptPhoto(entry.receiptId);
+      }
       if (
         shouldReturnToCarExpenses({
           suite,
@@ -15230,7 +15248,7 @@
             btn.disabled = true;
             btn.textContent = "Saving…";
           }
-          await postConfirm(receipt.id, purpose, payload);
+          const saved = await postConfirm(receipt.id, purpose, payload);
           close();
           notify(
             purpose === "income"
@@ -15240,6 +15258,9 @@
           if (typeof setView === "function") setView(purpose === "income" ? "income" : "expenses");
           if (typeof window.haulageReleaseLedgerRefresh === "function") window.haulageReleaseLedgerRefresh();
           if (typeof window.haulageClearApproveSurfaces === "function") window.haulageClearApproveSurfaces();
+          if (typeof window.haulageApplyConfirmedReceipt === "function") {
+            window.haulageApplyConfirmedReceipt(purpose, saved && saved.entry, receipt.id);
+          }
           if (typeof refreshAll === "function") await refreshAll();
           else scheduleRefreshUi();
         } catch (err) {
@@ -19419,4 +19440,165 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
   setTimeout(start, 900);
+})();
+
+/* Suite + Hub: Approve must save, lists must refresh, stale /records cannot rewind. */
+(function haulageSuiteLedgerReliability() {
+  "use strict";
+
+  function toastMsg(msg) {
+    if (typeof toast === "function") toast(msg);
+    else if (typeof window.toast === "function") window.toast(msg);
+  }
+
+  function applyConfirmedReceipt(purpose, entry, receiptId) {
+    if (typeof state === "undefined" || !state.records) return;
+    const id = receiptId || (entry && entry.receiptId);
+    if (purpose === "income" && entry) {
+      state.records.income = state.records.income || [];
+      if (!state.records.income.some((row) => row && row.id === entry.id)) {
+        state.records.income.unshift(entry);
+      }
+    }
+    if (purpose !== "income" && entry) {
+      state.records.expenses = state.records.expenses || [];
+      if (!state.records.expenses.some((row) => row && row.id === entry.id)) {
+        state.records.expenses.unshift(entry);
+      }
+    }
+    const receipt = (state.records.receipts || []).find((row) => row && String(row.id) === String(id));
+    if (receipt) {
+      if (purpose === "income") receipt.linkedIncomeId = (entry && entry.id) || receipt.linkedIncomeId;
+      else receipt.linkedExpenseId = (entry && entry.id) || receipt.linkedExpenseId;
+      receipt.awaitingConfirm = false;
+      receipt.missingLinkedLedger = false;
+    }
+    if (purpose === "income") {
+      revealSavedIncome(entry);
+      if (typeof globalThis.renderIncomeList === "function") globalThis.renderIncomeList();
+    } else {
+      if (typeof globalThis.renderExpenseList === "function") globalThis.renderExpenseList();
+      if (typeof globalThis.renderExpenseTotals === "function") globalThis.renderExpenseTotals();
+    }
+  }
+  window.haulageApplyConfirmedReceipt = applyConfirmedReceipt;
+
+  function revealSavedIncome(entry) {
+    if (!entry || !entry.date) return;
+    try {
+      const key = "haulage-ledger-month-income";
+      const chosen = localStorage.getItem(key);
+      if (!chosen || chosen === "all") return;
+      const month = String(entry.date).slice(0, 7);
+      if (month && month !== chosen) localStorage.setItem(key, "all");
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function pendingScan() {
+    try {
+      return typeof pendingReceiptConfirm !== "undefined" ? pendingReceiptConfirm : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function wrapFinalizeScannedTotals() {
+    if (typeof globalThis.finalizeScannedTotals !== "function") return;
+    if (globalThis.finalizeScannedTotals.__haulageSuiteApproveWrapped) return;
+    const orig = globalThis.finalizeScannedTotals;
+    async function wrapped(opts) {
+      const confirmed = !opts || opts.confirmed !== false;
+      const pending = pendingScan();
+      if (confirmed && !pending) {
+        toastMsg(
+          "This scan is no longer open for approval. If the gallery still says Needs approval, use Finish approval."
+        );
+        return;
+      }
+      if (wrapped.__busy) {
+        toastMsg("Still saving the previous approval…");
+        return;
+      }
+      wrapped.__busy = true;
+      try {
+        await orig.apply(this, arguments);
+        if (confirmed) {
+          const stillPending = pendingScan();
+          const boxId = pending && pending.purpose === "income" ? "income-scan-result" : "scan-result";
+          const box = document.getElementById(boxId);
+          const cardOpen = Boolean(box && box.querySelector(".scan-confirm"));
+          if (stillPending && cardOpen) {
+            const err = box.querySelector(".saving-error, .muted");
+            if (!err) {
+              toastMsg("Approve did not save. Check the totals and try again.");
+            }
+          }
+        }
+      } catch (err) {
+        toastMsg((err && err.message) || "Could not save totals");
+        throw err;
+      } finally {
+        wrapped.__busy = false;
+      }
+    }
+    wrapped.__haulageSuiteApproveWrapped = true;
+    globalThis.finalizeScannedTotals = wrapped;
+  }
+
+  function wrapAfterIncomeSaved() {
+    if (typeof globalThis.afterIncomeSaved !== "function") return;
+    if (globalThis.afterIncomeSaved.__haulageSuiteIncomeWrapped) return;
+    const orig = globalThis.afterIncomeSaved;
+    async function wrapped(entry, _message) {
+      applyConfirmedReceipt("income", entry, entry && entry.receiptId);
+      return orig.apply(this, arguments);
+    }
+    wrapped.__haulageSuiteIncomeWrapped = true;
+    globalThis.afterIncomeSaved = wrapped;
+  }
+
+  function bindDisabledApproveHint() {
+    if (document.documentElement.dataset.suiteApproveHint === "1") return;
+    document.documentElement.dataset.suiteApproveHint = "1";
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        const btn =
+          event.target &&
+          event.target.closest &&
+          event.target.closest("#scan-confirm-yes, #income-confirm-yes, #scan-confirm-apply");
+        if (!btn || !btn.disabled) return;
+        const dateEl = document.getElementById("scan-confirm-date") || document.getElementById("income-confirm-date");
+        const amountEl =
+          document.getElementById("scan-confirm-amount") || document.getElementById("income-confirm-amount");
+        const dateMissing = dateEl && !String(dateEl.value || "").trim();
+        const amount = Number(amountEl && amountEl.value);
+        if (dateMissing) {
+          toastMsg("Date was not read. Enter the date printed on the document.");
+          dateEl.focus();
+          return;
+        }
+        if (!Number.isFinite(amount) || amount === 0) {
+          toastMsg("Enter the document total before approving.");
+          if (amountEl) amountEl.focus();
+          return;
+        }
+        toastMsg("Approve is waiting for a required field. Check the date and total, then try again.");
+      },
+      true
+    );
+  }
+
+  function start() {
+    wrapFinalizeScannedTotals();
+    wrapAfterIncomeSaved();
+    bindDisabledApproveHint();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+  setTimeout(start, 0);
+  setTimeout(start, 800);
 })();
