@@ -62,10 +62,11 @@ describe("marketing overview pages", () => {
     expect(suiteHtml).toMatch(/data-store="play"/);
   });
 
-  it("Driver Hub overview links to /haulage/ and names both picker apps", () => {
+  it("Driver Hub overview links to /haulage/ and names Taxation Hub", () => {
     expect(hubHtml).toMatch(/Driver Hub/);
     expect(hubHtml).toMatch(/Taxation Hub/);
-    expect(hubHtml).toMatch(/Fuel Hub/);
+    expect(hubHtml).not.toMatch(/Fuel Hub/i);
+    expect(hubHtml).not.toMatch(/fuelhub/i);
     expect(hubHtml).toMatch(/href="\/haulage\/"/);
     expect(hubHtml).toMatch(/\/welcome\/hub-shots\/01-login\.png/);
     expect(hubHtml).toMatch(/id="welcome-appstore"/);
@@ -84,12 +85,12 @@ describe("marketing overview pages", () => {
     expect(suiteSupport).not.toMatch(/Fuel Hub/i);
   });
 
-  it("Driver Hub website Support tab includes Fuel Hub help and the contact form", () => {
+  it("Driver Hub website Support tab includes Taxation Hub help and the contact form", () => {
     expect(hubSupport).toMatch(/id="support-contact-form"/);
-    expect(hubSupport).toMatch(/data-help-topic="fuelhub"/);
+    expect(hubSupport).not.toMatch(/data-help-topic="fuelhub"/);
     expect(hubSupport).toMatch(/FAQ/);
     expect(hubSupport).toMatch(/Taxation Hub/);
-    expect(hubSupport).toMatch(/Fuel Hub/);
+    expect(hubSupport).not.toMatch(/Fuel Hub/i);
   });
 
   it("serves Play screenshots for the overview without duplicating binaries", () => {
@@ -193,7 +194,7 @@ describe("marketing overview HTTP", () => {
     expect(supportPage.text).toMatch(/Contact support/);
     expect(supportPage.text).toMatch(/id="support-contact-form"/);
     expect(supportPage.text).toMatch(/FAQ/);
-    expect(supportPage.text).toMatch(/Fuel Hub/);
+    expect(supportPage.text).not.toMatch(/Fuel Hub/i);
 
     const posted = await fetch(`http://127.0.0.1:${server.address().port}/api/haulage/support/contact`, {
       method: "POST",
@@ -369,7 +370,8 @@ describe("marketing overview HTTP", () => {
       "x-forwarded-host": "godriverhub.com",
     });
     expect(driverHome.status).toBe(200);
-    expect(driverHome.text).toMatch(/Fuel Hub/);
+    expect(driverHome.text).not.toMatch(/Fuel Hub/i);
+    expect(driverHome.text).toMatch(/Taxation Hub/);
     expect(driverHome.text).toMatch(/rel="canonical" href="https:\/\/godriverhub\.com\/"/);
 
     const driverSitemap = await get(server, "/sitemap.xml", {

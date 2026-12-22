@@ -25,7 +25,7 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     /**
-     * Play package loads the hosted app (login + Taxation Hub / Fuel Hub)
+     * Play package loads the hosted app (login + Taxation Hub)
      * on the apex. www.godriverhub.com only redirects there. Do not open
      * the marketing homepage at /. Do not set Capacitor server.url.
      */

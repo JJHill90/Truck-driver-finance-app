@@ -20,10 +20,9 @@ describe("first-run tour", () => {
     );
   });
 
-  it("starts on first tax-hub open, resumes an in-session tour, and ignores Fuel Hub", () => {
-    expect(tour.shouldStart({ needsFirstRunTour: true, fuelhubOpen: false, authLocked: false })).toBe(true);
+  it("starts on first tax-hub open and resumes an in-session tour", () => {
+    expect(tour.shouldStart({ needsFirstRunTour: true, authLocked: false })).toBe(true);
     expect(tour.shouldStart({ needsFirstRunTour: false, sessionActive: true })).toBe(true);
-    expect(tour.shouldStart({ needsFirstRunTour: true, fuelhubOpen: true })).toBe(false);
     expect(tour.shouldStart({ needsFirstRunTour: true, authLocked: true })).toBe(false);
     expect(tour.shouldStart({ needsFirstRunTour: false, sessionActive: false })).toBe(false);
   });

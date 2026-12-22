@@ -1,5 +1,5 @@
 # Render Blueprint — two web services from this repo:
-#   haulage-finance     Driver Hub / Taxation Hub / Fuel Hub  →  /  (app /haulage/)
+#   haulage-finance     Driver Hub / Taxation Hub  →  /  (app /haulage/)
 #                       Go Taxation Hub marketing (gotaxationhub.com) is a second
 #                       custom domain on this service, not a third service.
 #                       See docs/custom-domain-taxationhub.md. Do not point it

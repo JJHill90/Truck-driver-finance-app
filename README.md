@@ -3,15 +3,9 @@
 **Driver Hub** is the login hub for driver apps. **Taxation Hub** (inside Driver Hub)
 consolidates tax services for Australian truck drivers — track work expenses and
 income/remittances, capture receipts, and produce a live EOFY performance
-statement, tax estimate and forecast. **Fuel Hub** replaces the former Work in
-Progress slot: plan diesel fills from load, trailers, tank capacity and fuel
-mass, overlay government-style price bands plus fuel cards, and rank
-truck-access stops on NHVR freight corridors (not Apple/Google car shortcuts).
-GPS tracking or a driver-entered offline route both work from the same login.
-Taxation Hub profiles (name, employer, licence class, driver type, work vehicle,
-and registered fuel-class vehicles) are the same Driver Hub identity — Fuel Hub
-reads them for combination, duty-cycle L/100 km, and per-truck tank litres
-(XN93DX / YN16BQ / YN17BQ or a custom class); they are not copied.
+statement, tax estimate and forecast. After Driver Hub login, Taxation Hub is
+the signed-in product. Profiles keep name, employer, licence class, driver type
+and work vehicle on that same identity.
 
 The frontend is a framework-free single-page app (`public/app.js`) served by a
 small **Node.js + Express** backend that stores data in a local JSON file
@@ -144,23 +138,12 @@ lib/suite/              Go Taxation Suite (general ATO, first-party):
   ato.js                PAYG / sole trader / partnership categories & rates
   tax.js                EOFY summary without truck-driver determinations
   breakdown.js          Scan compliance without LAFHA truck estimates
-lib/ (Fuel Hub, first-party):
-  fuel-nhvr.js          Heavy-vehicle combinations, mass schemes, freight corridors
-  fuel-prices.js        Government-style diesel bands + retailer cards
-  fuel-stations.js      Truck-access sites on NHVR corridors
-  fuel-efficiency.js    L/100 km from load, trailers, fuel mass, driver type
-  fuel-planner.js       Cheapest fills + rest/refresh
-  fuel-forecast.js      Conservative / Baseline / Optimistic L/km + min fill
-  fuel-dashboard.js     Current run, trip history, area diesel deals
-  fuel-vehicle-class.js Registered fuel-capacity classes (XN93DX / YN16BQ / YN17BQ)
-  fuelhub-store.js      Per-user truck spec, cards, trips
-  hub-profile.js        Shared Driver Hub identity + work vehicle for Fuel Hub
+  hub-profile.js        Shared Driver Hub identity + work vehicle
 public/
   index.html            App shell / all DOM the frontend expects
   app.js                Frontend SPA (provided verbatim)
-  enhancements.js       Driver Hub picker, Taxation Hub layer
+  enhancements.js       Driver Hub login, Taxation Hub layer
   suite.js              Go Taxation Suite overlay
-  fuelhub.js            Fuel Hub UI
   styles.css            Styles
   truck.svg             Icon
   welcome-*.html        Public overview (screenshots + app / store links)
@@ -300,7 +283,7 @@ This repo deploys **two** Render web services from the same GitHub repository
 
 | Service | Product | Public URL | Persistent disk |
 | --- | --- | --- | --- |
-| `haulage-finance` | Driver Hub / Taxation Hub / Fuel Hub | Official `https://godriverhub.com/` (app `/haulage/`); fallback `https://<service>.onrender.com/` | `haulage-data` |
+| `haulage-finance` | Driver Hub / Taxation Hub | Official `https://godriverhub.com/` (app `/haulage/`); fallback `https://<service>.onrender.com/` | `haulage-data` |
 | `go-taxation-suite` | Go Taxation Suite (`APP_PRODUCT=suite`) | Official `https://gotaxationsuite.com/` (app `/suite/`); fallback `https://<service>.onrender.com/` | `gotax-data` |
 
 Each service has its **own disk and accounts**. A Driver Hub login does not

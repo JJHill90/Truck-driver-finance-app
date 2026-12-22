@@ -6,10 +6,8 @@
 The tax product inside it is **Taxation Hub** (formerly Finance Hub / Haulage
 Finance): consolidates tax services for drivers — work expenses,
 income/remittances, receipt/payslip OCR, a live EOFY report, tax estimate and
-forecast. **Fuel Hub** is the second picker app (replacing Work in Progress):
-diesel efficiency from load/trailers/tank, NHVR freight corridors, government-style
-price bands, fuel cards and GPS or offline route planning. Standard commands
-(`start`, `dev`, `lint`, `test`) are in `README.md`.
+forecast. After login, Taxation Hub is the signed-in Driver Hub product.
+Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
 
 - Frontend: framework-free SPA in `public/app.js` (provided verbatim). The
   backend + `public/index.html` exist to satisfy the exact DOM ids and API
@@ -62,7 +60,7 @@ price bands, fuel cards and GPS or offline route planning. Standard commands
   canonical; `www` 301s once to the apex — add only the apex on Render or
   the edge loops) is host-routed on `haulage-finance`, not a third service
   and not on `go-taxation-suite`. Same overview layout as godriverhub.com
-  with Fuel Hub removed. Pages: `/`, `/support`, `/privacy`, `/terms`.
+  without a second picker app. Pages: `/`, `/support`, `/privacy`, `/terms`.
   Copy names Go Taxation Hub (Taxation Hub for the driver app) as part of
   the Driver Hub slate, currently the first built for the drivers by the
   drivers. Buttons say Open DriverHub and still go to
@@ -75,55 +73,19 @@ price bands, fuel cards and GPS or offline route planning. Standard commands
   cookies use `SameSite=None; Secure` on those cross-origin requests. Do not
   use `*` with cookies.
 - **Driver Hub gate.** `#title-screen` is the Driver Hub login. After `/auth/me`
-  has a user, show the app picker (`#title-hub-picker`) unless
-  `localStorage.driverhub-selected-app` is `"taxationhub"` (legacy `financehub`
-  is migrated) or `"fuelhub"`. Choosing Taxation Hub unlocks `.app-shell`
-  (sidebar brand **TaxationHub**). Choosing Fuel Hub unlocks `#fuelhub-shell`
-  (`body.fuelhub-open`). The former Work in Progress tile is Fuel Hub.
-  `body.auth-locked` hides both shells. Logout clears the selected app and
-  returns to Driver Hub login. Brand wordmarks use Saira Condensed with a sky
-  Hub accent (navy/amber UI palette).
--   **Fuel Hub.** `GET/POST /api/haulage/fuelhub*` (`lib/fuel-*.js`, `lib/fuelhub-store.js`,
-  `lib/fuel-dashboard.js`, `lib/fuel-forecast.js`, `public/fuelhub.js`). Sidebar: Profile (same Driver Hub
-  identity as Taxation Hub), Dashboard, Forecast, Plan fills, GPS, Truck & load, cards and
-  prices.   Dashboard summarises the current planned/GPS run, previous saved trips,
-  and cheapest truck-access diesel in the current area from NHVR corridor sites
-  plus ACCC / FuelWatch / FuelCheck-style public tables (cards come off after).
-  **Run assessment** (`lib/fuel-assessment.js`, Dashboard + GPS) tracks
-  average and instantaneous L/100 km, litres used on the current track,
-  trip km vs planned remaining, distance variance, reserve volumetric margin,
-  distance-to-empty, fuel safety ratio (DTE / remaining; under 1.3 is slim),
-  and idle/auxiliary litres from stationary GPS. These are planning estimates
-  from the truck model plus GPS — not an ECU fuel-map.
-  **Forecast** is the live-fueling counterpart of Taxation Hub Forecast:
-  Conservative / Baseline / Optimistic L/km from freight tonnes, diesel mass in
-  the tanks, and hours on the road (slower loaded running lifts litres). Averages
-  across saved trips and lists each run. `POST /fuelhub/plan` (and `GET /fuelhub/forecast`)
-  sizes a **minimum vs ideal fill** at a nominated town so a driver is not brim-filling
-  at inflated west-QLD diesel — e.g. St George → Longreach → Barcaldine (refuel) then
-  added freight Barcaldine → Emerald → Gracemere. GPS, last planned corridor, or last
-  trip picks the area; no GPS falls back to gazetted sites that fit the work vehicle.
-  Consumption uses combination, trailer count, payload, GCM and diesel mass (~0.84 kg/L).
-  Planner ranks BP / Mobil / Shell / Ampol / Liberty / 7-Eleven / Pearl truck-access
-  sites on NHVR corridors (Hume, Pacific, Newell, Warrego, Capricorn, Stuart, Eyre,
-  Great Western, Bruce), fills before remote / out-west price step-ups, and suggests
-  rest/refresh stops. Apple/Google maps are not the routing source.
-  **Shared Driver Hub profile:** one login and `records.profile` (name, employer,
-  licence class, driver type, salary, **work vehicle**, **registered fuel vehicles**)
-  is used by Taxation Hub, Fuel Hub and later apps via `GET /hub/profile` /
-  `lib/hub-profile.js`. Profile **driver type** (e.g. linehaul) plus **work vehicle**
-  (rigid / semi / B-double / road train) set Fuel Hub combination and duty-cycle
-  L/100 km on planned journeys (`lib/fuel-efficiency.js` `DRIVER_TYPE_FACTOR`).
-  **Registered fuel classes** on `profile.fuelVehicles[]` (`lib/fuel-vehicle-class.js`)
-  are edited on **Fuel Hub → Profile** (not Taxation Hub Profile): a manual, per-truck
-  overlay unique vs a generic heavy rigid: sample codes
-  **XN93DX** (380 L compact), **YN16BQ** (520 L standard), **YN17BQ** (680 L long-range)
-  plus custom codes. The active vehicle’s tank (and a small class factor) drives
-  Fuel Hub range and fill spacing; ATO work cars stay on `profile.cars`. Fuel Hub
-  re-seeds the truck from that profile until the driver saves a Fuel Hub payload
-  spec; a saved spec keeps payload but still uses Profile driver type and the
-  active class tank. Tax ledger and fuel trips stay in the same user file under
-  different keys — no account copy.
+  has a user, Taxation Hub unlocks `.app-shell` (sidebar brand **TaxationHub**).
+  Legacy `localStorage.driverhub-selected-app` values `financehub` and `fuelhub`
+  migrate to `taxationhub`. `body.auth-locked` hides the shell. Logout clears
+  the selected app and returns to Driver Hub login. Brand wordmarks use Saira
+  Condensed with a sky Hub accent (navy/amber UI palette). Old `/haulage/fuelhub`
+  bookmarks redirect to `/haulage/`. `/api/haulage/fuelhub*` returns 410.
+- **Shared Driver Hub profile:** one login and `records.profile` (name, employer,
+  licence class, driver type, salary, **work vehicle**) is used by Taxation Hub
+  via `GET /hub/profile` / `lib/hub-profile.js`. Work vehicle (rigid / semi /
+  B-double / road train) stays on the profile for EOFY and accountant papers.
+  ATO work cars stay on `profile.cars`. Fuel expense tracking, fuel receipt
+  scanning, litres/diesel fields and fuel tax credits remain Taxation Hub tax
+  features.
 - **Profile licence class.** Profile “Licence class” is LR/MR → HR → HC → MC
   from annual salary (`lib/licence-class.js`: ≥$70k HR, ≥$79k HC, ≥$110k MC).
   Auto-updates as salary is typed; saved as `profile.licenceClass`. This is
@@ -218,15 +180,15 @@ price bands, fuel cards and GPS or offline route planning. Standard commands
   `POST /admin/users` (create driver profile), `DELETE /admin/users/:username`
   (wipe account + records + receipt files; cannot delete primary mod),
   `GET /admin/users/:username` (`?includeDeleted=1` for soft-deleted ledger
-  rows plus Fuel Hub snapshot), `POST`/`PUT` `/admin/users/:username/{expenses|income}` to add or save ledger rows, Fuel Hub CRUD under `/admin/users/:username/fuelhub/*`, `GET /admin/users/:username/receipts/:id/file`, plus ledger overrides
+  rows), `POST`/`PUT` `/admin/users/:username/{expenses|income}` to add or save ledger rows, `GET /admin/users/:username/receipts/:id/file`, plus ledger overrides
   `POST /admin/users/:username/{expenses|income}/unreconcile|restore|soft-delete`,
   and `POST /admin/users/:username/plan` with `{ plan: "pro_plus" | "free" }`
   to grant complimentary **Pro+** or force **Free** at any time (`planGrant`
   on the user record). Profile tab shows the admin panel via `enhancements.js`
   when `user.isAdmin`. Opening another user does not switch your signed-in
   session; the detail view can add, edit and remove that driver’s Taxation Hub
-  ledger and Fuel Hub data, unlock reconciliations, restore accidental deletes,
-  and upgrade/downgrade plans for both apps.
+  ledger, unlock reconciliations, restore accidental deletes, and
+  upgrade/downgrade plans.
 - **Ledger reconcile.** Expense and income ledgers get a select-all column and
   per-row checkboxes. When any open row is ticked, **Reconcile entries** appears
   in the ledger header — `POST /expenses/reconcile` or `POST /income/reconcile`

@@ -3,16 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="haulage-build" content="267" />
+    <meta name="haulage-build" content="268" />
     <link rel="icon" type="image/svg+xml" href="./truck.svg" />
-    <title>Driver Hub — Taxation Hub &amp; Fuel Hub</title>
+    <title>Driver Hub — Taxation Hub</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Figtree:wght@400;500;600;700&family=Saira+Condensed:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=267" />
+    <link rel="stylesheet" href="./styles.css?v=268" />
     <script>
       try {
         if (/\bGoDriverHubApp\b/.test(navigator.userAgent || "")) {
@@ -24,7 +24,7 @@
     </script>
   </head>
   <body class="auth-locked">
-    <!-- Driver Hub gate: login, then choose Taxation Hub or Fuel Hub -->
+    <!-- Driver Hub gate: login, then Taxation Hub -->
     <div id="title-screen" class="title-screen" role="dialog" aria-modal="true" aria-labelledby="title-brand">
       <div class="title-screen-sky" aria-hidden="true"></div>
       <div class="title-screen-road" aria-hidden="true"></div>
@@ -33,10 +33,10 @@
         <p id="title-brand" class="title-screen-brand">Driver<span class="brand-hub">Hub</span></p>
         <div id="title-auth-panel">
           <h1 class="title-screen-headline">
-            One login for every driver app.
+            Sign in to Taxation Hub.
           </h1>
           <p class="title-screen-sub">
-            Sign in with your Driver Hub account, then open Taxation Hub or Fuel Hub from your hub.
+            Sign in with your Driver Hub account to open Taxation Hub.
           </p>
           <form id="title-auth-form" class="title-auth-form" autocomplete="on">
             <label>
@@ -87,31 +87,6 @@
           </form>
           <p id="title-auth-message" class="title-auth-message" role="status"></p>
         </div>
-        <div id="title-hub-picker" class="title-hub-picker hidden" aria-label="Choose an app">
-          <h1 class="title-screen-headline">Welcome back</h1>
-          <p class="title-hub-plan-row">
-            <span id="title-hub-plan-badge" class="hub-plan-badge hidden" aria-live="polite"></span>
-          </p>
-          <p class="title-screen-sub">
-            Signed in as <strong id="title-hub-username">—</strong>. Open Taxation Hub or Fuel Hub — both use this Driver Hub login.
-          </p>
-          <div class="title-hub-apps">
-            <button type="button" class="title-hub-app" id="hub-open-taxationhub" data-hub-app="taxationhub">
-              <span class="title-hub-app-name">Taxation<span class="brand-hub">Hub</span></span>
-              <span class="title-hub-app-desc">Tax services for drivers — consolidate expenses, remittances, receipt scans and EOFY estimates in one place.</span>
-              <span class="title-hub-app-cta">Open Taxation Hub</span>
-            </button>
-            <button type="button" class="title-hub-app" id="hub-open-fuelhub" data-hub-app="fuelhub">
-              <span class="title-hub-app-name">Fuel<span class="brand-hub">Hub</span></span>
-              <span class="title-hub-app-desc">Plan diesel fills on NHVR freight routes — load, trailers, tank, cards and cheapest truck-access stops. Not a car-nav shortcut.</span>
-              <span class="title-hub-app-cta">Open Fuel Hub</span>
-            </button>
-          </div>
-          <div class="title-hub-actions">
-            <button type="button" class="btn title-hub-logout" id="title-hub-logout">Log out of DriverHub</button>
-          </div>
-          <p id="title-hub-message" class="title-auth-message" role="status"></p>
-        </div>
         <p class="legal-footer title-legal">
           <a href="/haulage/privacy">Privacy</a>
           ·
@@ -119,7 +94,7 @@
           ·
           Assistance tool — not tax advice and not an official ATO lodgement.
         </p>
-        <p class="app-version-footer title-version" data-app-version>Version 5.09</p>
+        <p class="app-version-footer title-version" data-app-version>Version 5.10</p>
       </div>
     </div>
 
@@ -141,11 +116,10 @@
         </nav>
         <div class="sidebar-bottom">
           <nav class="sidebar-nav sidebar-nav-bottom" aria-label="Driver Hub and support">
-            <button type="button" class="nav-btn" id="nav-driverhub">Driver Hub Apps</button>
             <button class="nav-btn" data-view="support">Support</button>
           </nav>
           <p class="app-version-footer sidebar-version" data-app-version aria-label="App version">
-            Version 5.09
+            Version 5.10
           </p>
         </div>
       </aside>
@@ -760,10 +734,10 @@
           <div id="admin-panel-home">
           <div class="panel hidden" id="admin-panel">
             <div class="panel-header">
-              <h2>Primary mod — Taxation Hub &amp; Fuel Hub</h2>
+              <h2>Primary mod — Taxation Hub</h2>
               <button type="button" class="btn success" id="admin-refresh">Refresh</button>
             </div>
-            <p class="muted">Create driver profiles, upgrade or downgrade their plan for both apps, and add, edit or remove Taxation Hub ledger rows and Fuel Hub data. Opening a driver does not switch your signed-in session. The primary mod account cannot be deleted.</p>
+            <p class="muted">Create driver profiles, upgrade or downgrade their plan, and add, edit or remove Taxation Hub ledger rows. Opening a driver does not switch your signed-in session. The primary mod account cannot be deleted.</p>
             <form id="admin-create-user-form" class="form-grid admin-create-form">
               <label>Username<input type="text" id="admin-new-username" name="username" autocomplete="off" placeholder="e.g. james.smith" required /></label>
               <label>Email (optional)<input type="email" id="admin-new-email" name="email" autocomplete="off" placeholder="driver@example.com" /></label>
@@ -836,7 +810,7 @@
                 Licence class updates from annual salary (LR/MR → HR → HC → MC).
               </p>
               <label>Work vehicle
-                <select name="workCombination" id="profile-work-combination" aria-label="Work vehicle for Fuel Hub">
+                <select name="workCombination" id="profile-work-combination" aria-label="Work vehicle">
                   <option value="rigid">Heavy rigid</option>
                   <option value="semi">Prime mover + semi</option>
                   <option value="b_double">B-double</option>
@@ -846,7 +820,7 @@
                 </select>
               </label>
               <p class="muted small span-2" id="work-combination-hint">
-                Fuel Hub uses this vehicle plus your driver type (e.g. linehaul) to set diesel L/100 km on planned runs. Linehaul on HC/MC defaults to a B-double.
+                Work vehicle is saved on your profile for EOFY and accountant papers. Linehaul on HC/MC defaults to a B-double.
               </p>
               <label>Financial year<select id="profile-financial-year" name="financialYear"></select></label>
               <label class="checkbox span-2"><input type="checkbox" name="tfnSupplied" /> TFN supplied to employer</label>
@@ -940,47 +914,6 @@
       </div>
     </div>
 
-    <div id="fuelhub-shell" class="fuelhub-shell" aria-label="Fuel Hub">
-      <aside class="sidebar fuelhub-sidebar">
-        <div class="sidebar-brand">
-          <img src="./truck.svg" alt="" />
-          <span>Fuel<span class="brand-hub">Hub</span></span>
-        </div>
-        <nav class="sidebar-nav fuelhub-nav" aria-label="Fuel Hub">
-          <div class="fuelhub-nav-slot"><button type="button" class="nav-btn active" data-fuel-view="dashboard">Dashboard</button></div>
-          <div class="fuelhub-nav-slot"><button type="button" class="nav-btn" data-fuel-view="plan">Plan fills</button></div>
-          <div class="fuelhub-nav-slot"><button type="button" class="nav-btn" data-fuel-view="truck">Truck &amp; load</button></div>
-          <div class="fuelhub-nav-slot"><button type="button" class="nav-btn" data-fuel-view="track">GPS</button></div>
-          <div class="fuelhub-nav-slot"><button type="button" class="nav-btn" data-fuel-view="forecast">Forecast</button></div>
-          <div class="fuelhub-nav-slot"><button type="button" class="nav-btn" data-fuel-view="cards">Fuel cards</button></div>
-          <div class="fuelhub-nav-slot"><button type="button" class="nav-btn" data-fuel-view="receipts">Fuel receipts</button></div>
-          <div class="fuelhub-nav-slot"><button type="button" class="nav-btn" data-fuel-view="prices">Prices &amp; tables</button></div>
-          <div class="fuelhub-nav-slot"><button type="button" class="nav-btn" data-fuel-view="profile">Profile</button></div>
-        </nav>
-        <div class="sidebar-bottom">
-          <nav class="sidebar-nav sidebar-nav-bottom" aria-label="Driver Hub">
-            <button type="button" class="nav-btn" id="fuelhub-nav-driverhub">Driver Hub Apps</button>
-          </nav>
-          <p class="app-version-footer sidebar-version" data-app-version aria-label="App version">Version 5.09</p>
-        </div>
-      </aside>
-      <div class="main">
-        <header class="topbar fuelhub-topbar">
-          <h1 id="fuelhub-page-title">Dashboard</h1>
-          <p class="fuelhub-tagline">NHVR freight corridors · diesel efficiency · cheapest truck-access fills</p>
-        </header>
-        <section id="fuel-view-dashboard" class="view active fuelhub-view"></section>
-        <section id="fuel-view-forecast" class="view fuelhub-view"></section>
-        <section id="fuel-view-profile" class="view fuelhub-view"></section>
-        <section id="fuel-view-plan" class="view fuelhub-view"></section>
-        <section id="fuel-view-track" class="view fuelhub-view"></section>
-        <section id="fuel-view-truck" class="view fuelhub-view"></section>
-        <section id="fuel-view-cards" class="view fuelhub-view"></section>
-        <section id="fuel-view-receipts" class="view fuelhub-view"></section>
-        <section id="fuel-view-prices" class="view fuelhub-view"></section>
-      </div>
-    </div>
-
     <!-- Receipt viewer modal -->
     <div id="receipt-viewer" class="modal hidden">
       <div class="modal-backdrop" data-close-viewer></div>
@@ -1000,14 +933,13 @@
 
     <div id="toast" class="toast hidden"></div>
 
-    <script src="./income-review-card.js?v=267"></script>
+    <script src="./income-review-card.js?v=268"></script>
     <script src="./app.js"></script>
-    <script src="./live-reload.js?v=267"></script>
+    <script src="./live-reload.js?v=268"></script>
     <script src="./exif-orient.js?v=257"></script>
-    <script src="./enhancements.js?v=267"></script>
-    <script src="./ios-suite-shell.js?v=267"></script>
+    <script src="./enhancements.js?v=268"></script>
+    <script src="./ios-suite-shell.js?v=268"></script>
     <script src="./car-expenses.js?v=car-ato-2"></script>
-    <script src="./fuelhub.js?v=fuel-assess-1"></script>
     <script src="./companion.js?v=companion-2"></script>
   </body>
 </html>

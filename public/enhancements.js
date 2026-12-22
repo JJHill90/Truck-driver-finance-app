@@ -1068,7 +1068,6 @@
 
   function isForecastGet(url, method) {
     const u = String(url || "");
-    if (/\/api\/(?:haulage|suite)\/fuelhub\/forecast\b/.test(u)) return false;
     return String(method || "GET").toUpperCase() === "GET" && /\/api\/(?:haulage|suite)\/forecast(\?|$)/.test(u);
   }
 
@@ -1080,7 +1079,7 @@
         headers: { "Content-Type": "application/json" },
       });
     }
-    if (/\/api\/(?:haulage|suite)\/forecast(\?|$)/.test(u) && !/fuelhub/.test(u) && lastForecastBody) {
+    if (/\/api\/(?:haulage|suite)\/forecast(\?|$)/.test(u) && lastForecastBody) {
       return new Response(lastForecastBody, {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -1300,7 +1299,6 @@
     const m = String(method || "GET").toUpperCase();
     if (m !== "GET") return false;
     const u = String(url || "");
-    if (/\/api\/(?:haulage|suite)\/fuelhub\/forecast\b/.test(u)) return false;
     return /\/api\/(?:haulage|suite)\/forecast(?:\/|\?|$)/.test(u);
   }
 
@@ -3915,8 +3913,8 @@
   function getSelectedHubApp() {
     try {
       let app = localStorage.getItem(HUB_APP_KEY) || "";
-      // Migrate pre-rename Finance Hub selection
-      if (app === "financehub") {
+      // Migrate pre-rename Finance Hub and retired Fuel Hub selections
+      if (app === "financehub" || app === "fuelhub") {
         app = "taxationhub";
         localStorage.setItem(HUB_APP_KEY, app);
       }
@@ -3938,7 +3936,7 @@
   /**
    * Go Taxation Hub marketing CTAs use ?app=taxationhub.
    * Keep the allow-list in sync with lib/taxationhub-public-origin.js preferredHubApp.
-   * Any other value (including fuelhub) is ignored so /haulage/ with no query is unchanged.
+   * Any other value is ignored so /haulage/ with no query is unchanged.
    */
   function preferredHubAppFromUrl() {
     try {
@@ -3979,66 +3977,16 @@
   /** Show Driver Hub login forms (signed out). */
   function showDriverHubLogin() {
     lockApp();
-    document.body.classList.remove("fuelhub-open");
     byId("title-auth-panel")?.classList.remove("hidden");
     byId("title-hub-picker")?.classList.add("hidden");
     setSelectedHubApp("");
   }
 
-  /** Show app picker after Driver Hub login (Taxation Hub still gated). */
-  function showDriverHubPicker(username) {
-    // Go Taxation Suite is its own product — never show Driver Hub app tiles.
-    if (isGoTaxSuite()) {
-      openTaxationHub({ username: username || "—" });
-      return;
-    }
-    lockApp();
-    byId("title-auth-panel")?.classList.add("hidden");
-    const picker = byId("title-hub-picker");
-    if (picker) picker.classList.remove("hidden");
-    const nameEl = byId("title-hub-username");
-    if (nameEl) nameEl.textContent = username || "—";
-    const hubMsg = byId("title-hub-message");
-    if (hubMsg) hubMsg.textContent = "";
-    // Refresh plan badge on Driver Hub (Free / Pro / Pro+).
-    void refreshBillingPanel();
-  }
-
   function openTaxationHub(user) {
-    document.body.classList.remove("fuelhub-open");
-    if (window.FuelHub && typeof window.FuelHub.close === "function") {
-      window.FuelHub.close();
-    }
     setSelectedHubApp("taxationhub");
     unlockApp();
     showAuthState(user || null);
     window.dispatchEvent(new CustomEvent("haulage:taxationhub-open"));
-  }
-
-  function openFuelHub() {
-    setSelectedHubApp("fuelhub");
-    unlockApp();
-    document.body.classList.add("fuelhub-open");
-    const tryOpen = () => {
-      if (window.FuelHub && typeof window.FuelHub.open === "function") {
-        void window.FuelHub.open();
-        return true;
-      }
-      return false;
-    };
-    if (!tryOpen()) setTimeout(tryOpen, 0);
-  }
-
-  function returnToDriverHub(user) {
-    document.body.classList.remove("fuelhub-open");
-    if (window.FuelHub && typeof window.FuelHub.close === "function") {
-      window.FuelHub.close();
-    }
-    setSelectedHubApp("");
-    showDriverHubPicker(user && user.username ? user.username : byId("title-hub-username")?.textContent);
-    if (typeof window.toast === "function") {
-      window.toast("Back at Driver Hub — pick an app to open");
-    }
   }
 
   function readTitleCreds() {
@@ -4128,12 +4076,12 @@
       if (isRegister) {
         sub.textContent = suite
           ? "Choose a username, email and strong password. You’ll use this login for Go Taxation Suite."
-          : "Choose a username, email and strong password. You’ll use this same login for Taxation Hub, Fuel Hub and future Driver Hub apps.";
+          : "Choose a username, email and strong password. You’ll use this login for Taxation Hub.";
       } else {
         sub.textContent = suite
           ? sub.dataset.loginCopy ||
             "Sign in to compile PAYG salary, business income and deductible expenses into a live EOFY report."
-          : "Sign in with your Driver Hub account, then open Taxation Hub or Fuel Hub from your hub.";
+          : "Sign in with your Driver Hub account to open Taxation Hub.";
       }
     }
     const form = byId("title-auth-form");
@@ -4310,24 +4258,6 @@
       }
     });
 
-    byId("hub-open-fuelhub")?.addEventListener("click", async () => {
-      try {
-        const me = await apiGet("/auth/me");
-        if (!(me.user && me.user.username)) {
-          showDriverHubLogin();
-          setTitleMessage(isGoTaxSuite() ? "Sign in first." : "Sign in to Driver Hub first.", true);
-          return;
-        }
-        openFuelHub();
-      } catch (err) {
-        const hubMsg = byId("title-hub-message");
-        if (hubMsg) {
-          hubMsg.textContent = err.message || "Could not open Fuel Hub.";
-          hubMsg.classList.add("is-error");
-        }
-      }
-    });
-
     byId("title-hub-logout")?.addEventListener("click", async () => {
       try {
         await apiPost("/auth/logout", {});
@@ -4340,15 +4270,6 @@
       window.location.reload();
     });
 
-    byId("nav-driverhub")?.addEventListener("click", async () => {
-      try {
-        const me = await apiGet("/auth/me");
-        if (me.user && me.user.username) returnToDriverHub(me.user);
-        else showDriverHubLogin();
-      } catch {
-        showDriverHubLogin();
-      }
-    });
 
     byId("title-auth-password")?.addEventListener("input", () => {
       if (registerMode) {
@@ -5911,10 +5832,7 @@
     if (!placeAdminPanel.home) {
       placeAdminPanel.home = byId("admin-panel-home") || panel.parentElement;
     }
-    const fuelSlot = byId("fuelhub-admin-slot");
-    if (document.body.classList.contains("fuelhub-open") && fuelSlot) {
-      fuelSlot.appendChild(panel);
-    } else if (placeAdminPanel.home && panel.parentElement !== placeAdminPanel.home) {
+    if (placeAdminPanel.home && panel.parentElement !== placeAdminPanel.home) {
       placeAdminPanel.home.appendChild(panel);
     }
   }
@@ -5997,7 +5915,7 @@
 
     if (note) {
         note.textContent = others.length
-        ? `${others.length} driver profile${others.length === 1 ? "" : "s"} · open a row to add/remove/save Taxation Hub and Fuel Hub data, and to upgrade or downgrade their plan.`
+        ? `${others.length} driver profile${others.length === 1 ? "" : "s"} · open a row to add/remove/save Taxation Hub data, and to upgrade or downgrade their plan.`
         : "No other driver profiles yet. Create one above when someone requests access.";
     }
 
@@ -6289,7 +6207,6 @@
     const deletedIncome = (data.deletedIncome || []).slice(0, 40);
     const receipts = data.receipts || [];
     const history = data.history || [];
-    const fuelhub = data.fuelhub || {};
     const username = data.user.username;
     const licence = profile.licenceClass || "hc";
     const duty = profile.driverType || "long_haul";
@@ -6333,62 +6250,6 @@
       })
       .join("");
 
-    const truck = fuelhub.truck || {};
-    const fuelCardRows = (fuelhub.cards || [])
-      .map(
-        (c) => `<tr>
-          <td>${esc(c.name || "—")}</td>
-          <td>${esc(c.retailerId || "")}</td>
-          <td>${esc(c.cplOff || 0)}¢ / ${esc(c.percentOff || 0)}%</td>
-          <td><button type="button" class="btn danger small" data-admin-fh-del="cards" data-id="${esc(c.id)}">Remove</button></td>
-        </tr>`
-      )
-      .join("");
-    const fuelTripRows = (fuelhub.trips || [])
-      .map(
-        (t) => `<tr>
-          <td>${esc(t.origin || "")} → ${esc(t.destination || "")}</td>
-          <td>${esc(t.distanceKm || 0)} km</td>
-          <td>${esc(fmtDate(t.createdAt))}</td>
-          <td><button type="button" class="btn danger small" data-admin-fh-del="trips" data-id="${esc(t.id)}">Remove</button></td>
-        </tr>`
-      )
-      .join("");
-    const fuelContactRows = (fuelhub.employerContacts || [])
-      .map(
-        (c) => `<tr>
-          <td>${esc(c.name || "—")}</td>
-          <td>${esc(c.email || "")}</td>
-          <td>${esc(c.company || "")}</td>
-          <td><button type="button" class="btn danger small" data-admin-fh-del="contacts" data-id="${esc(c.id)}">Remove</button></td>
-        </tr>`
-      )
-      .join("");
-    const fuelReceiptRows = (fuelhub.fuelReceipts || [])
-      .map((r) => {
-        const link = r.hasImage
-          ? `<a href="${API}/admin/users/${encodeURIComponent(username)}/fuelhub/receipts/${r.id}/file?download=1" target="_blank" rel="noopener">Download</a>`
-          : "—";
-        return `<tr>
-          <td>${esc(r.vendor || r.filename || r.id)}</td>
-          <td>${esc(r.date || "")}</td>
-          <td>${fmt(r.amount)}</td>
-          <td>${esc(r.status || "")}</td>
-          <td>${link} <button type="button" class="btn danger small" data-admin-fh-del="receipts" data-id="${esc(r.id)}">Remove</button></td>
-        </tr>`;
-      })
-      .join("");
-    const fuelPriceRows = (fuelhub.observedPrices || [])
-      .map(
-        (p) => `<tr>
-          <td>${esc(p.stationId || "")}</td>
-          <td>${esc(p.cpl || "")} ¢</td>
-          <td>${esc(fmtDateTime(p.at))}</td>
-          <td><button type="button" class="btn danger small" data-admin-fh-del="prices" data-id="${esc(p.stationId)}">Remove</button></td>
-        </tr>`
-      )
-      .join("");
-
     const lockBadge = account.needsRecovery
       ? `<span class="tag tag-deleted">Login locked (${account.failedLoginCount || 0} fails)</span>`
       : account.failedLoginCount
@@ -6425,7 +6286,7 @@
       </div>
       <p class="muted">${esc(profile.name || "Unnamed driver")} · ${esc(profile.driverType || "—")} · ${esc(profile.employer || "No employer")} · FY ${esc(profile.financialYear || "—")}</p>
       <p class="muted">Username (tell the driver if forgotten): <strong>${esc(username)}</strong> · ${lockBadge}</p>
-      <p class="muted admin-override-hint">Primary mod: add, edit and remove data in Taxation Hub and Fuel Hub for this driver, reset login, upgrade or downgrade their plan for both apps, and restore earlier snapshots. Your own session stays signed in as primary mod.</p>
+      <p class="muted admin-override-hint">Primary mod: add, edit and remove Taxation Hub data for this driver, reset login, upgrade or downgrade their plan, and restore earlier snapshots. Your own session stays signed in as primary mod.</p>
 
       <div class="admin-section admin-assist-section">
         <h4>Plan (Free / Pro+)</h4>
@@ -6494,7 +6355,7 @@
               <option value="mc" ${profile.licenceClass === "mc" ? "selected" : ""}>MC</option>
             </select>
           </label>
-          <label>Work vehicle (Fuel Hub)
+          <label>Work vehicle
             <select id="admin-profile-work-combination">
               <option value="rigid" ${workCombo === "rigid" ? "selected" : ""}>Heavy rigid</option>
               <option value="semi" ${workCombo === "semi" ? "selected" : ""}>Prime mover + semi</option>
@@ -6615,92 +6476,8 @@
         }</div>
       </div>
 
-      <div class="admin-section admin-assist-section">
-        <h4>Fuel Hub data</h4>
-        <p class="muted small">Add, save or remove this driver’s Fuel Hub truck spec, cards, trips, employer contacts, bowser prices and fuel receipts. Does not change your own Fuel Hub session.</p>
-        <h5 class="admin-subhead">Truck spec</h5>
-        <div class="form-grid admin-assist-form">
-          <label>Payload (t)<input type="number" id="admin-fh-payload" step="0.1" min="0" value="${esc(truck.payloadT ?? "")}" /></label>
-          <label>Tank (L)<input type="number" id="admin-fh-tank" step="1" min="0" value="${esc(truck.tankCapacityL ?? "")}" /></label>
-          <label>Fuel on board (L)<input type="number" id="admin-fh-fuel" step="1" min="0" value="${esc(truck.currentFuelL ?? "")}" /></label>
-          <label>Combination id<input type="text" id="admin-fh-combo" value="${esc(truck.combinationId || workCombo || "")}" placeholder="semi / b_double / rigid" /></label>
-          <div class="span-2 form-actions">
-            <button type="button" class="btn primary" id="admin-fh-save-truck">Save truck spec</button>
-          </div>
-        </div>
-        <h5 class="admin-subhead">Fuel card</h5>
-        <div class="form-grid admin-assist-form">
-          <label>Name<input type="text" id="admin-fh-card-name" placeholder="Fleet card" /></label>
-          <label>Retailer id<input type="text" id="admin-fh-card-retailer" placeholder="bp / shell / any" /></label>
-          <label>¢/L off<input type="number" id="admin-fh-card-cpl" step="0.1" min="0" /></label>
-          <label>% off<input type="number" id="admin-fh-card-pct" step="0.1" min="0" /></label>
-          <div class="span-2 form-actions">
-            <button type="button" class="btn primary" id="admin-fh-save-card">Save fuel card</button>
-          </div>
-        </div>
-        <div class="admin-table-wrap">${
-          fuelCardRows
-            ? `<table class="admin-table"><thead><tr><th>Card</th><th>Retailer</th><th>Discount</th><th></th></tr></thead><tbody>${fuelCardRows}</tbody></table>`
-            : `<p class="admin-empty">No fuel cards.</p>`
-        }</div>
-        <h5 class="admin-subhead">Trip</h5>
-        <div class="form-grid admin-assist-form">
-          <label>Origin<input type="text" id="admin-fh-trip-origin" /></label>
-          <label>Destination<input type="text" id="admin-fh-trip-dest" /></label>
-          <label>Distance (km)<input type="number" id="admin-fh-trip-km" step="1" min="0" /></label>
-          <div class="span-2 form-actions">
-            <button type="button" class="btn primary" id="admin-fh-save-trip">Save trip</button>
-          </div>
-        </div>
-        <div class="admin-table-wrap">${
-          fuelTripRows
-            ? `<table class="admin-table"><thead><tr><th>Run</th><th>Km</th><th>When</th><th></th></tr></thead><tbody>${fuelTripRows}</tbody></table>`
-            : `<p class="admin-empty">No saved trips.</p>`
-        }</div>
-        <h5 class="admin-subhead">Employer contact</h5>
-        <div class="form-grid admin-assist-form">
-          <label>Name<input type="text" id="admin-fh-contact-name" /></label>
-          <label>Email<input type="email" id="admin-fh-contact-email" /></label>
-          <label>Company<input type="text" id="admin-fh-contact-company" /></label>
-          <div class="span-2 form-actions">
-            <button type="button" class="btn primary" id="admin-fh-save-contact">Save contact</button>
-          </div>
-        </div>
-        <div class="admin-table-wrap">${
-          fuelContactRows
-            ? `<table class="admin-table"><thead><tr><th>Name</th><th>Email</th><th>Company</th><th></th></tr></thead><tbody>${fuelContactRows}</tbody></table>`
-            : `<p class="admin-empty">No employer contacts.</p>`
-        }</div>
-        <h5 class="admin-subhead">Bowser price</h5>
-        <div class="form-grid admin-assist-form">
-          <label>Station id<input type="text" id="admin-fh-price-station" /></label>
-          <label>¢/L<input type="number" id="admin-fh-price-cpl" step="0.1" min="80" max="400" /></label>
-          <div class="span-2 form-actions">
-            <button type="button" class="btn primary" id="admin-fh-save-price">Save price</button>
-          </div>
-        </div>
-        <div class="admin-table-wrap">${
-          fuelPriceRows
-            ? `<table class="admin-table"><thead><tr><th>Station</th><th>¢/L</th><th>When</th><th></th></tr></thead><tbody>${fuelPriceRows}</tbody></table>`
-            : `<p class="admin-empty">No observed prices.</p>`
-        }</div>
-        <h5 class="admin-subhead">Fuel receipts (${(fuelhub.fuelReceipts || []).length})</h5>
-        <div class="form-grid admin-assist-form">
-          <label>Vendor<input type="text" id="admin-fh-rx-vendor" placeholder="BP Archerfield" /></label>
-          <label>Date<input type="date" id="admin-fh-rx-date" /></label>
-          <label>Amount ($)<input type="number" id="admin-fh-rx-amount" step="0.01" min="0" /></label>
-          <label>Litres<input type="number" id="admin-fh-rx-litres" step="0.1" min="0" /></label>
-          <label class="span-2">Notes<input type="text" id="admin-fh-rx-notes" /></label>
-          <div class="span-2 form-actions">
-            <button type="button" class="btn primary" id="admin-fh-save-receipt">Save fuel receipt</button>
-          </div>
-        </div>
-        <div class="admin-table-wrap">${
-          fuelReceiptRows
-            ? `<table class="admin-table"><thead><tr><th>Vendor</th><th>Date</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody>${fuelReceiptRows}</tbody></table>`
-            : `<p class="admin-empty">No Fuel Hub receipts.</p>`
-        }</div>
-        <h5 class="admin-subhead">Car trips (ATO D1) (${(data.carTrips || []).length})</h5>
+      <div class="admin-section">
+        <h4>Car trips (ATO D1) (${(data.carTrips || []).length})</h4>
         <div class="admin-table-wrap">${
           (data.carTrips || []).length
             ? `<table class="admin-table"><thead><tr><th>Date</th><th>Method</th><th>Route</th><th>Km</th><th>Status</th><th></th></tr></thead><tbody>${(
@@ -6917,111 +6694,6 @@
           await openAdminUser(username);
         } catch (err) {
           if (window.toast) window.toast(err.message || "Could not remove receipt");
-        }
-      });
-    });
-
-    byId("admin-fh-save-truck")?.addEventListener("click", async () => {
-      try {
-        await apiPut(`/admin/users/${encodeURIComponent(username)}/fuelhub/truck`, {
-          payloadT: byId("admin-fh-payload")?.value,
-          tankCapacityL: byId("admin-fh-tank")?.value,
-          currentFuelL: byId("admin-fh-fuel")?.value,
-          combinationId: byId("admin-fh-combo")?.value,
-        });
-        if (window.toast) window.toast(`Saved Fuel Hub truck for ${username}`);
-        await openAdminUser(username);
-      } catch (err) {
-        if (window.toast) window.toast(err.message || "Could not save truck spec");
-      }
-    });
-
-    byId("admin-fh-save-card")?.addEventListener("click", async () => {
-      try {
-        await apiPost(`/admin/users/${encodeURIComponent(username)}/fuelhub/cards`, {
-          name: byId("admin-fh-card-name")?.value,
-          retailerId: byId("admin-fh-card-retailer")?.value,
-          cplOff: byId("admin-fh-card-cpl")?.value,
-          percentOff: byId("admin-fh-card-pct")?.value,
-        });
-        if (window.toast) window.toast("Fuel card saved");
-        await openAdminUser(username);
-      } catch (err) {
-        if (window.toast) window.toast(err.message || "Could not save fuel card");
-      }
-    });
-
-    byId("admin-fh-save-trip")?.addEventListener("click", async () => {
-      try {
-        await apiPost(`/admin/users/${encodeURIComponent(username)}/fuelhub/trips`, {
-          origin: byId("admin-fh-trip-origin")?.value,
-          destination: byId("admin-fh-trip-dest")?.value,
-          distanceKm: byId("admin-fh-trip-km")?.value,
-        });
-        if (window.toast) window.toast("Trip saved");
-        await openAdminUser(username);
-      } catch (err) {
-        if (window.toast) window.toast(err.message || "Could not save trip");
-      }
-    });
-
-    byId("admin-fh-save-contact")?.addEventListener("click", async () => {
-      try {
-        await apiPost(`/admin/users/${encodeURIComponent(username)}/fuelhub/contacts`, {
-          name: byId("admin-fh-contact-name")?.value,
-          email: byId("admin-fh-contact-email")?.value,
-          company: byId("admin-fh-contact-company")?.value,
-        });
-        if (window.toast) window.toast("Contact saved");
-        await openAdminUser(username);
-      } catch (err) {
-        if (window.toast) window.toast(err.message || "Could not save contact");
-      }
-    });
-
-    byId("admin-fh-save-price")?.addEventListener("click", async () => {
-      try {
-        await apiPost(`/admin/users/${encodeURIComponent(username)}/fuelhub/prices`, {
-          stationId: byId("admin-fh-price-station")?.value,
-          cpl: byId("admin-fh-price-cpl")?.value,
-        });
-        if (window.toast) window.toast("Bowser price saved");
-        await openAdminUser(username);
-      } catch (err) {
-        if (window.toast) window.toast(err.message || "Could not save price");
-      }
-    });
-
-    byId("admin-fh-save-receipt")?.addEventListener("click", async () => {
-      try {
-        await apiPost(`/admin/users/${encodeURIComponent(username)}/fuelhub/receipts`, {
-          vendor: byId("admin-fh-rx-vendor")?.value,
-          date: byId("admin-fh-rx-date")?.value,
-          amount: byId("admin-fh-rx-amount")?.value,
-          litres: byId("admin-fh-rx-litres")?.value,
-          notes: byId("admin-fh-rx-notes")?.value,
-        });
-        if (window.toast) window.toast("Fuel receipt saved");
-        await openAdminUser(username);
-      } catch (err) {
-        if (window.toast) window.toast(err.message || "Could not save fuel receipt");
-      }
-    });
-
-    detail.querySelectorAll("[data-admin-fh-del]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const kind = btn.getAttribute("data-admin-fh-del");
-        const id = btn.getAttribute("data-id");
-        const ok = window.confirm(`Remove this Fuel Hub ${kind.replace(/s$/, "")} for ${username}?`);
-        if (!ok) return;
-        try {
-          await apiDelete(
-            `/admin/users/${encodeURIComponent(username)}/fuelhub/${kind}/${encodeURIComponent(id)}`
-          );
-          if (window.toast) window.toast("Removed");
-          await openAdminUser(username);
-        } catch (err) {
-          if (window.toast) window.toast(err.message || "Could not remove");
         }
       });
     });
@@ -7662,33 +7334,27 @@
           cachedEntitlements = me.entitlements;
           applyProExportGates(me.entitlements);
         }
-        // Driver Hub: signed-in users pick an app unless one is already open.
-        // ?app=taxationhub (Go Taxation Hub marketing site) opens that shell.
+        // Driver Hub: signed-in users open Taxation Hub.
+        // ?app=taxationhub (Go Taxation Hub marketing site) still lands here.
         const preferred = preferredHubAppFromUrl();
         if (preferred) setSelectedHubApp(preferred);
-        const selectedApp = getSelectedHubApp();
-        if (selectedApp === "taxationhub" || me.user.needsFirstRunTour) {
-          openTaxationHub(me.user);
-          // Only fetch/show the review banner the first time this session — once on
-          // opening Taxation Hub — so it does not keep reappearing as uploads change.
-          if (!reviewAlreadyShown()) {
+        else getSelectedHubApp();
+        openTaxationHub(me.user);
+        // Only fetch/show the review banner the first time this session — once on
+        // opening Taxation Hub — so it does not keep reappearing as uploads change.
+        if (!reviewAlreadyShown()) {
+          const alertData = await apiGet("/alerts");
+          renderAlerts(alertData.alerts, alertData.user);
+          markReviewShown();
+        }
+        window.haulageRefreshAlerts = async function haulageRefreshAlerts() {
+          try {
             const alertData = await apiGet("/alerts");
             renderAlerts(alertData.alerts, alertData.user);
-            markReviewShown();
+          } catch {
+            /* the banner can stay until the next login */
           }
-          window.haulageRefreshAlerts = async function haulageRefreshAlerts() {
-            try {
-              const alertData = await apiGet("/alerts");
-              renderAlerts(alertData.alerts, alertData.user);
-            } catch {
-              /* the banner can stay until the next login */
-            }
-          };
-        } else if (selectedApp === "fuelhub") {
-          openFuelHub();
-        } else {
-          showDriverHubPicker(me.user.username);
-        }
+        };
       } else {
         showDriverHubLogin();
         showAuthState(null);
@@ -12817,7 +12483,7 @@
     if (combo.dataset.userSet === "1" && combo.value) {
       if (hint) {
         hint.textContent =
-          "Fuel Hub will use this vehicle type plus your driver type for diesel L/100 km on planned runs.";
+          "Work vehicle is saved on your Driver Hub profile for EOFY and accountant papers.";
       }
       return;
     }
@@ -12831,7 +12497,7 @@
             ? "local stop-start running"
             : "your driver type";
       const label = combo.options[combo.selectedIndex] ? combo.options[combo.selectedIndex].text : next;
-      hint.textContent = `Fuel Hub uses ${label} with ${dutyLabel} to set L/100 km. Save profile to apply.`;
+      hint.textContent = `${label} is suggested from ${dutyLabel}. Save profile to apply.`;
     }
   }
 
@@ -12960,9 +12626,9 @@
     profile: {
       title: "Profile",
       body: [
-        "You sign in once on Driver Hub, then open Taxation Hub or Fuel Hub from the app picker. Taxation Hub Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle (rigid / B-double / road train), and tick whether your TFN is with your employer. Fuel Hub has its own Profile tab that writes the same record — register fuel-class vehicles there (samples XN93DX, YN16BQ, YN17BQ, or a custom code) with tank litres to monitor; that tank drives fill spacing instead of a generic heavy rigid. Driver type plus work vehicle feed Fuel Hub diesel L/100 km on planned runs. Fuel Hub Dashboard summarises the current run, saved trips and cheapest NHVR truck-access diesel nearby from government-style public tables. Run assessment on Dashboard and GPS tracks average and instantaneous L/100 km, litres used, trip km vs remaining, distance variance, reserve margin, distance-to-empty, fuel safety ratio (under 1.3 is slim) and idle/auxiliary litres. Forecast (same Conservative / Baseline / Optimistic idea as Taxation Hub) averages L/km across trips from freight, fuel load and hours, then sizes a minimum vs ideal fill at a nominated town so you are not brim-filling at inflated west-QLD bowsers — e.g. St George → Longreach → Barcaldine (refuel) with added freight through to Gracemere. Plan fills is the live fueling side of that forecast. Start typing an employer (e.g. “Lindsay”) to pick from known transport fleets — we’ll then ask your driver type and fill a standard salary, licence class and vehicle you can still edit before saving.",
-        "Account tools cover email on file, password changes, and optional presets so new expenses start closer to how you work. New profiles start on Free (15 uploads/month + 1 on-screen EOFY report). Pro is the paid plan with unlimited scans, PDF/JSON export and forecast. Pro+ adds accountant share, extra entity, partnership seat, BAS/GST pack, cloud OCR and priority support. Use Driver Hub Apps in the sidebar to switch apps or return to the hub. After login or logout the page reloads so every tab shows your data only.",
-        "Primary mod can create or delete driver profiles, upgrade or downgrade Free ↔ Pro+ for both Taxation Hub and Fuel Hub, and add, edit or remove that driver’s Taxation Hub ledger and Fuel Hub data. Opening another user does not switch your signed-in session. Guests can browse read-only; uploads and ledger changes need a signed-in Driver Hub profile.",
+        "You sign in once on Driver Hub, then Taxation Hub opens. Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle (rigid / B-double / road train), and tick whether your TFN is with your employer. Start typing an employer (e.g. “Lindsay”) to pick from known transport fleets — we’ll then ask your driver type and fill a standard salary, licence class and vehicle you can still edit before saving.",
+        "Account tools cover email on file, password changes, and optional presets so new expenses start closer to how you work. New profiles start on Free (15 uploads/month + 1 on-screen EOFY report). Pro is the paid plan with unlimited scans, PDF/JSON export and forecast. Pro+ adds accountant share, extra entity, partnership seat, BAS/GST pack, cloud OCR and priority support. After login or logout the page reloads so every tab shows your data only.",
+        "Primary mod can create or delete driver profiles, upgrade or downgrade Free ↔ Pro+, and add, edit or remove that driver’s Taxation Hub ledger. Opening another user does not switch your signed-in session. Guests can browse read-only; uploads and ledger changes need a signed-in Driver Hub profile.",
       ],
     },
   };
@@ -13617,404 +13283,6 @@
     syncFromRecords();
     syncWorkUseSliderDisplay();
     applyActiveCarWorkUseToClaimForm();
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start);
-  } else {
-    start();
-  }
-})();
-
-/* --- Profile: registered fuel-class vehicles (Fuel Hub tanks) ------------ */
-(function () {
-  "use strict";
-
-  const API = `${window.location.origin}/api/haulage`;
-  const CATALOG = {
-    XN93DX: {
-      tank: 380,
-      hint: "XN93DX compact rigid — 380 L tank. More fills than a generic heavy rigid on the same run.",
-    },
-    YN16BQ: {
-      tank: 520,
-      hint: "YN16BQ standard rigid — 520 L tank. Typical heavy-rigid carrying capacity.",
-    },
-    YN17BQ: {
-      tank: 680,
-      hint: "YN17BQ long-range / dual-tank rigid — 680 L. Fewer fills, more diesel mass.",
-    },
-  };
-  let vehicles = [];
-  let editingId = null;
-
-  function esc(s) {
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
-  function byId(id) {
-    return document.getElementById(id);
-  }
-
-  function setMessage(msg, isError) {
-    const el = byId("fuel-vehicles-message");
-    if (!el) return;
-    el.textContent = msg || "";
-    el.dataset.error = isError ? "1" : "0";
-  }
-
-  function catalogTank(code) {
-    const row = CATALOG[String(code || "").toUpperCase()];
-    return row ? row.tank : 400;
-  }
-
-  function selectedClassCode() {
-    const select = byId("fuel-vehicle-class");
-    const custom = byId("fuel-vehicle-custom-class");
-    const value = select ? select.value : "YN16BQ";
-    if (value === "custom") {
-      return String(custom && custom.value ? custom.value : "")
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/g, "");
-    }
-    return value;
-  }
-
-  function syncClassUi() {
-    const select = byId("fuel-vehicle-class");
-    const wrap = byId("fuel-vehicle-custom-wrap");
-    const hint = byId("fuel-vehicle-class-hint");
-    const tank = byId("fuel-vehicle-tank");
-    const fuel = byId("fuel-vehicle-fuel");
-    if (!select) return;
-    const isCustom = select.value === "custom";
-    if (wrap) wrap.hidden = !isCustom;
-    const code = selectedClassCode();
-    const meta = CATALOG[code];
-    if (hint) {
-      hint.textContent = meta
-        ? meta.hint
-        : "Custom class — type the code printed for this truck and the tank litres you monitor.";
-    }
-    if (tank && tank.dataset.userSet !== "1" && meta) {
-      tank.value = String(meta.tank);
-      if (fuel && fuel.dataset.userSet !== "1") {
-        fuel.value = String(Math.round(meta.tank * 0.55));
-      }
-    }
-  }
-
-  function compileActiveText(list) {
-    const active = (list || []).find((v) => v.active);
-    if (!active) {
-      return "No active registered fuel vehicle. Add a class code (XN93DX, YN16BQ, YN17BQ, or custom) and mark it Active — Fuel Hub uses that tank for fill routes instead of a generic heavy rigid.";
-    }
-    const bits = [
-      active.nickname,
-      active.registration ? `Rego ${active.registration}` : "",
-      active.classCode,
-      active.classLabel && active.classLabel !== active.classCode ? active.classLabel : "",
-      active.tankCapacityL != null ? `${active.tankCapacityL} L tank` : "",
-      active.currentFuelL != null ? `${active.currentFuelL} L on board` : "",
-    ].filter(Boolean);
-    return `Active registered fuel vehicle: ${bits.join(" · ")}`;
-  }
-
-  function writeToState(next) {
-    vehicles = (next || []).map((v) => ({ ...v }));
-    if (window.HaulageState && window.HaulageState.records && window.HaulageState.records.profile) {
-      window.HaulageState.records.profile.fuelVehicles = vehicles.map((v) => ({ ...v }));
-    }
-  }
-
-  function readFromState() {
-    const state = window.HaulageState;
-    if (state && state.records && state.records.profile && Array.isArray(state.records.profile.fuelVehicles)) {
-      return state.records.profile.fuelVehicles.map((v) => ({ ...v }));
-    }
-    return vehicles.slice();
-  }
-
-  function render() {
-    const listEl = byId("fuel-vehicles-list");
-    const compiled = byId("fuel-vehicles-compiled");
-    const status = byId("fuel-vehicles-status");
-    if (!listEl) return;
-    const list = vehicles;
-    const activeCount = list.filter((v) => v.active).length;
-    if (compiled) compiled.value = compileActiveText(list);
-    if (status) {
-      if (!list.length) {
-        status.textContent = "No vehicles saved";
-        status.classList.remove("has-active");
-      } else if (activeCount) {
-        status.textContent = `${activeCount} active · ${list.length} on file`;
-        status.classList.add("has-active");
-      } else {
-        status.textContent = `${list.length} on file · none active`;
-        status.classList.remove("has-active");
-      }
-    }
-    if (!list.length) {
-      listEl.innerHTML =
-        `<p class="muted small">No registered fuel vehicles yet — add a class (XN93DX, YN16BQ, YN17BQ) and tank litres below.</p>`;
-      return;
-    }
-    listEl.innerHTML = list
-      .map((v) => {
-        const title = v.nickname || v.registration || v.classCode || "Fuel vehicle";
-        const detail = [
-          v.registration ? `Rego ${esc(v.registration)}` : "",
-          v.classCode ? esc(v.classCode) : "",
-          v.classLabel && v.classLabel !== v.classCode ? esc(v.classLabel) : "",
-          v.tankCapacityL != null ? `${esc(v.tankCapacityL)} L tank` : "",
-          v.currentFuelL != null ? `${esc(v.currentFuelL)} L on board` : "",
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        const activeClass = v.active ? " is-active" : "";
-        const badge = v.active ? `<span class="car-vehicle-badge">Active</span>` : "";
-        return `<article class="car-vehicle-card${activeClass}" data-fuel-vehicle-id="${esc(v.id)}">
-          <span class="car-vehicle-light" aria-hidden="true"></span>
-          <div class="car-vehicle-meta">
-            <strong>${esc(title)}</strong>
-            <p class="muted">${detail || "—"}</p>
-            ${badge}
-          </div>
-          <div class="car-vehicle-actions">
-            <button type="button" class="btn secondary small" data-fuel-vehicle-toggle="${esc(v.id)}">${
-              v.active ? "Deactivate" : "Activate"
-            }</button>
-            <button type="button" class="btn secondary small" data-fuel-vehicle-edit="${esc(v.id)}">Edit</button>
-            <button type="button" class="btn danger small" data-fuel-vehicle-remove="${esc(v.id)}">Remove</button>
-          </div>
-        </article>`;
-      })
-      .join("");
-  }
-
-  function resetForm() {
-    editingId = null;
-    const form = byId("fuel-vehicle-form");
-    if (form) form.reset();
-    if (byId("fuel-vehicle-id")) byId("fuel-vehicle-id").value = "";
-    if (byId("fuel-vehicle-class")) byId("fuel-vehicle-class").value = "YN16BQ";
-    if (byId("fuel-vehicle-active")) byId("fuel-vehicle-active").checked = true;
-    const tank = byId("fuel-vehicle-tank");
-    const fuel = byId("fuel-vehicle-fuel");
-    if (tank) {
-      tank.dataset.userSet = "";
-      tank.value = "520";
-    }
-    if (fuel) {
-      fuel.dataset.userSet = "";
-      fuel.value = "286";
-    }
-    const cancel = byId("fuel-vehicle-cancel");
-    if (cancel) cancel.hidden = true;
-    const save = byId("fuel-vehicle-save");
-    if (save) save.textContent = "Save vehicle to profile";
-    syncClassUi();
-  }
-
-  function fillForm(row) {
-    editingId = row.id;
-    byId("fuel-vehicle-id").value = row.id || "";
-    byId("fuel-vehicle-nickname").value = row.nickname || "";
-    byId("fuel-vehicle-rego").value = row.registration || "";
-    const known = Boolean(CATALOG[row.classCode]);
-    byId("fuel-vehicle-class").value = known ? row.classCode : "custom";
-    if (byId("fuel-vehicle-custom-class")) {
-      byId("fuel-vehicle-custom-class").value = known ? "" : row.classCode || "";
-    }
-    const tank = byId("fuel-vehicle-tank");
-    const fuel = byId("fuel-vehicle-fuel");
-    if (tank) {
-      tank.value = String(row.tankCapacityL != null ? row.tankCapacityL : catalogTank(row.classCode));
-      tank.dataset.userSet = "1";
-    }
-    if (fuel) {
-      fuel.value = String(row.currentFuelL != null ? row.currentFuelL : "");
-      fuel.dataset.userSet = "1";
-    }
-    byId("fuel-vehicle-active").checked = Boolean(row.active);
-    const cancel = byId("fuel-vehicle-cancel");
-    if (cancel) cancel.hidden = false;
-    const save = byId("fuel-vehicle-save");
-    if (save) save.textContent = "Update vehicle";
-    syncClassUi();
-  }
-
-  async function persist(next, okMsg) {
-    const res = await fetch(`${API}/profile`, {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fuelVehicles: next }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || "Could not save fuel vehicles.");
-    writeToState(
-      Array.isArray(data.profile && data.profile.fuelVehicles) ? data.profile.fuelVehicles : next
-    );
-    render();
-    setMessage(okMsg || "Fuel vehicles saved to your profile.");
-    if (typeof window.toast === "function") window.toast(okMsg || "Fuel vehicles saved");
-    if (window.FuelHub && typeof window.FuelHub.refresh === "function") {
-      try {
-        await window.FuelHub.refresh();
-      } catch {
-        /* Fuel Hub may be closed */
-      }
-    }
-  }
-
-  function wire() {
-    const box = byId("fuel-vehicles-box");
-    if (!box || box.dataset.wired) return;
-    box.dataset.wired = "1";
-    byId("fuel-vehicle-class")?.addEventListener("change", () => {
-      const tank = byId("fuel-vehicle-tank");
-      const fuel = byId("fuel-vehicle-fuel");
-      if (tank) tank.dataset.userSet = "";
-      if (fuel) fuel.dataset.userSet = "";
-      syncClassUi();
-    });
-    byId("fuel-vehicle-custom-class")?.addEventListener("input", syncClassUi);
-    byId("fuel-vehicle-tank")?.addEventListener("input", () => {
-      const tank = byId("fuel-vehicle-tank");
-      if (tank) tank.dataset.userSet = "1";
-    });
-    byId("fuel-vehicle-fuel")?.addEventListener("input", () => {
-      const fuel = byId("fuel-vehicle-fuel");
-      if (fuel) fuel.dataset.userSet = "1";
-    });
-    byId("fuel-vehicle-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const classCode = selectedClassCode();
-      if (!classCode) {
-        setMessage("Enter a fuel class code (e.g. XN93DX).", true);
-        return;
-      }
-      const now = new Date().toISOString();
-      const id = editingId || (byId("fuel-vehicle-id")?.value || "") || null;
-      const patch = {
-        nickname: (byId("fuel-vehicle-nickname")?.value || "").trim(),
-        registration: (byId("fuel-vehicle-rego")?.value || "").trim(),
-        classCode,
-        tankCapacityL: Number(byId("fuel-vehicle-tank")?.value),
-        currentFuelL: Number(byId("fuel-vehicle-fuel")?.value),
-        active: Boolean(byId("fuel-vehicle-active")?.checked),
-        updatedAt: now,
-      };
-      let next = vehicles.map((v) => ({ ...v }));
-      if (id && next.some((v) => v.id === id)) {
-        next = next.map((v) => (v.id === id ? { ...v, ...patch } : v));
-      } else {
-        if (next.length >= 8) {
-          setMessage("You can save up to 8 registered fuel vehicles.", true);
-          return;
-        }
-        next.push({
-          id:
-            (typeof crypto !== "undefined" && crypto.randomUUID && crypto.randomUUID()) ||
-            `fuelv-${Date.now()}`,
-          ...patch,
-          createdAt: now,
-        });
-      }
-      if (patch.active) {
-        const keepId = id || next[next.length - 1].id;
-        next = next.map((v) => ({ ...v, active: v.id === keepId }));
-      }
-      setMessage("Saving…");
-      try {
-        await persist(next, patch.active ? "Vehicle saved and marked Active for Fuel Hub" : "Vehicle saved");
-        resetForm();
-      } catch (err) {
-        setMessage(err.message || "Save failed — sign in on Profile first.", true);
-      }
-    });
-    byId("fuel-vehicle-cancel")?.addEventListener("click", () => {
-      resetForm();
-      setMessage("");
-    });
-    box.addEventListener("click", async (e) => {
-      const toggle = e.target.closest("[data-fuel-vehicle-toggle]");
-      const edit = e.target.closest("[data-fuel-vehicle-edit]");
-      const remove = e.target.closest("[data-fuel-vehicle-remove]");
-      if (toggle) {
-        const id = toggle.getAttribute("data-fuel-vehicle-toggle");
-        const row = vehicles.find((v) => v.id === id);
-        if (!row) return;
-        const next = vehicles.map((v) => ({
-          ...v,
-          active: row.active ? false : v.id === id,
-        }));
-        try {
-          await persist(next, row.active ? "Vehicle deactivated" : "Vehicle activated for Fuel Hub routes");
-        } catch (err) {
-          setMessage(err.message || "Could not update vehicle.", true);
-        }
-      }
-      if (edit) {
-        const id = edit.getAttribute("data-fuel-vehicle-edit");
-        const row = vehicles.find((v) => v.id === id);
-        if (row) fillForm(row);
-      }
-      if (remove) {
-        const id = remove.getAttribute("data-fuel-vehicle-remove");
-        const next = vehicles.filter((v) => v.id !== id);
-        try {
-          await persist(next, "Vehicle removed");
-          if (editingId === id) resetForm();
-        } catch (err) {
-          setMessage(err.message || "Could not remove vehicle.", true);
-        }
-      }
-    });
-  }
-
-  const origFetch = window.fetch;
-  window.fetch = async function (...args) {
-    const res = await origFetch.apply(this, args);
-    try {
-      const url = typeof args[0] === "string" ? args[0] : args[0] && args[0].url;
-      if (url && /\/(records(\?|$)|profile(\?|$)|fuelhub(\/|\?|$))/.test(String(url))) {
-        res
-          .clone()
-          .json()
-          .then((data) => {
-            if (!data) return;
-            let list = null;
-            if (data.profile && Array.isArray(data.profile.fuelVehicles)) list = data.profile.fuelVehicles;
-            else if (Array.isArray(data.fuelVehicles)) list = data.fuelVehicles;
-            else if (data.hubProfile && Array.isArray(data.hubProfile.fuelVehicles)) {
-              list = data.hubProfile.fuelVehicles;
-            }
-            if (list) {
-              writeToState(list);
-              render();
-            }
-          })
-          .catch(() => {});
-      }
-    } catch {
-      /* ignore */
-    }
-    return res;
-  };
-
-  function start() {
-    wire();
-    writeToState(readFromState());
-    render();
-    syncClassUi();
   }
 
   if (document.readyState === "loading") {
@@ -17498,12 +16766,10 @@
 
   function maybeStart() {
     const user = window.__haulageUser;
-    const fuelhub = document.body.classList.contains("fuelhub-open");
     const locked = document.body.classList.contains("auth-locked");
     const saved = user ? readSession(user.username) : null;
     const ok = Boolean(
-      !fuelhub &&
-        !locked &&
+      !locked &&
         ((user && user.needsFirstRunTour) || saved)
     );
     if (!ok) return;
@@ -18664,13 +17930,6 @@
           /* travel card keeps the last figures */
         }
       }
-      if (window.FuelHub && typeof window.FuelHub.refresh === "function") {
-        try {
-          await window.FuelHub.refresh();
-        } catch {
-          /* Fuel Hub may be closed */
-        }
-      }
       await reloadSuiteMenus(payload.driverType || payload.entityType);
     } catch {
       lastPayload = "";
@@ -18822,8 +18081,7 @@
           if (
             res.ok &&
             String((init && init.method) || "GET").toUpperCase() === "GET" &&
-            /\/api\/haulage\/forecast(\?|$)/.test(url) &&
-            !/fuelhub/.test(url)
+            /\/api\/haulage\/forecast(\?|$)/.test(url)
           ) {
             res
               .clone()
