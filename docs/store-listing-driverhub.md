@@ -1,10 +1,10 @@
-# Driver Hub — Google Play submission
+# GoTaxation Hub — Google Play submission
 
 Compile **only** this listing:
 
 | Field | Value |
 |-------|--------|
-| Name | Driver Hub |
+| Name | GoTaxation Hub |
 | Application id | `com.haulagefinance.app` |
 | Loads (Play WebView — the **app**) | `https://godriverhub.com/haulage/` |
 | Official marketing site (browser only) | `https://godriverhub.com/` |
@@ -16,9 +16,9 @@ Compile **only** this listing:
 
 Do not submit Go Taxation Suite (`com.gotaxation.suite` / `mobile-suite/`) from this pack.
 
-The Play package must load **`https://godriverhub.com/haulage/`** (Driver Hub login + Taxation Hub) — the same “go straight to the service” pattern as Suite’s `/suite/`. Do **not** point the WebView at `https://godriverhub.com/` (marketing homepage), and do **not** use `www.gotaxation.com.au` (that host does not exist). `www.godriverhub.com` only redirects to the apex. This release is **versionCode 6 / `1.0.5`**. It opens the apex `/haulage/` directly (`curl -sI https://godriverhub.com/haulage/` is 200; see `docs/custom-domain-driverhub.md`). Play Console privacy and terms use `https://godriverhub.com/privacy` and `https://godriverhub.com/terms`. The same pages are also inside the app at `/haulage/privacy` and `/haulage/terms`. In the WebView, a tap on `/privacy`, `/terms`, or `/support` is sent to those `/haulage/…` pages so the marketing site stays in the browser.
+The Play package must load **`https://godriverhub.com/haulage/`** (GoTaxation Hub login + Taxation Hub) — the same “go straight to the service” pattern as Suite’s `/suite/`. Do **not** point the WebView at `https://godriverhub.com/` (marketing homepage), and do **not** use `www.gotaxation.com.au` (that host does not exist). `www.godriverhub.com` only redirects to the apex. This release is **versionCode 6 / `1.0.5`**. It opens the apex `/haulage/` directly (`curl -sI https://godriverhub.com/haulage/` is 200; see `docs/custom-domain-driverhub.md`). Play Console privacy and terms use `https://godriverhub.com/privacy` and `https://godriverhub.com/terms`. The same pages are also inside the app at `/haulage/privacy` and `/haulage/terms`. In the WebView, a tap on `/privacy`, `/terms`, or `/support` is sent to those `/haulage/…` pages so the marketing site stays in the browser.
 
-Build Driver Hub from this repo’s **`mobile/`** folder (`com.haulagefinance.app`). Do not open the Suite Android Studio project (`mobile-suite/` or a local `comgotaxationsuite` tree).
+Build GoTaxation Hub from this repo’s **`mobile/`** folder (`com.haulagefinance.app`). Do not open the Suite Android Studio project (`mobile-suite/` or a local `comgotaxationsuite` tree).
 
 ## Verdict
 
@@ -39,7 +39,7 @@ Still required **outside this repo**:
 | Android `targetSdk` 35, camera optional | Done | `mobile/android/` |
 | Crash-safe launch (no `server.url` proxy) | Done | `MainActivity` + `HubNavigationPlugin` |
 | Android 12 splash is a **color** (PNG crashes) | Done | `styles.xml` |
-| Public Privacy + Terms (Driver Hub) | Live | `https://godriverhub.com/privacy` and `https://godriverhub.com/terms` |
+| Public Privacy + Terms (GoTaxation Hub) | Live | `https://godriverhub.com/privacy` and `https://godriverhub.com/terms` |
 | Public Support | Live | `https://godriverhub.com/support` |
 | Public marketing overview | Live | `https://godriverhub.com/` |
 | Play version for this release | `versionCode` 6 / `1.0.5` | `mobile/android/app/build.gradle` |
@@ -91,23 +91,23 @@ Play Console URLs for this listing:
 Paste for en-AU (under 500 characters):
 
 ```text
-Opens Driver Hub at https://godriverhub.com/haulage/. Receipt totals update from the live server while the app stays open. Photos are taken in the app or chosen with the system photo picker. The app does not ask for your whole photo library. Privacy https://godriverhub.com/privacy, terms https://godriverhub.com/terms, support https://godriverhub.com/support.
+Opens GoTaxation Hub at https://godriverhub.com/haulage/. Receipt totals update from the live server while the app stays open. Photos are taken in the app or chosen with the system photo picker. The app does not ask for your whole photo library. Privacy https://godriverhub.com/privacy, terms https://godriverhub.com/terms, support https://godriverhub.com/support.
 ```
 
 ## App Links
 
-Driver Hub does not use Android App Links. The manifest has only the launcher intent filter (no `VIEW` / `autoVerify` host). `https://godriverhub.com/.well-known/assetlinks.json` returns 200 and names **Go Taxation Suite** (`com.gotaxation.suite`), because the shared Express app serves that file. Do not paste that package or fingerprint into the Driver Hub Play listing, and do not add an App Link filter in this release.
+GoTaxation Hub does not use Android App Links. The manifest has only the launcher intent filter (no `VIEW` / `autoVerify` host). `https://godriverhub.com/.well-known/assetlinks.json` returns 200 and names **Go Taxation Suite** (`com.gotaxation.suite`), because the shared Express app serves that file. Do not paste that package or fingerprint into the GoTaxation Hub Play listing, and do not add an App Link filter in this release.
 
 ## Listing copy (paste)
 
-**Name:** Driver Hub
+**Name:** GoTaxation Hub
 
 **Short (Play, ≤80):**  
 Truck tax records. Not advice. You lodge with the ATO.
 
 **Description (Play, ≤4000; this copy is 2216):**
 
-Driver Hub is a cab-side assistant for Australian truck drivers. One login helps you keep tax records in the same place, so you are not sorting dockets on the kitchen table after a long run.
+GoTaxation Hub is a cab-side assistant for Australian truck drivers. One login helps you keep tax records in the same place, so you are not sorting dockets on the kitchen table after a long run.
 
 Sign in once and Taxation Hub opens. Your name, employer, licence class and work vehicle stay on one profile. Use it in the yard, at the servo, or in the bunk — photograph the paper while you still have it.
 
@@ -117,7 +117,7 @@ Photograph a meal docket, travel groceries or a payslip before it lives in the d
 It also helps you keep travel / LAFHA days, car claims (cents per kilometre or logbook) and a tax estimate in view between trips, so you can see where you stand before EOFY is on top of you. Figures are indicative. This is assistance, not someone doing the return for you.
 
 WHAT THIS APP IS (AND IS NOT)
-Driver Hub is an assistance tool. It is not tax, financial or legal advice and not an official ATO product. It does not lodge a BAS or tax return. You (or your registered agent) lodge with the ATO.
+GoTaxation Hub is an assistance tool. It is not tax, financial or legal advice and not an official ATO product. It does not lodge a BAS or tax return. You (or your registered agent) lodge with the ATO.
 
 FREE AND PRO
 Free: 15 uploads a month and one on-screen EOFY report. Taxation Hub Pro ($5/month or $60/year AUD) is sold on the website via Stripe, auto-renews, and cancels from Profile → Plan or the Stripe customer portal. The store app does not sell in-app purchases.

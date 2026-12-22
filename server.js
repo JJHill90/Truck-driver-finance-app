@@ -615,7 +615,7 @@ async function notifyBackupComplete(result) {
         ? `Off-site copy failed: ${result.offsite.error}`
         : "Off-site dir: not configured";
   const text = [
-    "Driver Hub — data backup completed",
+    "GoTaxation Hub — data backup completed",
     "",
     `Backup id: ${result.id}`,
     `Reason: ${result.reason || "—"}`,
@@ -629,7 +629,7 @@ async function notifyBackupComplete(result) {
   try {
     await mail.sendMail({
       to,
-      subject: `Driver Hub backup ${result.id}`,
+      subject: `GoTaxation Hub backup ${result.id}`,
       text,
     });
   } catch (err) {
@@ -679,7 +679,7 @@ function assertProFeature(req, res, feature) {
 /** Soft gate: Pro+ extras (402 + PRO_PLUS_REQUIRED). */
 function assertProPlusFeature(req, res, feature) {
   const ent = resolveReqEntitlements(req);
-  // Driver Hub Taxation: share / BAS / multi-year unlock with Pro (same price).
+  // GoTaxation Hub Taxation: share / BAS / multi-year unlock with Pro (same price).
   // Suite keeps a separate Pro+ tier for those packs.
   const haulageEofyPacks = new Set(["share", "bas", "year_compare", "accountant_pack"]);
   if (productOf(req) !== "suite" && haulageEofyPacks.has(feature) && ent.isPro) {
@@ -924,7 +924,7 @@ function buildAlerts(records, product) {
 
 const app = express();
 // Official domains: www → apex on that product's host only.
-// localhost / onrender stay put. Suite middleware no-ops on Driver Hub
+// localhost / onrender stay put. Suite middleware no-ops on GoTaxation Hub
 // (and vice versa) so both can share this Express app.
 app.use(suiteWwwToApexRedirect);
 app.use(driverHubWwwToApexRedirect);
@@ -1430,13 +1430,13 @@ api.get("/hub/profile", (req, res) => {
   res.json({
     hubProfile: hubProfile.presentHubProfile(account, records),
     apps: ["taxationhub"],
-    note: "One Driver Hub login and profile file is used by Taxation Hub.",
+    note: "One GoTaxation Hub login and profile file is used by Taxation Hub.",
   });
 });
 
 function fuelhubGone(_req, res) {
   res.status(410).json({
-    error: "Fuel Hub is no longer available. Sign in to Driver Hub to open Taxation Hub.",
+    error: "Fuel Hub is no longer available. Sign in to GoTaxation Hub to open Taxation Hub.",
   });
 }
 
@@ -4931,7 +4931,7 @@ app.use("/api/suite", api);
 app.use("/api/haulage", api);
 
 // --- Go Taxation Suite (general PAYG / sole trader / partnership) ----------
-// On the Driver Hub Render service, once SUITE_PUBLIC_URL points at the
+// On the GoTaxation Hub Render service, once SUITE_PUBLIC_URL points at the
 // dedicated go-taxation-suite host, /suite must leave this origin so the two
  // products are visibly separate (own URL, disk, and accounts).
 function redirectSuiteToSibling(req, res, next) {
@@ -5096,11 +5096,11 @@ app.get(["/support", "/support.html"], sendWelcomeSupport());
 app.get(["/suite/support", "/suite/support.html"], sendWelcomeSupport("suite"));
 app.get(["/updates", "/updates.html"], sendSuitePatchNotes);
 app.get(["/patch-notes", "/patch-notes.html"], (req, res, next) => {
-  // Suite keeps /patch-notes as an alias of /updates. Driver Hub owns it elsewhere.
+  // Suite keeps /patch-notes as an alias of /updates. GoTaxation Hub owns it elsewhere.
   if (!serveSuitePublicPages(req)) return next();
   sendSuitePatchNotes(req, res);
 });
-// Driver Hub public changelog. Hub process only — not APP_PRODUCT=suite,
+// GoTaxation Hub public changelog. Hub process only — not APP_PRODUCT=suite,
 // not gotaxationsuite.com, not gotaxationhub.com. Notes live in lib/patch-notes.js.
 app.get(["/patch-notes", "/patch-notes.html"], (req, res) => {
   if (!patchNotes.shouldServeDriverHubPatchNotes(req)) {
@@ -5138,7 +5138,7 @@ app.use("/suite", redirectSuiteToSibling);
 app.use("/suite", appShellStatic(path.join(PUBLIC_DIR, "suite")));
 app.use("/suite", appShellStatic(PUBLIC_DIR));
 
-// --- Static UI at /haulage (Driver Hub) ---------------------------------
+// --- Static UI at /haulage (GoTaxation Hub) ---------------------------------
 // Dedicated Go Taxation Suite hosts (APP_PRODUCT=suite) send / and /haulage
 // to /suite/ so the second Render service is not a truck-driver login.
 if (suite.isStandaloneSuite()) {
@@ -5221,8 +5221,8 @@ function bootListen() {
       console.log(`Go Taxation Suite overview at http://localhost:${PORT}/`);
       console.log(`Go Taxation Suite (standalone) running at http://localhost:${PORT}/suite/`);
     } else {
-      console.log(`Driver Hub overview at http://localhost:${PORT}/`);
-      console.log(`Driver Hub / Taxation Hub running at http://localhost:${PORT}/haulage/`);
+      console.log(`GoTaxation Hub overview at http://localhost:${PORT}/`);
+      console.log(`GoTaxation Hub / Taxation Hub running at http://localhost:${PORT}/haulage/`);
       console.log(`Go Taxation Suite (general ATO) running at http://localhost:${PORT}/suite/`);
     }
     if (admin) console.log(`Primary mod: ${admin.username} (admin panel on Profile tab)`);

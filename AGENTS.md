@@ -2,11 +2,11 @@
 
 ## Project overview
 
-**Driver Hub** (repo `Truck-driver-finance-app`) is the login hub for driver apps.
+**GoTaxation Hub** (repo `Truck-driver-finance-app`) is the login hub for driver apps.
 The tax product inside it is **Taxation Hub** (formerly Finance Hub / Haulage
 Finance): consolidates tax services for drivers — work expenses,
 income/remittances, receipt/payslip OCR, a live EOFY report, tax estimate and
-forecast. After login, Taxation Hub is the signed-in Driver Hub product.
+forecast. After login, Taxation Hub is the signed-in GoTaxation Hub product.
 Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
 
 - Frontend: framework-free SPA in `public/app.js` (provided verbatim). The

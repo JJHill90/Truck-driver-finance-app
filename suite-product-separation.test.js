@@ -39,7 +39,7 @@ describe("Render product separation", () => {
     const meta = productMeta({ headers: {} });
     expect(meta.standalone).toBe(true);
     expect(meta.productName).toBe("Go Taxation Suite");
-    expect(meta.siblingProductName).toBe("Driver Hub");
+    expect(meta.siblingProductName).toBe("GoTaxation Hub");
   });
 
   it("keeps local same-host paths when sibling URLs are unset", () => {

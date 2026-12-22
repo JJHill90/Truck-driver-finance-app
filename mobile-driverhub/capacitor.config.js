@@ -1,10 +1,10 @@
-// Public Render origin for the Driver Hub app. Paths stay on /haulage.
+// Public Render origin for the GoTaxation Hub app. Paths stay on /haulage.
 const hostedOrigin = "https://haulage-finance.onrender.com"; // pragma: allowlist secret
 
 /** @type {import('@capacitor/cli').CapacitorConfig} */
 const config = {
   appId: "com.gotaxation.godriverhub",
-  appName: "Go Driver Hub",
+  appName: "GoTaxation Hub",
   webDir: "www",
   server: {
     cleartext: false,

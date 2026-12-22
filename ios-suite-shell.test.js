@@ -127,7 +127,7 @@ describe("Go Driver Hub iOS project and Codemagic", () => {
   it("uses the Driver Hub bundle id, user agent and /haulage hosts", () => {
     const parsed = require(path.join(hubRoot, "capacitor.config.js"));
     expect(parsed.appId).toBe("com.gotaxation.godriverhub");
-    expect(parsed.appName).toBe("Go Driver Hub");
+    expect(parsed.appName).toBe("GoTaxation Hub");
     expect(parsed.ios.appendUserAgent).toBe("GoDriverHubApp");
     expect(parsed.ios.appendUserAgent).not.toBe("DriverHubApp");
     expect(parsed.ios.deploymentTarget).toBe("15.0");
@@ -149,7 +149,7 @@ describe("Go Driver Hub iOS project and Codemagic", () => {
     expect(podfile).toMatch(/platform :ios, '15\.0'/);
   });
 
-  it("keeps the camera at 1080p and names Go Driver Hub on the lock and offline screens", () => {
+  it("keeps the camera at 1080p and names GoTaxation Hub on the lock and offline screens", () => {
     expect(hubPlugin).toMatch(/maxEdge = 1920/);
     expect(hubPlugin).toMatch(/\.hd1920x1080/);
     expect(hubPlugin).not.toMatch(/hd4K3840x2160/);
@@ -161,16 +161,16 @@ describe("Go Driver Hub iOS project and Codemagic", () => {
     expect(hubPlugin).toMatch(/haulage-finance\.onrender\.com\/haulage\//);
     expect(hubPlugin).toMatch(/hasPrefix\("\/haulage"\)/);
     expect(hubPlugin).not.toMatch(/hasPrefix\("\/suite"\)/);
-    expect(hubPlugin).toMatch(/Unlock Go Driver Hub with Face ID or Touch ID/);
-    expect(hubBridge).toMatch(/Go Driver Hub could not open/);
-    expect(hubBridge).toMatch(/Go Driver Hub needs a connection/);
-    expect(hubBridge).toMatch(/title\.text = "Go Driver Hub"/);
-    expect(hubBridge).toMatch(/Unlock Go Driver Hub"/);
-    expect(hubInfo).toMatch(/<string>Go Driver Hub<\/string>/);
-    expect(hubInfo).toMatch(/Go Driver Hub uses the camera/);
-    expect(hubInfo).toMatch(/Go Driver Hub uses Face ID/);
-    expect(hubInfo).toMatch(/Go Driver Hub uses your photo library/);
-    expect(hubInfo).toMatch(/Go Driver Hub can save a captured receipt photo/);
+    expect(hubPlugin).toMatch(/Unlock GoTaxation Hub with Face ID or Touch ID/);
+    expect(hubBridge).toMatch(/GoTaxation Hub could not open/);
+    expect(hubBridge).toMatch(/GoTaxation Hub needs a connection/);
+    expect(hubBridge).toMatch(/title\.text = "GoTaxation Hub"/);
+    expect(hubBridge).toMatch(/Unlock GoTaxation Hub"/);
+    expect(hubInfo).toMatch(/<string>GoTaxation Hub<\/string>/);
+    expect(hubInfo).toMatch(/GoTaxation Hub uses the camera/);
+    expect(hubInfo).toMatch(/GoTaxation Hub uses Face ID/);
+    expect(hubInfo).toMatch(/GoTaxation Hub uses your photo library/);
+    expect(hubInfo).toMatch(/GoTaxation Hub can save a captured receipt photo/);
     expect(hubInfo).toMatch(/<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);
     expect(hubPlugin + hubBridge).not.toMatch(/Go Taxation Suite/);
   });
@@ -186,7 +186,7 @@ describe("Go Driver Hub iOS project and Codemagic", () => {
     expect(icon[25]).toBe(2);
     const workflow = fs.readFileSync(path.join(root, "codemagic.yaml"), "utf8");
     expect(workflow).toMatch(/driverhub-ios-testflight:/);
-    expect(workflow).toMatch(/name: Go Driver Hub iOS TestFlight/);
+    expect(workflow).toMatch(/name: GoTaxation Hub iOS TestFlight/);
     expect(workflow).toMatch(/working_directory: mobile-driverhub/);
     expect(workflow).toMatch(/bundle_identifier: com\.gotaxation\.godriverhub/);
     expect(workflow).toMatch(/BUNDLE_ID: com\.gotaxation\.godriverhub/);

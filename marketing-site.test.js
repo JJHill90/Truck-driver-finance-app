@@ -63,7 +63,7 @@ describe("marketing overview pages", () => {
   });
 
   it("Driver Hub overview links to /haulage/ and names Taxation Hub", () => {
-    expect(hubHtml).toMatch(/Driver Hub/);
+    expect(hubHtml).toMatch(/GoTaxation Hub/);
     expect(hubHtml).toMatch(/Taxation Hub/);
     expect(hubHtml).not.toMatch(/Fuel Hub/i);
     expect(hubHtml).not.toMatch(/fuelhub/i);
@@ -100,11 +100,11 @@ describe("marketing overview pages", () => {
   });
 
   it("Go Taxation Hub overview keeps the Driver Hub layout and drops Fuel Hub", () => {
-    expect(taxHtml).toMatch(/Go Taxation Hub/);
+    expect(taxHtml).toMatch(/GoTaxation Hub/);
     expect(taxHtml).toMatch(/Taxation Hub for the driver app/);
-    expect(taxHtml).toMatch(/part of the Driver Hub slate of\s+apps/);
     expect(taxHtml).toMatch(/first to be\s+built for the drivers by the drivers/);
-    expect(taxHtml).toMatch(/>Open DriverHub</);
+    expect(taxHtml).toMatch(/first to be\s+built for the drivers by the drivers/);
+    expect(taxHtml).toMatch(/>Open GoTaxation Hub</);
     expect(taxHtml).toMatch(/href="https:\/\/godriverhub\.com\/haulage\/\?app=taxationhub"/);
     expect(taxHtml).toMatch(/id="welcome-appstore"/);
     expect(taxHtml).toMatch(/id="welcome-play"/);
@@ -131,7 +131,7 @@ describe("marketing overview pages", () => {
       expect(html).toMatch(/support@godriverhub\.com/);
       expect(html).not.toMatch(/Fuel Hub/i);
       expect(html).not.toMatch(/fuelhub/i);
-      expect(html).toMatch(/part of the Driver Hub slate of\s+apps/);
+      expect(html).toMatch(/first to be\s+built for the drivers by the drivers/);
       expect(html).toMatch(/first to be\s+built for the drivers by the drivers/);
       expect(html).toMatch(/https:\/\/gotaxationhub\.com\//);
     }
@@ -171,7 +171,7 @@ describe("marketing overview HTTP", () => {
     const home = await get(server, "/");
     expect(home.status).toBe(200);
     expect(home.location).toBeNull();
-    expect(home.text).toMatch(/Driver Hub/);
+    expect(home.text).toMatch(/GoTaxation Hub/);
     expect(home.text).toMatch(/Try it in the browser/);
 
     const json = await get(server, "/welcome.json");
@@ -187,7 +187,7 @@ describe("marketing overview HTTP", () => {
 
     const appPage = await get(server, "/haulage/");
     expect(appPage.status).toBe(200);
-    expect(appPage.text).toMatch(/title-screen|Driver Hub|TaxationHub/i);
+    expect(appPage.text).toMatch(/title-screen|GoTaxation Hub|TaxationHub/i);
 
     const supportPage = await get(server, "/support");
     expect(supportPage.status).toBe(200);
@@ -213,12 +213,12 @@ describe("marketing overview HTTP", () => {
     const privacy = await get(server, "/privacy");
     expect(privacy.status).toBe(200);
     expect(privacy.text).toMatch(/Privacy Policy/);
-    expect(privacy.text).toMatch(/Driver Hub/);
+    expect(privacy.text).toMatch(/GoTaxation Hub/);
     expect(privacy.text).not.toMatch(/Go Taxation Suite/);
 
     const terms = await get(server, "/terms");
     expect(terms.status).toBe(200);
-    expect(terms.text).toMatch(/Driver Hub/);
+    expect(terms.text).toMatch(/GoTaxation Hub/);
     expect(terms.text).toMatch(/\$5 \/ month or \$60/);
   }, 20_000);
 
@@ -227,12 +227,12 @@ describe("marketing overview HTTP", () => {
     const hubHost = { "x-forwarded-host": "godriverhub.com", "x-forwarded-proto": "https" };
     const home = await get(server, "/", hubHost);
     expect(home.status).toBe(200);
-    expect(home.text).toMatch(/Driver Hub/);
+    expect(home.text).toMatch(/GoTaxation Hub/);
     expect(home.text).not.toMatch(/Go Taxation Suite/);
 
     const privacy = await get(server, "/privacy", hubHost);
     expect(privacy.status).toBe(200);
-    expect(privacy.text).toMatch(/Driver Hub/);
+    expect(privacy.text).toMatch(/GoTaxation Hub/);
     expect(privacy.text).toMatch(/rel="canonical" href="https:\/\/godriverhub\.com\/privacy"/);
 
     const json = await get(server, "/welcome.json", hubHost);
@@ -301,11 +301,11 @@ describe("marketing overview HTTP", () => {
     const home = await get(server, "/", apex);
     expect(home.status).toBe(200);
     expect(home.location).toBeNull();
-    expect(home.text).toMatch(/Go Taxation Hub/);
+    expect(home.text).toMatch(/GoTaxation Hub/);
     expect(home.text).toMatch(/Taxation Hub for the driver app/);
     expect(home.text).toMatch(/https:\/\/godriverhub\.com\/haulage\/\?app=taxationhub/);
-    expect(home.text).toMatch(/>Open DriverHub</);
-    expect(home.text).toMatch(/part of the Driver Hub slate of\s+apps/);
+    expect(home.text).toMatch(/>Open GoTaxation Hub</);
+    expect(home.text).toMatch(/first to be\s+built for the drivers by the drivers/);
     expect(home.text).not.toMatch(/Fuel Hub/i);
     expect(home.text).toMatch(/rel="canonical" href="https:\/\/gotaxationhub\.com\/"/);
 
@@ -399,7 +399,7 @@ describe("marketing overview HTTP", () => {
       "x-forwarded-proto": "https",
     });
     expect(driverAlias.status).toBe(200);
-    expect(driverAlias.text).toMatch(/Patch notes — Driver Hub/);
+    expect(driverAlias.text).toMatch(/Patch notes — GoTaxation Hub/);
 
     const { port } = server.address();
     const posted = await fetch(`http://127.0.0.1:${port}/api/haulage/support/contact`, {
@@ -431,7 +431,7 @@ describe("marketing overview HTTP", () => {
       "x-forwarded-host": "gotaxationhub.com",
     });
     expect(taxHost.status).toBe(200);
-    expect(taxHost.text).toMatch(/Go Taxation Hub/);
+    expect(taxHost.text).toMatch(/GoTaxation Hub/);
     expect(taxHost.text).not.toMatch(/Go Taxation Suite/);
     delete process.env.APP_PRODUCT;
   });

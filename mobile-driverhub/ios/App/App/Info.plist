@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Go Driver Hub</string>
+        <string>GoTaxation Hub</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -44,17 +44,17 @@
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Go Driver Hub uses the camera to photograph receipts and payslips so you can save them to your records. Photos stay in your account.</string>
+	<string>GoTaxation Hub uses the camera to photograph receipts and payslips so you can save them to your records. Photos stay in your account.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Go Driver Hub uses Face ID to unlock the app on this iPhone. It does not change your password or how long you stay signed in.</string>
+	<string>GoTaxation Hub uses Face ID to unlock the app on this iPhone. It does not change your password or how long you stay signed in.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
 	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Go Driver Hub uses your photo library so you can upload an existing receipt or payslip photo to your records.</string>
+	<string>GoTaxation Hub uses your photo library so you can upload an existing receipt or payslip photo to your records.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Go Driver Hub can save a captured receipt photo to your library if you choose to keep a copy on the device.</string>
+	<string>GoTaxation Hub can save a captured receipt photo to your library if you choose to keep a copy on the device.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

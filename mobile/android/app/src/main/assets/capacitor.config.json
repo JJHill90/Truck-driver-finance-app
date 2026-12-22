@@ -1,6 +1,6 @@
 {
 	"appId": "com.haulagefinance.app",
-	"appName": "Driver Hub",
+	"appName": "GoTaxation Hub",
 	"webDir": "www",
 	"server": {
 		"cleartext": false,

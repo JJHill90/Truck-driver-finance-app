@@ -1,6 +1,6 @@
-# Go Driver Hub — iOS shell (Capacitor)
+# GoTaxation Hub — iOS shell (Capacitor)
 
-App Store / TestFlight shell for **Go Driver Hub**. Bundle id
+App Store / TestFlight shell for **GoTaxation Hub**. Bundle id
 `com.gotaxation.godriverhub`. The shell loads
 `https://haulage-finance.onrender.com/haulage/` in WKWebView. <!-- pragma: allowlist secret -->
 `server.url` is not set.

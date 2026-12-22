@@ -148,7 +148,7 @@ final class SuiteBridgeViewController: CAPBridgeViewController, WKHTTPCookieStor
     func noteLoadError(_ error: Error) {
         let code = (error as NSError).code
         if code == NSURLErrorCancelled { return }
-        showOffline(message: "Go Driver Hub could not open. Check your connection, then try again.")
+        showOffline(message: "GoTaxation Hub could not open. Check your connection, then try again.")
     }
 
     func showOffline(message: String?) {
@@ -213,7 +213,7 @@ final class SuiteBridgeViewController: CAPBridgeViewController, WKHTTPCookieStor
             lockView?.setStatus("Face ID or Touch ID is not available. Set a device passcode, then try again.")
             return
         }
-        context.evaluatePolicy(policy, localizedReason: "Unlock Go Driver Hub") { [weak self] ok, _ in
+        context.evaluatePolicy(policy, localizedReason: "Unlock GoTaxation Hub") { [weak self] ok, _ in
             DispatchQueue.main.async {
                 if ok {
                     self?.hideLock()
@@ -261,7 +261,7 @@ final class SuiteOfflineView: UIView {
 
     func setMessage(_ message: String?) {
         messageLabel.text = message
-            ?? "Go Driver Hub needs a connection for receipts and records. Nothing is saved on this screen until you are back online."
+            ?? "GoTaxation Hub needs a connection for receipts and records. Nothing is saved on this screen until you are back online."
     }
 }
 
@@ -273,7 +273,7 @@ final class SuiteLockView: UIView {
         super.init(frame: frame)
         backgroundColor = SuiteChrome.navy
         let title = UILabel()
-        title.text = "Go Driver Hub"
+        title.text = "GoTaxation Hub"
         title.textColor = SuiteChrome.amber
         title.font = UIFont.systemFont(ofSize: 28, weight: .bold)
         title.textAlignment = .center

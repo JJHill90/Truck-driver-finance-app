@@ -5,7 +5,7 @@ import UIKit
 import UserNotifications
 import VisionKit
 
-/// Shared navigation rules for the Go Driver Hub shell. Purchase hosts are
+/// Shared navigation rules for the GoTaxation Hub shell. Purchase hosts are
 /// blocked so the iOS app cannot open Stripe Checkout or the billing portal.
 enum SuiteNavigation {
     static let hubURL = URL(string: "https://haulage-finance.onrender.com/haulage/")! // pragma: allowlist secret
@@ -318,7 +318,7 @@ public class SuiteShellPlugin: CAPPlugin, CAPBridgedPlugin, VNDocumentCameraView
         let kind = biometryKind(context)
         context.evaluatePolicy(
             .deviceOwnerAuthenticationWithBiometrics,
-            localizedReason: "Unlock Go Driver Hub with Face ID or Touch ID"
+            localizedReason: "Unlock GoTaxation Hub with Face ID or Touch ID"
         ) { ok, evalError in
             DispatchQueue.main.async {
                 if ok {

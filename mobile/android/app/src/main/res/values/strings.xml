@@ -1,8 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Driver Hub</string>
-    <string name="title_activity_main">Driver Hub</string>
+    <string name="app_name">GoTaxation Hub</string>
+    <string name="title_activity_main">GoTaxation Hub</string>
     <string name="package_name">com.haulagefinance.app</string>
     <string name="custom_url_scheme">com.haulagefinance.app</string>
-    <string name="camera_rationale">Driver Hub uses the camera to photograph work receipts and payslips so they can be saved to your tax records. Photos stay in your account and are not used for advertising. You can refuse and upload a file instead.</string>
+    <string name="camera_rationale">GoTaxation Hub uses the camera to photograph work receipts and payslips so they can be saved to your tax records. Photos stay in your account and are not used for advertising. You can refuse and upload a file instead.</string>
 </resources>
