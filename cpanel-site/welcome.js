@@ -119,7 +119,7 @@
     profile: {
       title: "Profile",
       body: [
-        "You sign in once on Driver Hub, then Taxation Hub opens. Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle, and tick whether your TFN is with your employer.",
+        "You sign in once on GoTaxation Hub, then Taxation Hub opens. Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle, and tick whether your TFN is with your employer.",
         "New profiles start on Free (15 uploads/month + 1 on-screen EOFY report). Pro is $5/month or $60/year. Pro+ is complimentary full Pro from the primary mod. Paid plans are sold on the website via Stripe — not as in-app purchases.",
         "Account tools cover email on file, password changes, Forgot username / password on the login screen, and Delete account (type DELETE and your password).",
       ],
@@ -254,7 +254,7 @@
     const email = form.email.value.trim();
     const phone = form.phone.value.trim();
     const typed = form.message.value.trim();
-    const source = isSuite ? "Go Taxation Suite website" : "Driver Hub website";
+    const source = isSuite ? "Go Taxation Suite website" : "GoTaxation Hub website";
     const message = `[Sent from the ${source}]\n\n${typed}`;
     const btn = document.getElementById("support-send");
     if (btn) btn.disabled = true;

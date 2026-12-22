@@ -2,7 +2,7 @@
   "name": "go-driver-hub-mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "Capacitor iOS shell for Go Driver Hub (loads hosted Render app at /haulage/). Android Play stays in mobile/.",
+  "description": "Capacitor iOS shell for GoTaxation Hub (loads hosted Render app at /haulage/). Android Play stays in mobile/.",
   "scripts": {
     "sync": "npx cap sync ios",
     "sync:ios": "npx cap sync ios",

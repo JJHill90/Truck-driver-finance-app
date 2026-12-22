@@ -33,9 +33,10 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(269);
-    expect(notes[0].label).toBe("Version 5.11");
-    expect(notes[0].bullets.join("\n")).toMatch(/Taxation Hub opens|Fuel Hub bookmarks/);
+    expect(notes[0].prNumber).toBe(270);
+    expect(notes[0].label).toBe("Version 5.12");
+    expect(notes[0].bullets.join("\n")).toMatch(/GoTaxation Hub/);
+    expect(notes.find((note) => note.prNumber === 269).bullets.join("\n")).toMatch(/Taxation Hub opens|fuel-planning bookmarks/);
     expect(notes.find((note) => note.prNumber === 268).bullets.join("\n")).toMatch(/mixed-GST|unleaded|handwritten/i);
     expect(notes.find((note) => note.prNumber === 267).bullets.join("\n")).toMatch(/Needs approval|without a page reload/);
     expect(notes.find((note) => note.prNumber === 266).bullets.join("\n")).toMatch(/Safety boots|billed client|Invoice/);
@@ -120,7 +121,7 @@ describe("Driver Hub patch notes", () => {
     expect(kept.bullets.join("\n")).toMatch(/photos stay saved/);
     const first = notes.find((note) => note.prNumber === 208);
     expect(first && first.label).toBe(label);
-    expect(first.bullets.join("\n")).toMatch(/public Driver Hub patch notes page at \/patch-notes/);
+    expect(first.bullets.join("\n")).toMatch(/public GoTaxation Hub patch notes page at \/patch-notes/);
     expect(first.bullets.join("\n")).toMatch(/same version label the app shows/);
     expect(first.bullets.join("\n")).toMatch(/support@godriverhub\.com/);
     expect(first.bullets.join("\n")).toMatch(/first public entry/);
@@ -128,7 +129,7 @@ describe("Driver Hub patch notes", () => {
     const html = patchNotes.renderPage();
     expect(html).toContain(label);
     expect(html).toContain(`This public log starts at ${label}.`);
-    expect(html).toContain("Published this public Driver Hub patch notes page at /patch-notes on godriverhub.com.");
+    expect(html).toContain("Published this public GoTaxation Hub patch notes page at /patch-notes on godriverhub.com.");
     expect(html).toContain("mailto:support@godriverhub.com");
     expect(html).toContain('id="support-contact-form"');
     expect(html).toContain('name="message"');
@@ -209,7 +210,7 @@ describe("Driver Hub patch notes HTTP", () => {
   function expectPatchPage(res) {
     expect(res.status).toBe(200);
     expect(res.text).toContain(label);
-    expect(res.text).toContain("Published this public Driver Hub patch notes page at /patch-notes on godriverhub.com.");
+    expect(res.text).toContain("Published this public GoTaxation Hub patch notes page at /patch-notes on godriverhub.com.");
     expect(res.text).toContain("mailto:support@godriverhub.com");
     expect(res.text).toContain('id="support-contact-form"');
     expect(res.text).toContain('src="/welcome.js"');
@@ -217,8 +218,8 @@ describe("Driver Hub patch notes HTTP", () => {
   }
 
   function expectNotDriverHubPatchPage(res) {
-    expect(res.text).not.toContain("Patch notes — Driver Hub");
-    expect(res.text).not.toContain("Published this public Driver Hub patch notes page");
+    expect(res.text).not.toContain("Patch notes — GoTaxation Hub");
+    expect(res.text).not.toContain("Published this public GoTaxation Hub patch notes page");
   }
 
   it("serves the page on localhost and godriverhub.com, and the overview links to it", async () => {
@@ -235,7 +236,7 @@ describe("Driver Hub patch notes HTTP", () => {
     const home = await get(server, "/", { "x-forwarded-host": "godriverhub.com" });
     expect(home.status).toBe(200);
     expect(home.text).toMatch(/href="\/patch-notes"/);
-    expect(home.text).toMatch(/Driver Hub/);
+    expect(home.text).toMatch(/GoTaxation Hub/);
 
     const { port } = server.address();
     const posted = await fetch(`http://127.0.0.1:${port}/api/haulage/support/contact`, {

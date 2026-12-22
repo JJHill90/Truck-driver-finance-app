@@ -120,15 +120,15 @@
     profile: {
       title: "Profile",
       body: [
-        "You sign in once on Driver Hub, then Taxation Hub opens. Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle, and tick whether your TFN is with your employer.",
+        "You sign in once on GoTaxation Hub, then Taxation Hub opens. Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle, and tick whether your TFN is with your employer.",
         "New profiles start on Free (15 uploads/month + 1 on-screen EOFY report). Pro is $5/month or $60/year. Pro+ is complimentary full Pro from the primary mod. Paid plans are sold on the website via Stripe — not as in-app purchases.",
         "Account tools cover email on file, password changes, Forgot username / password on the login screen, and Delete account (type DELETE and your password).",
       ],
     },
   };
 
-  // Go Taxation Hub marketing support: same tab guides.
-  // Profile text must not point at Driver Hub. Shallow copy so
+  // GoTaxation Hub marketing support: same tab guides.
+  // Profile text must not point at GoTaxation Hub. Shallow copy so
   // HUB_HELP (godriverhub.com) stays intact.
   const TAXHUB_HELP = Object.assign({}, HUB_HELP);
   TAXHUB_HELP.profile = {
@@ -175,7 +175,7 @@
       bindStore("#welcome-play, [data-store='play']", data.playStoreUrl);
       const note = document.getElementById("welcome-store-note");
       const storeName = isTaxHub ? "Taxation Hub" : "the app";
-      const storeOpen = isTaxHub ? "open DriverHub in your browser" : "open it in your browser";
+      const storeOpen = isTaxHub ? "open GoTaxation Hub in your browser" : "open it in your browser";
       if (note && data.appStoreUrl && data.playStoreUrl) {
         note.textContent = `Get ${storeName} on the App Store or Google Play, or ${storeOpen}.`;
       } else if (note && data.appStoreUrl) {
@@ -277,8 +277,8 @@
     const source = isSuite
       ? "Go Taxation Suite website"
       : isTaxHub
-        ? "Go Taxation Hub website"
-        : "Driver Hub website";
+        ? "GoTaxation Hub website"
+        : "GoTaxation Hub website";
     const message = `[Sent from the ${source}]\n\n${typed}`;
     const btn = document.getElementById("support-send");
     if (btn) btn.disabled = true;

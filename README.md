@@ -1,9 +1,9 @@
 # Truck-driver-finance-app
 
-**Driver Hub** is the login hub for driver apps. **Taxation Hub** (inside Driver Hub)
+**GoTaxation Hub** is the login hub for driver apps. **Taxation Hub** (inside GoTaxation Hub)
 consolidates tax services for Australian truck drivers — track work expenses and
 income/remittances, capture receipts, and produce a live EOFY performance
-statement, tax estimate and forecast. After Driver Hub login, Taxation Hub is
+statement, tax estimate and forecast. After GoTaxation Hub login, Taxation Hub is
 the signed-in product. Profiles keep name, employer, licence class, driver type
 and work vehicle on that same identity.
 
@@ -58,11 +58,11 @@ npm install
 npm start
 ```
 
-Then open **http://localhost:3000/** for the public overview (screenshots and store placeholders), or **http://localhost:3000/haulage/** for the Driver Hub app.
+Then open **http://localhost:3000/** for the public overview (screenshots and store placeholders), or **http://localhost:3000/haulage/** for the GoTaxation Hub app.
 **Go Taxation Suite** (general PAYG / sole trader / partnership, same tabs as Taxation Hub) is at **http://localhost:3000/suite/** (overview: `/welcome-suite`).
 To mimic the dedicated Render host locally: `APP_PRODUCT=suite npm start` — root `/` then shows the Suite overview; the app stays at `/suite/`.
 Official public hosts (after Render custom-domain + DNS; use HTTPS, not `http://`):
-- **Driver Hub:** **`https://godriverhub.com/`** — same overview, Privacy, Terms, Support, and `/haulage/` app. Attach that domain only to service `haulage-finance`. See [`docs/custom-domain-driverhub.md`](docs/custom-domain-driverhub.md).
+- **GoTaxation Hub:** **`https://godriverhub.com/`** — same overview, Privacy, Terms, Support, and `/haulage/` app. Attach that domain only to service `haulage-finance`. See [`docs/custom-domain-driverhub.md`](docs/custom-domain-driverhub.md).
 - **Go Taxation Suite:** **`https://gotaxationsuite.com/`** — same overview, Privacy, Terms, Support, and `/suite/` app. Attach that domain only to service `go-taxation-suite`. See [`docs/custom-domain.md`](docs/custom-domain.md).
 
 ## Scripts
@@ -138,11 +138,11 @@ lib/suite/              Go Taxation Suite (general ATO, first-party):
   ato.js                PAYG / sole trader / partnership categories & rates
   tax.js                EOFY summary without truck-driver determinations
   breakdown.js          Scan compliance without LAFHA truck estimates
-  hub-profile.js        Shared Driver Hub identity + work vehicle
+  hub-profile.js        Shared GoTaxation Hub identity + work vehicle
 public/
   index.html            App shell / all DOM the frontend expects
   app.js                Frontend SPA (provided verbatim)
-  enhancements.js       Driver Hub login, Taxation Hub layer
+  enhancements.js       GoTaxation Hub login, Taxation Hub layer
   suite.js              Go Taxation Suite overlay
   styles.css            Styles
   truck.svg             Icon
@@ -182,7 +182,7 @@ on load — including prompts when email is missing or the password is older tha
   New self-register and admin-created profiles start here. One soft upgrade
   prompt per month after **8 of 15** free uploads are used.
 - **Pro:** unlimited uploads, PDF + JSON accountant export, forecast.
-  Taxation Hub / Driver Hub is **$5/month** or **$60/year** AUD. Go Taxation
+  Taxation Hub / GoTaxation Hub is **$5/month** or **$60/year** AUD. Go Taxation
   Suite is **$10/month** or **$110/year** AUD (two months free vs paying
   monthly). Upgrade from Profile → Plan → Upgrade to Pro.
 - **Pro+:** complimentary full Pro access (same features as paid Pro). The
@@ -203,7 +203,7 @@ on load — including prompts when email is missing or the password is older tha
 - `HAULAGE_ADMIN_PASSWORD` — primary mod password (set in the host environment). # pragma: allowlist secret
 - `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_PRICE_ID_YEARLY`,
   `STRIPE_PRICE_ID_SUITE`, `STRIPE_PRICE_ID_SUITE_YEARLY`,
-  `STRIPE_WEBHOOK_SECRET` — optional Stripe billing. Driver Hub Pro is
+  `STRIPE_WEBHOOK_SECRET` — optional Stripe billing. GoTaxation Hub Pro is
   $5/mo or $60/yr; Suite Pro is $10/mo or $110/yr.
   Price env vars must be Stripe ids starting with `price_` (copy from
   Stripe → Product catalog → Prices), not a product name or “$110 AUD”.
@@ -226,19 +226,19 @@ Two listings with separate application ids (do not reuse one app):
 
 | App | Id | Folder | Loads |
 |-----|----|--------|-------|
-| Driver Hub (Android) | `com.haulagefinance.app` | [`mobile/`](mobile/README.md) | hosted `/haulage/` |
-| Go Driver Hub (iOS) | `com.gotaxation.godriverhub` | [`mobile-driverhub/`](mobile-driverhub/README.md) | hosted `/haulage/` |
+| GoTaxation Hub (Android) | `com.haulagefinance.app` | [`mobile/`](mobile/README.md) | hosted `/haulage/` |
+| GoTaxation Hub (iOS) | `com.gotaxation.godriverhub` | [`mobile-driverhub/`](mobile-driverhub/README.md) | hosted `/haulage/` |
 | Go Taxation Suite | `com.gotaxation.suite` | [`mobile-suite/`](mobile-suite/README.md) | hosted `/suite/` |
 
 Public **Privacy** / **Terms** (store URLs, no login): `/privacy` and `/terms`
-on each host. Official Driver Hub URLs: `https://godriverhub.com/privacy` and
+on each host. Official GoTaxation Hub URLs: `https://godriverhub.com/privacy` and
 `https://godriverhub.com/terms`. Official Suite URLs:
 `https://gotaxationsuite.com/privacy` and `https://gotaxationsuite.com/terms`.
 Drivers delete their own account under Profile (Apple 5.1.1(v)).
 Native shells hide Stripe checkout — subscribe on the website. Remaining Play /
 TestFlight steps: [`docs/store-listing.md`](docs/store-listing.md).
 
-Capacitor 7 Android projects load the hosted app. Driver Hub default is the
+Capacitor 7 Android projects load the hosted app. GoTaxation Hub default is the
 production `/haulage/` origin (same-origin API — no CORS needed for that config).
 
 ```bash
@@ -283,10 +283,10 @@ This repo deploys **two** Render web services from the same GitHub repository
 
 | Service | Product | Public URL | Persistent disk |
 | --- | --- | --- | --- |
-| `haulage-finance` | Driver Hub / Taxation Hub | Official `https://godriverhub.com/` (app `/haulage/`); fallback `https://<service>.onrender.com/` | `haulage-data` |
+| `haulage-finance` | GoTaxation Hub / Taxation Hub | Official `https://godriverhub.com/` (app `/haulage/`); fallback `https://<service>.onrender.com/` | `haulage-data` |
 | `go-taxation-suite` | Go Taxation Suite (`APP_PRODUCT=suite`) | Official `https://gotaxationsuite.com/` (app `/suite/`); fallback `https://<service>.onrender.com/` | `gotax-data` |
 
-Each service has its **own disk and accounts**. A Driver Hub login does not
+Each service has its **own disk and accounts**. A GoTaxation Hub login does not
 appear on Go Taxation Suite, and vice versa.
 
 1. Push this repo to GitHub (already done).
@@ -294,7 +294,7 @@ appear on Go Taxation Suite, and vice versa.
    connect this repo. Render reads `render.yaml` and provisions both services.
 3. **Second service only** (if `haulage-finance` already exists): Dashboard →
    **Blueprints** → this repo → **Manual Sync** so Render creates
-   `go-taxation-suite` without replacing Driver Hub. Or **New → Web Service**,
+   `go-taxation-suite` without replacing GoTaxation Hub. Or **New → Web Service**,
    connect the **same** GitHub repo, name it `go-taxation-suite`, start command
    `node server.js`, health check `/suite/`, env `APP_PRODUCT=suite`, and attach
    a 1 GB disk at `/opt/render/project/src/data`.

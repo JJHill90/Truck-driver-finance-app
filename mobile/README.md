@@ -1,7 +1,7 @@
-# Driver Hub — mobile shell (Capacitor)
+# GoTaxation Hub — mobile shell (Capacitor)
 
 Native Android wrapper around the **hosted app** at
-`https://godriverhub.com/haulage/` — the Driver Hub login service, not the
+`https://godriverhub.com/haulage/` — the GoTaxation Hub login service, not the
 public marketing site at `https://godriverhub.com/` and not
 `www.gotaxation.com.au` (that name does not resolve).
 `www.godriverhub.com` is only a redirect to the apex. Both hosts stay in

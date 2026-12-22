@@ -49,10 +49,11 @@ body:not(.auth-locked) .title-screen {
   inset: 0;
   z-index: 100;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: flex-start;
   padding: clamp(28px, 6vw, 72px);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   isolation: isolate;
 }
 .title-screen-sky {
@@ -108,14 +109,16 @@ body:not(.auth-locked) .title-screen {
   position: relative;
   z-index: 3;
   width: min(440px, 100%);
+  margin-top: auto;
   animation: title-content-in 0.7s ease both;
 }
 .title-screen-brand {
   margin: 0 0 10px;
   font-family: var(--font-brand);
   font-weight: 800;
-  font-size: clamp(2.8rem, 8vw, 4.4rem);
+  font-size: clamp(2.15rem, 5.4vw, 3.35rem);
   line-height: 0.92;
+  white-space: nowrap;
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--text);
@@ -527,7 +530,7 @@ html.ios-suite-shell #enh-billing-modal {
 
 @media (max-width: 720px) {
   .title-screen {
-    align-items: center;
+    align-items: flex-start;
     padding: 28px 20px 40px;
   }
   .title-screen-truck {

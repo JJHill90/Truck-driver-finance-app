@@ -1,10 +1,10 @@
-# Go Driver Hub — iOS shell
+# GoTaxation Hub — iOS shell
 
-Capacitor iOS app for **Go Driver Hub**. Bundle id `com.gotaxation.godriverhub`.
+Capacitor iOS app for **GoTaxation Hub**. Bundle id `com.gotaxation.godriverhub`.
 The shell loads `https://haulage-finance.onrender.com/haulage/` in WKWebView. <!-- pragma: allowlist secret -->
 `server.url` is not set, same as the Android shell in `mobile/`.
 
-This folder is the Driver Hub iOS project. It was copied from the Suite iOS
+This folder is the GoTaxation Hub iOS project. It was copied from the Suite iOS
 shell (`mobile-suite/`) with a different bundle id, hosted URL (`/haulage`
 instead of `/suite`), user-agent token (`GoDriverHubApp`, not the Android
 `DriverHubApp`), and Codemagic workflow. The native Swift files do not

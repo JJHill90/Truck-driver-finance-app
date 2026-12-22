@@ -2,7 +2,7 @@
 # integration named "Codemagic iOS" (App Store Connect API key). No key,
 # certificate, or profile is stored in this repository.
 # suite-ios-testflight — Go Taxation Suite (mobile-suite/)
-# driverhub-ios-testflight — Go Driver Hub (mobile-driverhub/)
+# driverhub-ios-testflight — GoTaxation Hub (mobile-driverhub/)
 workflows:
   suite-ios-testflight:
     name: Go Taxation Suite iOS TestFlight
@@ -64,7 +64,7 @@ workflows:
         auth: integration
         submit_to_testflight: true
   driverhub-ios-testflight:
-    name: Go Driver Hub iOS TestFlight
+    name: GoTaxation Hub iOS TestFlight
     max_build_duration: 90
     instance_type: mac_mini_m2
     working_directory: mobile-driverhub

@@ -3820,7 +3820,7 @@
   window.haulageIsNativeShell = isNativeShell;
 
   /**
-   * Go Taxation Suite and Go Driver Hub iOS shells. Android WebViews
+   * Go Taxation Suite and GoTaxation Hub iOS shells. Android WebViews
    * (DriverHubApp) and desktop/mobile browsers do not match, so their plan
    * buttons stay as they are.
    */
@@ -3934,7 +3934,7 @@
   }
 
   /**
-   * Go Taxation Hub marketing CTAs use ?app=taxationhub.
+   * GoTaxation Hub marketing CTAs use ?app=taxationhub.
    * Keep the allow-list in sync with lib/taxationhub-public-origin.js preferredHubApp.
    * Any other value is ignored so /haulage/ with no query is unchanged.
    */
@@ -3974,7 +3974,7 @@
     return isGoTaxSuite() ? "$110/year" : "$60/year";
   }
 
-  /** Show Driver Hub login forms (signed out). */
+  /** Show GoTaxation Hub login forms (signed out). */
   function showDriverHubLogin() {
     lockApp();
     byId("title-auth-panel")?.classList.remove("hidden");
@@ -4065,7 +4065,7 @@
       if (isRegister) {
         headline.textContent = suite
           ? "Create your Go Taxation Suite profile."
-          : "Create your Driver Hub profile.";
+          : "Create your GoTaxation Hub profile.";
       } else {
         headline.textContent = suite
           ? headline.dataset.loginCopy || "Tax records for employees, sole traders and partnerships."
@@ -4081,7 +4081,7 @@
         sub.textContent = suite
           ? sub.dataset.loginCopy ||
             "Sign in to compile PAYG salary, business income and deductible expenses into a live EOFY report."
-          : "Sign in with your Driver Hub account to open Taxation Hub.";
+          : "Sign in with your GoTaxation Hub account to open Taxation Hub.";
       }
     }
     const form = byId("title-auth-form");
@@ -4180,7 +4180,7 @@
     let registerMode = false;
 
     async function doLogin() {
-      setTitleMessage(isGoTaxSuite() ? "Signing in…" : "Logging in to Driver Hub…");
+      setTitleMessage(isGoTaxSuite() ? "Signing in…" : "Logging in to GoTaxation Hub…");
       try {
         await apiPost("/auth/login", readTitleCreds());
         resetReviewShown();
@@ -4211,14 +4211,14 @@
         setTitleMessage(
           isGoTaxSuite()
             ? "Choose a strong password and add your email so you can recover this Go Taxation Suite profile later."
-            : "Choose a strong password and add your email so you can recover this Driver Hub profile later.",
+            : "Choose a strong password and add your email so you can recover this GoTaxation Hub profile later.",
           false
         );
         byId("title-auth-email")?.focus();
         return;
       }
       setTitleMessage(
-        isGoTaxSuite() ? "Creating your Go Taxation Suite profile…" : "Creating Driver Hub profile…"
+        isGoTaxSuite() ? "Creating your Go Taxation Suite profile…" : "Creating GoTaxation Hub profile…"
       );
       try {
         const creds = readTitleCreds();
@@ -4240,7 +4240,7 @@
         const me = await apiGet("/auth/me");
         if (!(me.user && me.user.username)) {
           showDriverHubLogin();
-          setTitleMessage(isGoTaxSuite() ? "Sign in first." : "Sign in to Driver Hub first.", true);
+          setTitleMessage(isGoTaxSuite() ? "Sign in first." : "Sign in to GoTaxation Hub first.", true);
           return;
         }
         openTaxationHub(me.user);
@@ -6812,7 +6812,7 @@
       if (statusEl) {
         statusEl.textContent = mailOn
           ? `Inbox ${data.email || "support@godriverhub.com"} · SMTP/Resend configured — new forms email this address`
-          : `Inbox ${data.email || "support@godriverhub.com"} · SMTP/Resend not set on this host — forms are saved here only until you copy SMTP from Driver Hub or add Resend`;
+          : `Inbox ${data.email || "support@godriverhub.com"} · SMTP/Resend not set on this host — forms are saved here only until you copy SMTP from GoTaxation Hub or add Resend`;
       }
       const rows = data.messages || [];
       if (!rows.length) {
@@ -7334,8 +7334,8 @@
           cachedEntitlements = me.entitlements;
           applyProExportGates(me.entitlements);
         }
-        // Driver Hub: signed-in users open Taxation Hub.
-        // ?app=taxationhub (Go Taxation Hub marketing site) still lands here.
+        // GoTaxation Hub: signed-in users open Taxation Hub.
+        // ?app=taxationhub (GoTaxation Hub marketing site) still lands here.
         const preferred = preferredHubAppFromUrl();
         if (preferred) setSelectedHubApp(preferred);
         else getSelectedHubApp();
@@ -12483,7 +12483,7 @@
     if (combo.dataset.userSet === "1" && combo.value) {
       if (hint) {
         hint.textContent =
-          "Work vehicle is saved on your Driver Hub profile for EOFY and accountant papers.";
+          "Work vehicle is saved on your GoTaxation Hub profile for EOFY and accountant papers.";
       }
       return;
     }
@@ -12626,9 +12626,9 @@
     profile: {
       title: "Profile",
       body: [
-        "You sign in once on Driver Hub, then Taxation Hub opens. Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle (rigid / B-double / road train), and tick whether your TFN is with your employer. Start typing an employer (e.g. “Lindsay”) to pick from known transport fleets — we’ll then ask your driver type and fill a standard salary, licence class and vehicle you can still edit before saving.",
+        "You sign in once on GoTaxation Hub, then Taxation Hub opens. Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle (rigid / B-double / road train), and tick whether your TFN is with your employer. Start typing an employer (e.g. “Lindsay”) to pick from known transport fleets — we’ll then ask your driver type and fill a standard salary, licence class and vehicle you can still edit before saving.",
         "Account tools cover email on file, password changes, and optional presets so new expenses start closer to how you work. New profiles start on Free (15 uploads/month + 1 on-screen EOFY report). Pro is the paid plan with unlimited scans, PDF/JSON export and forecast. Pro+ adds accountant share, extra entity, partnership seat, BAS/GST pack, cloud OCR and priority support. After login or logout the page reloads so every tab shows your data only.",
-        "Primary mod can create or delete driver profiles, upgrade or downgrade Free ↔ Pro+, and add, edit or remove that driver’s Taxation Hub ledger. Opening another user does not switch your signed-in session. Guests can browse read-only; uploads and ledger changes need a signed-in Driver Hub profile.",
+        "Primary mod can create or delete driver profiles, upgrade or downgrade Free ↔ Pro+, and add, edit or remove that driver’s Taxation Hub ledger. Opening another user does not switch your signed-in session. Guests can browse read-only; uploads and ledger changes need a signed-in GoTaxation Hub profile.",
       ],
     },
   };
@@ -15463,7 +15463,7 @@
       const bridge = window.HubScanCamera;
       if (bridge && typeof bridge.captureFocusedJpeg === "function") return bridge;
     } catch {
-      /* desktop and Suite have no Driver Hub camera bridge */
+      /* desktop and Suite have no GoTaxation Hub camera bridge */
     }
     return null;
   }
