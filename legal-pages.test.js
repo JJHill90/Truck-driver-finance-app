@@ -64,14 +64,19 @@ describe("public legal pages", () => {
 
   it("Driver Hub keeps a separate privacy page for the website footer", () => {
     expect(hubPrivacy).toMatch(/Driver Hub/);
+    expect(hubPrivacy).toMatch(/Taxation Hub/);
+    expect(hubPrivacy).not.toMatch(/Fuel Hub/i);
     expect(hubPrivacy).toMatch(/does not lodge a BAS or tax return/i);
     expect(hubPrivacy).toMatch(/rel="canonical" href="https:\/\/godriverhub\.com\/privacy"/);
   });
 
   it("Driver Hub terms and support canonicals point at godriverhub.com", () => {
     expect(hubTerms).toMatch(/Driver Hub/);
+    expect(hubTerms).toMatch(/Taxation Hub/);
+    expect(hubTerms).not.toMatch(/Fuel Hub/i);
     expect(hubTerms).toMatch(/\$5 \/ month or \$60/);
     expect(hubTerms).toMatch(/rel="canonical" href="https:\/\/godriverhub\.com\/terms"/);
     expect(hubSupport).toMatch(/rel="canonical" href="https:\/\/godriverhub\.com\/support"/);
+    expect(hubSupport).not.toMatch(/Fuel Hub/i);
   });
 });

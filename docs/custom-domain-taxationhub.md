@@ -177,18 +177,16 @@ Used (real files already in the repo):
 - `public/truck.svg` (same mark as the Driver Hub overview; there is no
   separate Go Taxation Hub logo file)
 
-Not used, because they are the wrong brand or show Fuel Hub:
+Not used, because they are the wrong brand:
 
 - `mobile/store/screenshots/play-1080x1920/01-login.png` — Driver Hub
-  picker with a Fuel Hub tile. Requesting it on this site is 404.
+  login. Requesting it on this site is 404.
 - `public/welcome-hub-shots/01-login.png` — login screen branded Driver Hub.
-- `mobile/store/feature-graphic-1024x500.png` — wordmark plus “Fuel Hub”.
+- `mobile/store/feature-graphic-1024x500.png` — Driver Hub wordmark.
 - `mobile-suite/store/screenshots/` — Go Taxation Suite, a different product.
 
 Still missing if you want them later (do not invent stand-ins):
 
-- A sign-in screenshot whose wordmark is Go Taxation Hub and which does
-  not show Fuel Hub.
-- An app-picker screenshot with only Taxation Hub.
-- A landscape marketing graphic with no Fuel Hub line.
+- A sign-in screenshot whose wordmark is Go Taxation Hub.
+- A landscape marketing graphic for this host.
 - A dedicated logo, if `truck.svg` should not be the mark.

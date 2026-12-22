@@ -143,7 +143,7 @@ describe("Go Taxation Hub public origin", () => {
     expect(robots).not.toMatch(/www\.gotaxationhub\.com/);
   });
 
-  it("does not advertise the Fuel Hub login shot", () => {
+  it("does not advertise the Driver Hub login shot", () => {
     expect(TAXHUB_SHOT_FILES).toEqual([
       "02-dashboard.png",
       "03-expenses.png",
@@ -154,6 +154,7 @@ describe("Go Taxation Hub public origin", () => {
     const enhancements = fs.readFileSync(path.join(__dirname, "public/enhancements.js"), "utf8");
     expect(enhancements).toMatch(/function preferredHubAppFromUrl/);
     expect(enhancements).toMatch(/app === "taxationhub" \|\| app === "financehub"/);
-    expect(enhancements).not.toMatch(/app === "fuelhub"/);
+    expect(enhancements).toMatch(/app === "financehub" \|\| app === "fuelhub"/);
+    expect(enhancements).not.toMatch(/preferredHubAppFromUrl[\s\S]{0,400}app === "fuelhub"/);
   });
 });

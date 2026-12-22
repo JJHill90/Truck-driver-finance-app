@@ -116,18 +116,10 @@
         "Travel allowance days are snapshotted from each payslip or remittance scan when Travel or LAFHA appears. The same card also appears on the Dashboard.",
       ],
     },
-    fuelhub: {
-      title: "Fuel Hub",
-      body: [
-        "Fuel Hub plans diesel from load, trailers, tank and NHVR truck-access sites — not car shortcuts. Dashboard summarises the current planned or GPS run, previous saved trips, and cheapest truck-access diesel in the area from government-style public tables.",
-        "Forecast uses Conservative / Baseline / Optimistic L/km from freight tonnes, diesel mass and hours on the road. Plan fills sizes a minimum vs ideal fill at a nominated town so you are not brim-filling at inflated remote diesel.",
-        "Register fuel-class vehicles on Fuel Hub → Profile (samples XN93DX, YN16BQ, YN17BQ, or a custom code). Driver type plus work vehicle from the shared Driver Hub profile set combination and duty-cycle L/100 km.",
-      ],
-    },
     profile: {
       title: "Profile",
       body: [
-        "You sign in once on Driver Hub, then open Taxation Hub or Fuel Hub from the app picker. Taxation Hub Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle, and tick whether your TFN is with your employer. Fuel Hub has its own Profile tab that writes the same record — register fuel-class vehicles there with tank litres.",
+        "You sign in once on Driver Hub, then Taxation Hub opens. Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle, and tick whether your TFN is with your employer.",
         "New profiles start on Free (15 uploads/month + 1 on-screen EOFY report). Pro is $5/month or $60/year. Pro+ is complimentary full Pro from the primary mod. Paid plans are sold on the website via Stripe — not as in-app purchases.",
         "Account tools cover email on file, password changes, Forgot username / password on the login screen, and Delete account (type DELETE and your password).",
       ],

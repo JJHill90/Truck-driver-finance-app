@@ -16,7 +16,7 @@ Compile **only** this listing:
 
 Do not submit Go Taxation Suite (`com.gotaxation.suite` / `mobile-suite/`) from this pack.
 
-The Play package must load **`https://godriverhub.com/haulage/`** (Driver Hub login + Taxation Hub / Fuel Hub) — the same “go straight to the service” pattern as Suite’s `/suite/`. Do **not** point the WebView at `https://godriverhub.com/` (marketing homepage), and do **not** use `www.gotaxation.com.au` (that host does not exist). `www.godriverhub.com` only redirects to the apex. This release is **versionCode 6 / `1.0.5`**. It opens the apex `/haulage/` directly (`curl -sI https://godriverhub.com/haulage/` is 200; see `docs/custom-domain-driverhub.md`). Play Console privacy and terms use `https://godriverhub.com/privacy` and `https://godriverhub.com/terms`. The same pages are also inside the app at `/haulage/privacy` and `/haulage/terms`. In the WebView, a tap on `/privacy`, `/terms`, or `/support` is sent to those `/haulage/…` pages so the marketing site stays in the browser.
+The Play package must load **`https://godriverhub.com/haulage/`** (Driver Hub login + Taxation Hub) — the same “go straight to the service” pattern as Suite’s `/suite/`. Do **not** point the WebView at `https://godriverhub.com/` (marketing homepage), and do **not** use `www.gotaxation.com.au` (that host does not exist). `www.godriverhub.com` only redirects to the apex. This release is **versionCode 6 / `1.0.5`**. It opens the apex `/haulage/` directly (`curl -sI https://godriverhub.com/haulage/` is 200; see `docs/custom-domain-driverhub.md`). Play Console privacy and terms use `https://godriverhub.com/privacy` and `https://godriverhub.com/terms`. The same pages are also inside the app at `/haulage/privacy` and `/haulage/terms`. In the WebView, a tap on `/privacy`, `/terms`, or `/support` is sent to those `/haulage/…` pages so the marketing site stays in the browser.
 
 Build Driver Hub from this repo’s **`mobile/`** folder (`com.haulagefinance.app`). Do not open the Suite Android Studio project (`mobile-suite/` or a local `comgotaxationsuite` tree).
 
@@ -103,21 +103,18 @@ Driver Hub does not use Android App Links. The manifest has only the launcher in
 **Name:** Driver Hub
 
 **Short (Play, ≤80):**  
-Truck tax records and diesel planning. Not advice. You lodge with the ATO.
+Truck tax records. Not advice. You lodge with the ATO.
 
 **Description (Play, ≤4000; this copy is 2216):**
 
-Driver Hub is a cab-side assistant for Australian truck drivers. One login helps you keep tax records and diesel planning in the same place, so you are not sorting dockets on the kitchen table after a long run.
+Driver Hub is a cab-side assistant for Australian truck drivers. One login helps you keep tax records in the same place, so you are not sorting dockets on the kitchen table after a long run.
 
-Sign in once, then open Taxation Hub or Fuel Hub. Your name, employer, licence class and work vehicle stay on one profile and feed both apps. Use it in the yard, at the servo, or in the bunk — photograph the paper while you still have it.
+Sign in once and Taxation Hub opens. Your name, employer, licence class and work vehicle stay on one profile. Use it in the yard, at the servo, or in the bunk — photograph the paper while you still have it.
 
 HOW TAXATION HUB HELPS
 Photograph a meal docket, travel groceries or a payslip before it lives in the door pocket. Approve the totals and they land on your expense or income ledger for the financial year you are working. The dashboard shows spend against what you actually took home. A live EOFY working paper updates as you go — something you (or your registered agent) can use when you lodge with the ATO.
 
 It also helps you keep travel / LAFHA days, car claims (cents per kilometre or logbook) and a tax estimate in view between trips, so you can see where you stand before EOFY is on top of you. Figures are indicative. This is assistance, not someone doing the return for you.
-
-HOW FUEL HUB HELPS
-Plan diesel fills on NHVR truck-access freight corridors from load, trailers and tank — not a car-nav shortcut. Rank truck-access stops and size a fill so you are not brim-filling at the dearest bowser if you do not need to.
 
 WHAT THIS APP IS (AND IS NOT)
 Driver Hub is an assistance tool. It is not tax, financial or legal advice and not an official ATO product. It does not lodge a BAS or tax return. You (or your registered agent) lodge with the ATO.
@@ -142,7 +139,6 @@ Collect / linked to identity / not used for advertising or tracking:
 | Financial info (your ledgers) | App functionality | Yes if you use the ledgers |
 | Photos | Receipt / payslip capture | No — file upload works |
 | App activity (support messages) | Customer support | No |
-| Location (Fuel Hub, optional) | Nearby diesel / route planning | No |
 
 - Sold: **No**
 - Tracking: **No**

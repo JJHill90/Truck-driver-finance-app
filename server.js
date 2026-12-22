@@ -1,4 +1,3 @@
-const fs = require("fs");
 const path = require("path");
 const express = require("express");
 const multer = require("multer");
@@ -192,18 +191,7 @@ const {
   primaryActiveWorkUsePercent,
 } = require("./lib/profile-cars");
 const carTrips = require("./lib/car-trips");
-const fuelNhvr = require("./lib/fuel-nhvr");
-const fuelPrices = require("./lib/fuel-prices");
-const fuelStations = require("./lib/fuel-stations");
-const fuelEfficiency = require("./lib/fuel-efficiency");
-const { planFuelStops } = require("./lib/fuel-planner");
-const fuelhubStore = require("./lib/fuelhub-store");
 const hubProfile = require("./lib/hub-profile");
-const fuelDashboard = require("./lib/fuel-dashboard");
-const fuelVehicleClass = require("./lib/fuel-vehicle-class");
-const fuelForecast = require("./lib/fuel-forecast");
-const fuelAssessment = require("./lib/fuel-assessment");
-const fuelReceipts = require("./lib/fuel-receipts");
 const suite = require("./lib/suite");
 const accountantShare = require("./lib/accountant-share");
 const yearCompare = require("./lib/year-compare");
@@ -743,23 +731,6 @@ function persistTarget(loaded, meta = {}) {
     reason: meta.reason || "admin-override",
     actor: meta.actor || null,
   });
-}
-
-function adminTargetFuelhub(req, res) {
-  if (!requireAdmin(req, res)) return null;
-  const loaded = loadTargetUserRecords(req.params.username, req);
-  if (!loaded) {
-    res.status(404).json({ error: "User not found." });
-    return null;
-  }
-  const account = auth.getUser(loaded.user.username);
-  const hub = hubProfile.presentHubProfile(account, loaded.records);
-  const store = fuelhubStore.ensureFuelhub(loaded.records, { hubProfile: hub });
-  return { loaded, store, hub };
-}
-
-function adminFuelhubPayload(store) {
-  return fuelhubStore.snapshot(store);
 }
 
 /** Fill a blank approve-card vendor from the ABN / breakdown entity. */
@@ -1453,621 +1424,24 @@ api.get("/version", (req, res) => {
   });
 });
 
-function fuelhubState(req) {
-  const records = getRecords(req);
-  const account = req.user ? auth.getUser(req.user) : null;
-  const hub = hubProfile.presentHubProfile(account, records);
-  return { store: fuelhubStore.ensureFuelhub(records, { hubProfile: hub }), hub, records };
-}
-
-function fuelhubBootstrap(req) {
-  const { store, hub } = fuelhubState(req);
-  const snap = fuelhubStore.snapshot(store);
-  const seeded = !store.truckSavedAt;
-  return {
-    ...snap,
-    hubProfile: { ...hub, truckSeeded: seeded },
-    retailers: fuelPrices.listRetailers(),
-    combinations: fuelNhvr.listCombinations(),
-    massSchemes: fuelNhvr.listMassSchemes(),
-    networks: fuelNhvr.listNetworks(),
-    corridors: fuelNhvr.listCorridors().map((c) => ({
-      id: c.id,
-      name: c.name,
-      distanceKm: c.distanceKm,
-      nhvrNetworks: c.nhvrNetworks,
-      westPremium: c.westPremium,
-    })),
-    tables: fuelPrices.governmentTables(),
-    stations: fuelStations.listStations({ observedPrices: store.observedPrices }),
-    efficiency: fuelEfficiency.describeEfficiency(store.truck, {
-      driverType: hub.driverType,
-    }),
-    driverTypes: presentDriverTypes(),
-    licenceClasses: listLicenceClasses(),
-    workCombinations: hubProfile.listWorkCombinations(),
-    fuelClasses: fuelVehicleClass.listFuelClasses(),
-    dashboard: fuelDashboard.buildDashboard({
-      store,
-      hub,
-      efficiency: fuelEfficiency.describeEfficiency(store.truck, {
-        driverType: hub.driverType,
-      }),
-    }),
-    forecast: fuelForecast.buildFuelForecast({ store, truck: store.truck }),
-    confirmMs: fuelReceipts.CONFIRM_MS,
-  };
-}
-
 api.get("/hub/profile", (req, res) => {
   const records = getRecords(req);
   const account = req.user ? auth.getUser(req.user) : null;
   res.json({
     hubProfile: hubProfile.presentHubProfile(account, records),
-    apps: ["taxationhub", "fuelhub"],
-    note: "One Driver Hub login and profile file is shared by every hub app. App-specific data (tax ledger, fuel truck spec) stays in the same records document under its own key.",
+    apps: ["taxationhub"],
+    note: "One Driver Hub login and profile file is used by Taxation Hub.",
   });
 });
 
-api.get("/fuelhub", (req, res) => {
-  res.json(fuelhubBootstrap(req));
-});
-
-api.get("/fuelhub/dashboard", (req, res) => {
-  const { store, hub } = fuelhubState(req);
-  const lat = Number(req.query.lat);
-  const lng = Number(req.query.lng != null ? req.query.lng : req.query.lon);
-  const point = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
-  const efficiency = fuelEfficiency.describeEfficiency(store.truck, {
-    driverType: hub.driverType,
+function fuelhubGone(_req, res) {
+  res.status(410).json({
+    error: "Fuel Hub is no longer available. Sign in to Driver Hub to open Taxation Hub.",
   });
-  res.json(
-    fuelDashboard.buildDashboard({
-      store,
-      hub,
-      point,
-      efficiency,
-    })
-  );
-});
-
-api.get("/fuelhub/stations", (req, res) => {
-  const { store } = fuelhubState(req);
-  res.json({
-    stations: fuelStations.listStations({
-      corridorId: req.query.corridor || undefined,
-      q: req.query.q || undefined,
-      observedPrices: store.observedPrices,
-    }),
-  });
-});
-
-api.put("/fuelhub/truck", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to save a Fuel Hub truck spec." });
-    return;
-  }
-  const { store, hub } = fuelhubState(req);
-  const truck = fuelhubStore.saveTruck(
-    store,
-    {
-      ...(req.body || {}),
-      driverType: hub.driverType,
-    },
-    { hubProfile: hub }
-  );
-  persist(req, { reason: "fuelhub-truck" });
-  res.json({
-    truck,
-    truckSource: store.truckSource,
-    efficiency: fuelEfficiency.describeEfficiency(truck, { driverType: hub.driverType }),
-  });
-});
-
-function persistFuelVehicles(req, vehicles) {
-  const records = getRecords(req);
-  records.profile = records.profile || {};
-  records.profile.fuelVehicles = fuelVehicleClass.normalizeFuelVehicles(vehicles);
-  const hub = hubProfile.presentHubProfile(req.user ? auth.getUser(req.user) : null, records);
-  const store = fuelhubStore.ensureFuelhub(records, { hubProfile: hub });
-  persist(req, { reason: "fuelhub-vehicles" });
-  return {
-    fuelVehicles: hub.fuelVehicles,
-    activeFuelVehicle: hub.activeFuelVehicle,
-    hubProfile: hub,
-    truck: store.truck,
-    efficiency: fuelEfficiency.describeEfficiency(store.truck, { driverType: hub.driverType }),
-  };
 }
 
-api.post("/fuelhub/vehicles", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to save a registered fuel vehicle." });
-    return;
-  }
-  try {
-    const records = getRecords(req);
-    const next = fuelVehicleClass.upsertFuelVehicle((records.profile && records.profile.fuelVehicles) || [], req.body || {});
-    res.json(persistFuelVehicles(req, next));
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.put("/fuelhub/vehicles/:id", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to update a registered fuel vehicle." });
-    return;
-  }
-  try {
-    const records = getRecords(req);
-    const next = fuelVehicleClass.upsertFuelVehicle((records.profile && records.profile.fuelVehicles) || [], {
-      ...(req.body || {}),
-      id: req.params.id,
-    });
-    res.json(persistFuelVehicles(req, next));
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.post("/fuelhub/vehicles/:id/activate", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to activate a registered fuel vehicle." });
-    return;
-  }
-  try {
-    const records = getRecords(req);
-    const next = fuelVehicleClass.activateFuelVehicle(
-      (records.profile && records.profile.fuelVehicles) || [],
-      req.params.id
-    );
-    res.json(persistFuelVehicles(req, next));
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.delete("/fuelhub/vehicles/:id", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to remove a registered fuel vehicle." });
-    return;
-  }
-  const records = getRecords(req);
-  const before = (records.profile && records.profile.fuelVehicles) || [];
-  const next = fuelVehicleClass.removeFuelVehicle(before, req.params.id);
-  if (next.length === before.length) {
-    res.status(404).json({ error: "Registered fuel vehicle not found." });
-    return;
-  }
-  res.json(persistFuelVehicles(req, next));
-});
-
-api.post("/fuelhub/cards", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to save a fuel card." });
-    return;
-  }
-  try {
-    const { store, hub } = fuelhubState(req);
-    const payload = { ...(req.body || {}) };
-    if (!payload.company && hub && hub.employer) payload.company = hub.employer;
-    const card = fuelhubStore.upsertCard(store, payload);
-    persist(req, { reason: "fuelhub-card" });
-    res.json({ card, cards: store.cards });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.delete("/fuelhub/cards/:id", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to remove a fuel card." });
-    return;
-  }
-  const { store } = fuelhubState(req);
-  const removed = fuelhubStore.removeCard(store, req.params.id);
-  if (!removed) {
-    res.status(404).json({ error: "Fuel card not found." });
-    return;
-  }
-  persist(req, { reason: "fuelhub-card-delete" });
-  res.json({ ok: true, cards: store.cards });
-});
-
-api.post("/fuelhub/prices/observed", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to log a bowser price." });
-    return;
-  }
-  try {
-    const { store } = fuelhubState(req);
-    const row = fuelhubStore.recordObservedPrice(store, req.body || {});
-    persist(req, { reason: "fuelhub-price" });
-    res.json({
-      observed: row,
-      stations: fuelStations.listStations({ observedPrices: store.observedPrices }),
-    });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.get("/fuelhub/forecast", (req, res) => {
-  const { store } = fuelhubState(req);
-  const q = req.query || {};
-  const hasRoute = Boolean(q.origin || q.destination);
-  const input = hasRoute
-    ? {
-        origin: q.origin,
-        destination: q.destination,
-        via: fuelForecast.splitVia(q.via),
-        refillAt: q.refillAt || q.refuelAt,
-        payloadT: q.payloadT,
-        addedPayloadT: q.addedPayloadT,
-        hours: q.hours,
-        currentFuelL: q.currentFuelL,
-      }
-    : undefined;
-  res.json(fuelForecast.buildFuelForecast({ store, truck: store.truck, input }));
-});
-
-api.post("/fuelhub/plan", (req, res) => {
-  const { store, hub } = fuelhubState(req);
-  const body = req.body || {};
-  const via = fuelForecast.splitVia(body.via);
-  const truck = {
-    ...(body.truck || store.truck || {}),
-    driverType: hub.driverType,
-  };
-  if (body.payloadT != null && body.payloadT !== "") truck.payloadT = body.payloadT;
-  if (body.currentFuelL != null && body.currentFuelL !== "") truck.currentFuelL = body.currentFuelL;
-  const plan = planFuelStops({
-    origin: body.origin,
-    destination: body.destination,
-    via,
-    distanceKm: body.distanceKm,
-    truck,
-    cards: body.cards || store.cards,
-    observedPrices: store.observedPrices,
-  });
-  const forecast = fuelForecast.buildFuelForecast({
-    store,
-    truck,
-    input: {
-      origin: body.origin,
-      destination: body.destination,
-      via,
-      refillAt: body.refillAt || body.refuelAt,
-      payloadT: body.payloadT,
-      addedPayloadT: body.addedPayloadT,
-      hours: body.hours,
-      currentFuelL: body.currentFuelL != null ? body.currentFuelL : truck.currentFuelL,
-    },
-  });
-  plan.forecast = forecast.prediction;
-  fuelhubStore.saveLastPlan(store, {
-    ...fuelDashboard.summarisePlan(plan),
-    forecast: forecast.prediction
-      ? {
-          origin: forecast.prediction.origin,
-          destination: forecast.prediction.destination,
-          via: forecast.prediction.via,
-          refillAt: forecast.prediction.refillAt,
-          payloadT: forecast.prediction.payloadT,
-          addedPayloadT: forecast.prediction.addedPayloadT,
-          distanceKm: forecast.prediction.distanceKm,
-          hours: forecast.prediction.hours,
-          timeFactor: forecast.prediction.timeFactor,
-          litresPerKm: forecast.prediction.averageLitresPerKm,
-          litresPer100km: forecast.prediction.averageLitresPer100km,
-          note: forecast.prediction.note,
-          refillAdvice: forecast.prediction.refillAdvice,
-          hops: (forecast.prediction.hops || []).map((h) => ({
-            from: h.from,
-            to: h.to,
-            distanceKm: h.distanceKm,
-            hours: h.hours,
-            payloadT: h.payloadT,
-            litresPerKm: h.litresPerKm,
-            burnL: h.burnL,
-            fillL: h.fillL,
-            minFillL: h.minFillL,
-            idealFillL: h.idealFillL,
-            refillHere: h.refillHere,
-          })),
-          scenarios: (forecast.prediction.scenarios || []).map((s) => ({
-            id: s.id,
-            name: s.name,
-            note: s.note,
-            litresPerKm: s.litresPerKm,
-            litresPer100km: s.litresPer100km,
-            fillL: s.fillL,
-            costAud: s.costAud,
-          })),
-        }
-      : null,
-  });
-  if (req.user) persist(req, { reason: "fuelhub-plan" });
-  res.json({ plan, lastPlan: store.lastPlan, forecast });
-});
-
-api.post("/fuelhub/trips", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to save a Fuel Hub trip." });
-    return;
-  }
-  try {
-    const { store } = fuelhubState(req);
-    const trip = fuelhubStore.saveTrip(store, req.body || {});
-    persist(req, { reason: "fuelhub-trip" });
-    res.json({ trip, trips: fuelhubStore.snapshot(store).trips });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.post("/fuelhub/track", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to record GPS points." });
-    return;
-  }
-  try {
-    const { store, hub } = fuelhubState(req);
-    const track = fuelhubStore.appendTrack(store, req.body || {});
-    persist(req, { reason: "fuelhub-track" });
-    const efficiency = fuelEfficiency.describeEfficiency(store.truck, {
-      driverType: hub.driverType,
-    });
-    const assessment = fuelAssessment.buildAssessment({ store, hub, efficiency });
-    const remainingKm =
-      assessment.safety && assessment.safety.rangeKm != null
-        ? assessment.safety.rangeKm
-        : efficiency.rangeKm;
-    res.json({
-      track: {
-        id: track.id,
-        km: track.km,
-        startedAt: track.startedAt,
-        updatedAt: track.updatedAt,
-        pointCount: (track.points || []).length,
-      },
-      remainingKm: Math.round(Number(remainingKm) * 10) / 10,
-      efficiency,
-      assessment,
-    });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.delete("/fuelhub/track", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to reset GPS tracking." });
-    return;
-  }
-  const { store } = fuelhubState(req);
-  store.activeTrack = null;
-  persist(req, { reason: "fuelhub-track-reset" });
-  res.json({ ok: true });
-});
-
-function fuelReceiptPayload(store) {
-  return {
-    employerContacts: (store.employerContacts || []).map(fuelReceipts.presentContact),
-    fuelReceipts: (store.fuelReceipts || []).map(fuelReceipts.presentReceipt),
-    confirmMs: fuelReceipts.CONFIRM_MS,
-  };
-}
-
-api.post("/fuelhub/contacts", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to save an employer contact." });
-    return;
-  }
-  try {
-    const { store } = fuelhubState(req);
-    const contact = fuelReceipts.upsertContact(store, req.body || {});
-    persist(req, { reason: "fuelhub-contact" });
-    res.json({ contact: fuelReceipts.presentContact(contact), ...fuelReceiptPayload(store) });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.delete("/fuelhub/contacts/:id", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to remove an employer contact." });
-    return;
-  }
-  const { store } = fuelhubState(req);
-  const removed = fuelReceipts.removeContact(store, req.params.id);
-  if (!removed) {
-    res.status(404).json({ error: "Contact not found." });
-    return;
-  }
-  persist(req, { reason: "fuelhub-contact-delete" });
-  res.json({ ok: true, ...fuelReceiptPayload(store) });
-});
-
-api.post("/fuelhub/receipts/scan", optionalScanMultipart, async (req, res) => {
-  try {
-    if (!req.user) {
-      res.status(401).json({ error: "Sign in to scan a fuel receipt." });
-      return;
-    }
-    if (!assertCanUpload(req, res)) return;
-    const { imageBase64, mimeType, filename } = normalizeScanUpload(req);
-    if (!imageBase64) {
-      res.status(400).json({ error: "Missing image data." });
-      return;
-    }
-    if (isPdfIsolateStub(imageBase64)) {
-      res.status(400).json({
-        error: "That PDF did not upload — the original file was not saved. Try again.",
-        code: "PDF_STUB",
-      });
-      return;
-    }
-    const vision = visionForScan(req);
-    const ocrResult = await extractReceiptData(vision.client, imageBase64, mimeType, filename, {
-      purpose: "expense",
-      visionMode: vision.mode,
-    });
-    applyAbnEntityPairing(ocrResult, "expense");
-    applyResolvedDocumentDate(ocrResult, "expense", null);
-    const { store } = fuelhubState(req);
-    const receipt = fuelReceipts.createFromScan(store, {
-      ocr: ocrResult,
-      filename: filename || "fuel-receipt.jpg",
-      mimeType: mimeType || "image/jpeg",
-      dataUrl: imageBase64,
-    });
-    persist(req, { reason: "fuelhub-receipt-scan" });
-    res.json({
-      receipt: fuelReceipts.presentReceipt(receipt),
-      ocr: {
-        vendor: ocrResult.vendor || "",
-        entity: ocrResult.entity || "",
-        date: ocrResult.date || "",
-        amount: ocrResult.amount || null,
-        preview: String(ocrResult.rawTextPreview || ocrResult.rawText || "").slice(0, 400),
-      },
-      ...fuelReceiptPayload(store),
-    });
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || "Could not scan fuel receipt." });
-  }
-});
-
-api.post("/fuelhub/receipts/:id/confirm", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to confirm a fuel receipt." });
-    return;
-  }
-  try {
-    const { store } = fuelhubState(req);
-    const receipt = fuelReceipts.confirmDetails(store, req.params.id, req.body || {});
-    persist(req, { reason: "fuelhub-receipt-confirm" });
-    res.json({ receipt: fuelReceipts.presentReceipt(receipt), ...fuelReceiptPayload(store) });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.post("/fuelhub/receipts/:id/nominate", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to nominate an employer." });
-    return;
-  }
-  try {
-    const { store } = fuelhubState(req);
-    const body = req.body || {};
-    let contactRaw = body;
-    if (body.contactId) {
-      const existing = (store.employerContacts || []).find((c) => c.id === body.contactId);
-      if (!existing) {
-        res.status(404).json({ error: "Saved contact not found." });
-        return;
-      }
-      contactRaw = existing;
-    }
-    const result = fuelReceipts.nominate(store, req.params.id, contactRaw);
-    persist(req, { reason: "fuelhub-receipt-nominate" });
-    res.json({
-      receipt: fuelReceipts.presentReceipt(result.receipt),
-      contact: fuelReceipts.presentContact(result.contact),
-      ...fuelReceiptPayload(store),
-    });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.post("/fuelhub/receipts/:id/send", async (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to send a fuel receipt." });
-    return;
-  }
-  try {
-    const { store, hub } = fuelhubState(req);
-    const row = fuelReceipts.findReceipt(store, req.params.id);
-    fuelReceipts.assertSendable(row, { force: Boolean((req.body || {}).force) });
-    const contact =
-      (store.employerContacts || []).find((c) => c.id === row.contactId) || {
-        name: row.contactName,
-        email: row.contactEmail,
-        company: row.contactCompany,
-      };
-    const account = auth.getUser(req.user) || {};
-    const report = fuelReceipts.buildReport({
-      receipt: row,
-      contact,
-      hub,
-      username: req.user,
-    });
-    const attachments = [];
-    const abs = fuelReceipts.receiptImageAbsPath(row.imagePath);
-    if (abs && fs.existsSync(abs)) {
-      attachments.push({
-        filename: row.filename || path.basename(abs),
-        content: fs.readFileSync(abs),
-        contentType: row.mimeType || "image/jpeg",
-      });
-    }
-    let mailResult = await mail.sendMail({
-      to: row.contactEmail,
-      subject: report.subject,
-      text: report.text,
-      html: report.html,
-      replyTo: account.email || undefined,
-      attachments,
-    });
-    if (mailResult && mailResult.preview && !mailResult.sent) {
-      mailResult = { sent: true, channel: "dev", preview: true };
-    }
-    const receipt = fuelReceipts.markSent(store, row.id, mailResult);
-    persist(req, { reason: "fuelhub-receipt-send" });
-    res.json({
-      receipt: fuelReceipts.presentReceipt(receipt),
-      mail: receipt.mail,
-      ...fuelReceiptPayload(store),
-    });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message, remainingMs: err.remainingMs });
-  }
-});
-
-api.post("/fuelhub/receipts/:id/cancel", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to cancel a fuel receipt." });
-    return;
-  }
-  try {
-    const { store } = fuelhubState(req);
-    const receipt = fuelReceipts.cancelReceipt(store, req.params.id);
-    persist(req, { reason: "fuelhub-receipt-cancel" });
-    res.json({ receipt: fuelReceipts.presentReceipt(receipt), ...fuelReceiptPayload(store) });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.get("/fuelhub/receipts/:id/file", (req, res) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Sign in to view a fuel receipt." });
-    return;
-  }
-  const { store } = fuelhubState(req);
-  const row = fuelReceipts.findReceipt(store, req.params.id);
-  const abs = row && fuelReceipts.receiptImageAbsPath(row.imagePath);
-  if (!abs || !fs.existsSync(abs)) {
-    res.status(404).json({ error: "Receipt image not found." });
-    return;
-  }
-  res.setHeader("Content-Type", row.mimeType || "image/jpeg");
-  res.sendFile(abs);
-});
+api.all("/fuelhub", fuelhubGone);
+api.all("/fuelhub/*", fuelhubGone);
 
 // --- Primary-mod admin ---------------------------------------------------
 function requireAdmin(req, res) {
@@ -2103,11 +1477,6 @@ function userRecordsSummary(username, req) {
       expenses: (records.expenses || []).length,
       income: (records.income || []).length,
       receipts: (records.receipts || []).length,
-      fuelCards: Array.isArray(records.fuelhub?.cards) ? records.fuelhub.cards.length : 0,
-      fuelTrips: Array.isArray(records.fuelhub?.trips) ? records.fuelhub.trips.length : 0,
-      fuelReceipts: Array.isArray(records.fuelhub?.fuelReceipts)
-        ? records.fuelhub.fuelReceipts.length
-        : 0,
     },
     totals: {
       financialYear: fy,
@@ -2190,9 +1559,6 @@ api.get("/admin/users/:username", (req, res) => {
   const deletedIncome = (records.income || []).filter((i) => isDeleted(i));
 
   const targetRecord = auth.getUserRecord(target.username);
-  const hub = productOf(req) === "suite" ? null : hubProfile.presentHubProfile(target, records);
-  const fuelStore =
-    productOf(req) === "suite" ? null : fuelhubStore.ensureFuelhub(records, { hubProfile: hub });
   res.json({
     user: target,
     account: adminAssist.adminAccountStatus(target.username),
@@ -2203,7 +1569,6 @@ api.get("/admin/users/:username", (req, res) => {
     deletedExpenses,
     deletedIncome,
     receipts,
-    fuelhub: fuelStore ? fuelhubStore.snapshot(fuelStore) : null,
     carTrips: (() => {
       carTrips.ensureCarTrips(records);
       return includeDeleted
@@ -2461,8 +1826,6 @@ api.put("/admin/users/:username/profile", (req, res) => {
     loaded.records,
     hubProfile.applyProfileVehicleFields(body, loaded.records.profile || {})
   );
-  const hub = hubProfile.presentHubProfile(auth.getUser(req.params.username), loaded.records);
-  fuelhubStore.ensureFuelhub(loaded.records, { hubProfile: hub });
   persistTarget(loaded, { reason: "admin-edit-profile", actor: sessionUsername(req) });
   res.json({ ok: true, profile });
 });
@@ -2676,190 +2039,8 @@ api.delete("/admin/users/:username/receipts/:id", (req, res) => {
   res.json({ ok: true, id: req.params.id });
 });
 
-api.put("/admin/users/:username/fuelhub/truck", (req, res) => {
-  const ctx = adminTargetFuelhub(req, res);
-  if (!ctx) return;
-  try {
-    const truck = fuelhubStore.saveTruck(
-      ctx.store,
-      { ...(req.body || {}), driverType: ctx.hub.driverType },
-      { hubProfile: ctx.hub }
-    );
-    persistTarget(ctx.loaded, { reason: "admin-fuelhub-truck", actor: sessionUsername(req) });
-    res.json({ ok: true, truck, fuelhub: adminFuelhubPayload(ctx.store) });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.post("/admin/users/:username/fuelhub/cards", (req, res) => {
-  const ctx = adminTargetFuelhub(req, res);
-  if (!ctx) return;
-  try {
-    const card = fuelhubStore.upsertCard(ctx.store, req.body || {});
-    persistTarget(ctx.loaded, { reason: "admin-fuelhub-card", actor: sessionUsername(req) });
-    res.json({ ok: true, card, fuelhub: adminFuelhubPayload(ctx.store) });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.delete("/admin/users/:username/fuelhub/cards/:id", (req, res) => {
-  const ctx = adminTargetFuelhub(req, res);
-  if (!ctx) return;
-  const removed = fuelhubStore.removeCard(ctx.store, req.params.id);
-  if (!removed) {
-    res.status(404).json({ error: "Fuel card not found." });
-    return;
-  }
-  persistTarget(ctx.loaded, { reason: "admin-fuelhub-card-delete", actor: sessionUsername(req) });
-  res.json({ ok: true, fuelhub: adminFuelhubPayload(ctx.store) });
-});
-
-api.post("/admin/users/:username/fuelhub/trips", (req, res) => {
-  const ctx = adminTargetFuelhub(req, res);
-  if (!ctx) return;
-  try {
-    const trip = fuelhubStore.saveTrip(ctx.store, req.body || {});
-    persistTarget(ctx.loaded, { reason: "admin-fuelhub-trip", actor: sessionUsername(req) });
-    res.json({ ok: true, trip, fuelhub: adminFuelhubPayload(ctx.store) });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.delete("/admin/users/:username/fuelhub/trips/:id", (req, res) => {
-  const ctx = adminTargetFuelhub(req, res);
-  if (!ctx) return;
-  const removed = fuelhubStore.removeTrip(ctx.store, req.params.id);
-  if (!removed) {
-    res.status(404).json({ error: "Trip not found." });
-    return;
-  }
-  persistTarget(ctx.loaded, { reason: "admin-fuelhub-trip-delete", actor: sessionUsername(req) });
-  res.json({ ok: true, fuelhub: adminFuelhubPayload(ctx.store) });
-});
-
-api.post("/admin/users/:username/fuelhub/contacts", (req, res) => {
-  const ctx = adminTargetFuelhub(req, res);
-  if (!ctx) return;
-  try {
-    const contact = fuelReceipts.upsertContact(ctx.store, req.body || {});
-    persistTarget(ctx.loaded, { reason: "admin-fuelhub-contact", actor: sessionUsername(req) });
-    res.json({
-      ok: true,
-      contact: fuelReceipts.presentContact(contact),
-      fuelhub: adminFuelhubPayload(ctx.store),
-    });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.delete("/admin/users/:username/fuelhub/contacts/:id", (req, res) => {
-  const ctx = adminTargetFuelhub(req, res);
-  if (!ctx) return;
-  const removed = fuelReceipts.removeContact(ctx.store, req.params.id);
-  if (!removed) {
-    res.status(404).json({ error: "Contact not found." });
-    return;
-  }
-  persistTarget(ctx.loaded, { reason: "admin-fuelhub-contact-delete", actor: sessionUsername(req) });
-  res.json({ ok: true, fuelhub: adminFuelhubPayload(ctx.store) });
-});
-
-api.post("/admin/users/:username/fuelhub/receipts", (req, res) => {
-  const ctx = adminTargetFuelhub(req, res);
-  if (!ctx) return;
-  try {
-    const body = req.body || {};
-    const amount = Number(body.amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      res.status(400).json({ error: "Fuel receipt needs a dollar amount." });
-      return;
-    }
-    const row = fuelReceipts.createFromScan(ctx.store, {
-      ocr: {
-        vendor: body.vendor,
-        date: body.date,
-        amount,
-        notes: body.notes,
-        rawText: body.litres ? `${body.litres} L` : "",
-      },
-      filename: body.filename || "admin-fuel-receipt",
-    });
-    const confirmed = fuelReceipts.confirmDetails(ctx.store, row.id, {
-      vendor: body.vendor,
-      date: body.date,
-      amount,
-      litres: body.litres,
-      site: body.site || body.vendor,
-      notes: body.notes,
-    });
-    persistTarget(ctx.loaded, { reason: "admin-fuelhub-receipt", actor: sessionUsername(req) });
-    res.status(201).json({
-      ok: true,
-      receipt: fuelReceipts.presentReceipt(confirmed),
-      fuelhub: adminFuelhubPayload(ctx.store),
-    });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.delete("/admin/users/:username/fuelhub/receipts/:id", (req, res) => {
-  const ctx = adminTargetFuelhub(req, res);
-  if (!ctx) return;
-  const removed = fuelReceipts.removeReceipt(ctx.store, req.params.id);
-  if (!removed) {
-    res.status(404).json({ error: "Fuel receipt not found." });
-    return;
-  }
-  persistTarget(ctx.loaded, { reason: "admin-fuelhub-receipt-delete", actor: sessionUsername(req) });
-  res.json({ ok: true, fuelhub: adminFuelhubPayload(ctx.store) });
-});
-
-api.get("/admin/users/:username/fuelhub/receipts/:id/file", (req, res) => {
-  const ctx = adminTargetFuelhub(req, res);
-  if (!ctx) return;
-  const row = fuelReceipts.findReceipt(ctx.store, req.params.id);
-  const abs = row && fuelReceipts.receiptImageAbsPath(row.imagePath);
-  if (!abs || !fs.existsSync(abs)) {
-    res.status(404).json({ error: "Fuel receipt file not found." });
-    return;
-  }
-  res.setHeader("Content-Type", row.mimeType || "application/octet-stream");
-  if (req.query.download) {
-    const downloadName = String(row.filename || "fuel-receipt").replace(/"/g, "");
-    res.setHeader("Content-Disposition", `attachment; filename="${downloadName}"`);
-  }
-  res.sendFile(path.resolve(abs));
-});
-
-api.post("/admin/users/:username/fuelhub/prices", (req, res) => {
-  const ctx = adminTargetFuelhub(req, res);
-  if (!ctx) return;
-  try {
-    const row = fuelhubStore.recordObservedPrice(ctx.store, req.body || {});
-    persistTarget(ctx.loaded, { reason: "admin-fuelhub-price", actor: sessionUsername(req) });
-    res.json({ ok: true, price: row, fuelhub: adminFuelhubPayload(ctx.store) });
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message });
-  }
-});
-
-api.delete("/admin/users/:username/fuelhub/prices/:stationId", (req, res) => {
-  const ctx = adminTargetFuelhub(req, res);
-  if (!ctx) return;
-  const removed = fuelhubStore.removeObservedPrice(ctx.store, req.params.stationId);
-  if (!removed) {
-    res.status(404).json({ error: "Observed price not found." });
-    return;
-  }
-  persistTarget(ctx.loaded, { reason: "admin-fuelhub-price-delete", actor: sessionUsername(req) });
-  res.json({ ok: true, fuelhub: adminFuelhubPayload(ctx.store) });
-});
-
+api.all("/admin/users/:username/fuelhub", fuelhubGone);
+api.all("/admin/users/:username/fuelhub/*", fuelhubGone);
 
 // --- Admin: car trips (ATO D1) -------------------------------------------
 api.post("/admin/users/:username/car-trips", (req, res) => {
@@ -3254,14 +2435,9 @@ api.put("/profile", (req, res) => {
   if (Object.prototype.hasOwnProperty.call(body, "carClaimMethod")) {
     body.carClaimMethod = carTrips.normalizeMethod(body.carClaimMethod);
   }
-  // Registered fuel-class vehicles (Fuel Hub) — not ATO work cars.
-  if (Object.prototype.hasOwnProperty.call(body, "fuelVehicles")) {
-    body.fuelVehicles = fuelVehicleClass.normalizeFuelVehicles(body.fuelVehicles);
-  }
   const merged = hubProfile.applyProfileVehicleFields(body, records.profile || {});
   const profile = storage.updateProfile(records, merged);
   const hub = hubProfile.presentHubProfile(req.user ? auth.getUser(req.user) : null, records);
-  fuelhubStore.ensureFuelhub(records, { hubProfile: hub });
   persist(req);
   res.json({ profile, hubProfile: hub });
 });
@@ -5977,6 +5153,9 @@ if (suite.isStandaloneSuite()) {
     res.redirect(302, `/suite${rest}`);
   });
 } else {
+  app.get(["/haulage/fuelhub", "/haulage/fuelhub/"], (_req, res) => {
+    res.redirect(302, "/haulage/");
+  });
   app.use("/haulage", appShellStatic(PUBLIC_DIR));
   app.get("/haulage", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -6043,7 +5222,7 @@ function bootListen() {
       console.log(`Go Taxation Suite (standalone) running at http://localhost:${PORT}/suite/`);
     } else {
       console.log(`Driver Hub overview at http://localhost:${PORT}/`);
-      console.log(`Driver Hub / Taxation Hub / Fuel Hub running at http://localhost:${PORT}/haulage/`);
+      console.log(`Driver Hub / Taxation Hub running at http://localhost:${PORT}/haulage/`);
       console.log(`Go Taxation Suite (general ATO) running at http://localhost:${PORT}/suite/`);
     }
     if (admin) console.log(`Primary mod: ${admin.username} (admin panel on Profile tab)`);
