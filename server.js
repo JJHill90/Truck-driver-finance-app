@@ -2206,7 +2206,7 @@ api.delete("/admin/users/:username", async (req, res) => {
 api.get("/admin/support-messages", (req, res) => {
   if (!requireAdmin(req, res)) return;
   res.json({
-    email: support.supportInbox(),
+    email: support.supportInbox(productOf(req)),
     mailConfigured: mail.mailConfigured(),
     channels: {
       smtp: mail.smtpConfigured(),
@@ -4816,7 +4816,7 @@ api.post("/companion/ask", (req, res) => {
   const fy = req.body && req.body.financialYear;
   const result = taxCompanion.answerQuestion(question, {
     product: req.product,
-    email: support.supportInbox(),
+    email: support.supportInbox(productOf(req)),
     financialYear: typeof fy === "string" ? fy : undefined,
   });
   res.json(result);
@@ -4825,7 +4825,7 @@ api.post("/companion/ask", (req, res) => {
 api.get("/support/info", (req, res) => {
   const ent = req.user ? resolveReqEntitlements(req) : null;
   res.json({
-    email: support.supportInbox(),
+    email: support.supportInbox(productOf(req)),
     mailConfigured: mail.mailConfigured(),
     priority: Boolean(ent && ent.canPrioritySupport),
     channels: {
@@ -4914,7 +4914,7 @@ api.post("/support/chat", (req, res) => {
   const result = supportChat.answerQuestion(message, {
     product: productOf(req),
     financialYear: fy,
-    supportEmail: support.supportInbox(),
+    supportEmail: support.supportInbox(productOf(req)),
   });
   if (!result.ok) {
     res.status(400).json(result);
@@ -5060,7 +5060,10 @@ app.use(
   express.static(WELCOME_HUB_SHOTS_DIR, { index: false, fallthrough: false, maxAge: "7d" })
 );
 app.get(["/welcome-suite", "/welcome-suite.html"], sendWelcomePage("suite"));
-app.get(["/welcome-driverhub", "/welcome-driverhub.html"], sendWelcomePage("haulage"));
+app.get(["/welcome-driverhub", "/welcome-driverhub.html"], (_req, res) => {
+  res.redirect(301, "/welcome-gotaxationhub");
+});
+app.get(["/welcome-gotaxationhub", "/welcome-gotaxationhub.html"], sendWelcomePage("haulage"));
 app.get(["/welcome-taxationhub", "/welcome-taxationhub.html"], sendWelcomePage("taxationhub"));
 app.get("/welcome/taxhub-shots/:name", (req, res) => {
   const name = String(req.params.name || "");
@@ -5076,7 +5079,10 @@ app.get(["/about", "/about.html"], (_req, res) => {
   res.redirect(302, "/#about");
 });
 app.get(["/welcome-support-suite"], sendWelcomeSupport("suite"));
-app.get(["/welcome-support-driverhub"], sendWelcomeSupport("haulage"));
+app.get(["/welcome-support-driverhub"], (_req, res) => {
+  res.redirect(301, "/welcome-support-gotaxationhub");
+});
+app.get(["/welcome-support-gotaxationhub"], sendWelcomeSupport("haulage"));
 app.get(["/welcome-support-taxationhub"], sendWelcomeSupport("taxationhub"));
 app.get(["/privacy-taxationhub", "/privacy-taxationhub.html"], sendLegalPage("privacy-taxationhub.html"));
 app.get(["/terms-taxationhub", "/terms-taxationhub.html"], sendLegalPage("terms-taxationhub.html"));

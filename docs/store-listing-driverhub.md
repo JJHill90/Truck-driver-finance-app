@@ -12,11 +12,11 @@ Compile **only** this listing:
 | Terms (public, no login) | `https://gotaxationhub.com/terms` |
 | Support | `https://gotaxationhub.com/support` |
 | Native project | `mobile/` |
-| Support email | `support@godriverhub.com` |
+| Support email | `support@gotaxationhub.com` |
 
 Do not submit Go Taxation Suite (`com.gotaxation.suite` / `mobile-suite/`) from this pack.
 
-The Play package must load **`https://gotaxationhub.com/haulage/`** (GoTaxation Hub login + Taxation Hub) — the same “go straight to the service” pattern as Suite’s `/suite/`. Do **not** point the WebView at `https://gotaxationhub.com/` (marketing homepage), and do **not** use `www.gotaxation.com.au` (that host does not exist). `www.gotaxationhub.com` only redirects to the apex. `godriverhub.com/haulage/` stays available for already-installed builds. This source tree is **versionCode 6 / `1.0.5`**. It opens the apex `/haulage/` directly (`curl -sI https://gotaxationhub.com/haulage/` is 200; see `docs/custom-domain-taxationhub.md`). Play Console privacy and terms use `https://gotaxationhub.com/privacy` and `https://gotaxationhub.com/terms`. The same pages are also inside the app at `/haulage/privacy` and `/haulage/terms`. In the WebView, a tap on `/privacy`, `/terms`, or `/support` is sent to those `/haulage/…` pages so the marketing site stays in the browser.
+The Play package must load **`https://gotaxationhub.com/haulage/`** (GoTaxation Hub login + Taxation Hub) — the same “go straight to the service” pattern as Suite’s `/suite/`. Do **not** point the WebView at `https://gotaxationhub.com/` (marketing homepage), and do **not** use `www.gotaxation.com.au` (that host does not exist). `www.gotaxationhub.com` only redirects to the apex. Already-installed builds keep opening `/haulage/` on the legacy host. This source tree is **versionCode 6 / `1.0.5`**. It opens the apex `/haulage/` directly (`curl -sI https://gotaxationhub.com/haulage/` is 200; see `docs/custom-domain-taxationhub.md`). Play Console privacy and terms use `https://gotaxationhub.com/privacy` and `https://gotaxationhub.com/terms`. The same pages are also inside the app at `/haulage/privacy` and `/haulage/terms`. In the WebView, a tap on `/privacy`, `/terms`, or `/support` is sent to those `/haulage/…` pages so the marketing site stays in the browser.
 
 Build GoTaxation Hub from this repo’s **`mobile/`** folder (`com.haulagefinance.app`). Do not open the Suite Android Studio project (`mobile-suite/` or a local `comgotaxationsuite` tree).
 
@@ -73,7 +73,7 @@ Then in Play Console for `com.haulagefinance.app`:
 7. Store listing: copy below. Screenshots: `mobile/store/screenshots/play-1080x1920/`. Feature graphic: `mobile/store/feature-graphic-1024x500.png`. High-res icon: `mobile/store/icon-play-512.png`. Marketing URL: `https://gotaxationhub.com/`
 8. After the listing is live, set `DRIVERHUB_PLAY_STORE_URL` on `haulage-finance` so the overview Play button goes live.
 9. Category: **Business** or **Finance**
-10. Contact: `support@godriverhub.com` and `https://gotaxationhub.com/support`
+10. Contact: `support@gotaxationhub.com` and `https://gotaxationhub.com/support`
 
 Play does **not** get a Stripe/IAP product. This build is a login WebView. Subscriptions stay on the website.
 
@@ -96,7 +96,7 @@ Opens GoTaxation Hub at https://gotaxationhub.com/haulage/. Receipt totals updat
 
 ## App Links
 
-GoTaxation Hub does not use Android App Links. The manifest has only the launcher intent filter (no `VIEW` / `autoVerify` host). `https://godriverhub.com/.well-known/assetlinks.json` returns 200 and names **Go Taxation Suite** (`com.gotaxation.suite`), because the shared Express app serves that file. Do not paste that package or fingerprint into the GoTaxation Hub Play listing, and do not add an App Link filter in this release.
+GoTaxation Hub does not use Android App Links. The manifest has only the launcher intent filter (no `VIEW` / `autoVerify` host). `https://gotaxationhub.com/.well-known/assetlinks.json` returns 200 and names **Go Taxation Suite** (`com.gotaxation.suite`), because the shared Express app serves that file. Do not paste that package or fingerprint into the GoTaxation Hub Play listing, and do not add an App Link filter in this release.
 
 ## Listing copy (paste)
 
@@ -124,7 +124,7 @@ Free: 15 uploads a month and one on-screen EOFY report. Taxation Hub Pro ($5/mon
 
 Camera and photos are used only when you choose to photograph a receipt or payslip. You can upload a file instead.
 
-Delete your account any time: Profile → Delete account (type DELETE and your password), or email support@godriverhub.com.
+Delete your account any time: Profile → Delete account (type DELETE and your password), or email support@gotaxationhub.com.
 
 Support: https://gotaxationhub.com/support
 Privacy: https://gotaxationhub.com/privacy
@@ -154,7 +154,7 @@ On **haulage-finance** in Render set:
 
 - `HUB_REVIEWER_USERNAME` — e.g. `hub.reviewer`
 - `HUB_REVIEWER_PASSWORD` — a strong password you choose (never commit it)
-- `HUB_REVIEWER_EMAIL` — optional; defaults to `support+reviewer@godriverhub.com`
+- `HUB_REVIEWER_EMAIL` — optional; defaults to `support+reviewer@gotaxationhub.com`
 
 The next boot creates a non-admin complimentary Pro+ profile with a small truck-driver sample ledger. It does not reset an existing password.
 

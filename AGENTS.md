@@ -21,7 +21,7 @@ Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
 - Single service. Start with `npm start` (or `npm run dev` for `node --watch`).
   Listens on port `3000` bound to `0.0.0.0`. Root **`http://localhost:3000/`**
   is a public overview (screenshots + “open the app” + App Store / Play
-  placeholders). The Driver Hub app is at
+  placeholders). The GoTaxation Hub app is at
   **`http://localhost:3000/haulage/`**. `PORT` overrides the port.
   **Go Taxation Suite** (general PAYG / sole trader / partnership tax, same
   tabs as Taxation Hub) is at **`http://localhost:3000/suite/`** (overview
@@ -30,16 +30,16 @@ Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
   A dedicated Render host sets `APP_PRODUCT=suite` (service `go-taxation-suite`
   in `render.yaml`, disk `gotax-data`): `/` is the Suite overview, `/haulage`
   redirects to `/suite/`, every `/api/haulage` request uses the general ATO
-  engine, and accounts stay on that service’s own disk — not the Driver Hub
+  engine, and accounts stay on that service’s own disk — not the GoTaxation Hub
   `haulage-data` disk. Official public hosts (HTTPS, not `http://`):
-  **`https://godriverhub.com/`** on `haulage-finance` (`/`, `/privacy`,
+  **`https://gotaxationhub.com/`** on `haulage-finance` (`/`, `/privacy`,
   `/terms`, `/support`, `/haulage/` app — see `docs/custom-domain-driverhub.md`);
   **`https://gotaxationsuite.com/`** on `go-taxation-suite` (`/`, `/privacy`,
   `/terms`, `/support`, `/suite/` app — see `docs/custom-domain.md`). Do not
   attach the Hub domain to Suite or the Suite domain to Hub. GoTaxation Hub Play
   WebView loads `https://gotaxationhub.com/haulage/` (the app). The apex is
-  canonical; `www.gotaxationhub.com` only redirects to it. `godriverhub.com/haulage/`
-  stays available during the transition for existing installed apps and Render.
+  canonical; `www.gotaxationhub.com` only redirects to it. Already-installed
+  apps keep opening `/haulage/` through silent legacy host routing.
   Do not point the WebView at `https://gotaxationhub.com/` (marketing homepage).
   Do not set Capacitor `server.url`
   (see `docs/store-listing-driverhub.md`). Keep Suite Play on the onrender
@@ -57,33 +57,33 @@ Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
   (see `docs/cpanel-site.md`) — does not replace the Render official host.
   When Play / App Store listings exist, set `SUITE_PLAY_STORE_URL` /
   `SUITE_APP_STORE_URL` (Suite host) or `DRIVERHUB_PLAY_STORE_URL` /
-  `DRIVERHUB_APP_STORE_URL` (Driver Hub host); until then the buttons stay
+  `DRIVERHUB_APP_STORE_URL` (GoTaxation Hub host); until then the buttons stay
   “Coming soon”.
 - **Go Taxation Hub marketing site.** `https://gotaxationhub.com/` (apex
   canonical; `www` 301s once to the apex) is the primary GoTaxation Hub host:
   public pages at `/`, `/support`, `/privacy`, `/terms` and the signed-in app
   at `/haulage/`. Host-routed on the same Express app, not a third service
-  and not on `go-taxation-suite`. Same overview layout as godriverhub.com
+  and not on `go-taxation-suite`. Same overview layout as the Hub host
   without a second picker app. Copy names **GoTaxation Hub** and **The
   Driver's Tax App** (receipt scanning, expense ledger, GST tracking, ATO
   EOFY tax summaries). Buttons say Open GoTaxation Hub and go to
   `https://gotaxationhub.com/haulage/`.
-  `godriverhub.com` keeps serving `/haulage/` during the transition.
-  Do not change `APP_BASE_URL` (stays `https://godriverhub.com`). See
+  Legacy host routing stays silent for already-installed apps.
+  Do not change `APP_BASE_URL` (stays `https://gotaxationhub.com`). See
   `docs/custom-domain-taxationhub.md`.
 - **CORS (Play / iOS).** Same-origin web needs no CORS. For cross-origin store
   shells, set `CORS_ORIGINS` (comma-separated) and/or `CORS_ALLOW_CAPACITOR=1`
   (`lib/cors.js`). Allowlisted origins get credentialed ACAO headers; session
   cookies use `SameSite=None; Secure` on those cross-origin requests. Do not
   use `*` with cookies.
-- **Driver Hub gate.** `#title-screen` is the Driver Hub login. After `/auth/me`
+- **GoTaxation Hub gate.** `#title-screen` is the GoTaxation Hub login. After `/auth/me`
   has a user, Taxation Hub unlocks `.app-shell` (sidebar brand **TaxationHub**).
   Legacy `localStorage.driverhub-selected-app` values `financehub` and `fuelhub`
   migrate to `taxationhub`. `body.auth-locked` hides the shell. Logout clears
-  the selected app and returns to Driver Hub login. Brand wordmarks use Saira
+  the selected app and returns to GoTaxation Hub login. Brand wordmarks use Saira
   Condensed with a sky Hub accent (navy/amber UI palette). Old `/haulage/fuelhub`
   bookmarks redirect to `/haulage/`. `/api/haulage/fuelhub*` returns 410.
-- **Shared Driver Hub profile:** one login and `records.profile` (name, employer,
+- **Shared GoTaxation Hub profile:** one login and `records.profile` (name, employer,
   licence class, driver type, salary, **work vehicle**) is used by Taxation Hub
   via `GET /hub/profile` / `lib/hub-profile.js`. Work vehicle (rigid / semi /
   B-double / road train) stays on the profile for EOFY and accountant papers.
@@ -226,7 +226,7 @@ Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
   prefers gross). On-disk files stay UUID-named under `data/receipts/`; the
   label is `receipt.filename` (downloads, share, gallery title).
 - **Hosted multi-user (Render):** accounts live under `data/` on a **persistent
-  disk** (`render.yaml` → `haulage-data` for Driver Hub, `gotax-data` for Go
+  disk** (`render.yaml` → `haulage-data` for GoTaxation Hub, `gotax-data` for Go
   Taxation Suite, both mounted at `/opt/render/project/src/data`).
   Without that disk, every deploy wipes users — the admin list then only shows
   the primary mod. Drivers must register on the **same hosted URL**; local
@@ -387,10 +387,10 @@ Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
  `data/support-messages.json`. Delivery order in `lib/mail.js`: **SMTP**
  (`SMTP_HOST` + `MAIL_FROM` + usually `SMTP_USER`/`SMTP_PASS`) → **Resend**
  (`RESEND_API_KEY`). On success the developer inbox
- (`SUPPORT_EMAIL` / `support@godriverhub.com`) gets the enquiry and the user
+ (`SUPPORT_EMAIL` / `support@gotaxationhub.com`) gets the enquiry and the user
  gets a confirmation email. If neither channel is configured, the server
  still saves the request and tries **FormSubmit** from the server
- (`support@godriverhub.com`). Drivers never see a FormSubmit activation
+ (`support@gotaxationhub.com`). Drivers never see a FormSubmit activation
  prompt — the Support tab always confirms the request was received and offers
  a mailto copy. Help blurbs live in
  `public/enhancements.js`. A general **Disclaimer** box at the bottom of
@@ -399,15 +399,15 @@ Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
 - **Freemium / Pro.** Free plan: **15 uploads/month**
   (scans + manual receipts) + **1 on-screen EOFY report** (live `/summary` +
   `/report` in the app). Pro: unlimited uploads, PDF + JSON accountant
-  export, forecast. Driver Hub / Taxation Hub Pro is **$5/mo or $60/yr**;
-  Go Taxation Suite Pro is **$10/mo or $110/yr** (do not reuse the Driver Hub
+  export, forecast. GoTaxation Hub / Taxation Hub Pro is **$5/mo or $60/yr**;
+  Go Taxation Suite Pro is **$10/mo or $110/yr** (do not reuse the GoTaxation Hub
   Stripe Price ids). **New profiles start on Free** (self-register or
   admin-created). They pay for **Pro** via Profile → Plan → **Upgrade to Pro**
   (Stripe Checkout: monthly or yearly), or the primary mod grants complimentary
   **Pro+** (`planGrant: pro_plus`) — same entitlements as paid Pro, different
   badge. A leftover `proTrialEndsAt` from older signups is still honoured until
   it expires. A **Free / Pro / Pro+** badge shows under Taxation Hub in the
-  sidebar and on the Driver Hub app picker. Paid Pro users can **Cancel
+  sidebar and on the GoTaxation Hub app picker. Paid Pro users can **Cancel
   subscription** (`POST /billing/cancel`) to stop renewal while keeping Pro
   until `currentPeriodEnd`, or **Keep Pro renewing** (`POST /billing/resume`);
   Manage billing still opens the Stripe Customer Portal. Free users get
@@ -441,7 +441,7 @@ Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
  `Version .1`…`Version .50`; next → `Version 1.00`, then `1.01`…`1.50`,
  then rounds to `2.00`, then `2.01`…`2.50` → `3.00`, and so on (after 1.00
  each major includes minors `.00`–`.50` before the next whole number).
- Driver Hub public patch notes are `/patch-notes` (`lib/patch-notes.js`),
+ GoTaxation Hub public patch notes are `/patch-notes` (`lib/patch-notes.js`),
  Hub host and localhost only — not Suite, not gotaxationhub.com. When a
- Driver Hub change bumps `HAULAGE_PR_NUMBER`, append one entry there with
+ GoTaxation Hub change bumps `HAULAGE_PR_NUMBER`, append one entry there with
  that version label. See `docs/custom-domain-driverhub.md`.

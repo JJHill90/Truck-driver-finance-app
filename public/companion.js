@@ -12,6 +12,10 @@
     return Boolean(document.body && document.body.classList.contains("gotax-suite"));
   }
 
+  function supportEmail() {
+    return "support@gotaxationhub.com";
+  }
+
   function currentFy() {
     const sel = document.getElementById("fy-select");
     if (sel && sel.value) return sel.value;
@@ -58,7 +62,7 @@
 
   function welcomeText() {
     const brand = isSuite() ? "Go Taxation Suite" : "Taxation Hub";
-    return `Hi I'm the companion chat for ${brand}, I can answer any general taxation questions regarding expenses, income, or allowances. I can quick search anything related to ATO policies — not tax advice, and I do not lodge. If I cannot answer, I will link support@godriverhub.com so you can contact support for that topic.`;
+    return `Hi I'm the companion chat for ${brand}, I can answer any general taxation questions regarding expenses, income, or allowances. I can quick search anything related to ATO policies — not tax advice, and I do not lodge. If I cannot answer, I will link ${supportEmail()} so you can contact support for that topic.`;
   }
 
   function mount() {
@@ -221,8 +225,8 @@
         return;
       }
       if (!res.ok) {
-        addBot("I could not reach the companion just now. Email support@godriverhub.com if this keeps happening.", {
-          mailto: "mailto:support@godriverhub.com?subject=" + encodeURIComponent("Tax companion error"),
+        addBot(`I could not reach the companion just now. Email ${supportEmail()} if this keeps happening.`, {
+          mailto: "mailto:" + supportEmail() + "?subject=" + encodeURIComponent("Tax companion error"),
         });
         return;
       }
@@ -234,8 +238,8 @@
       if (data.suggestions && data.suggestions.length) renderChips(data.suggestions);
     } catch {
       if (busy) busy.remove();
-      addBot("I could not reach the companion just now. Email support@godriverhub.com and mention this topic.", {
-        mailto: "mailto:support@godriverhub.com?subject=" + encodeURIComponent("Tax companion offline"),
+      addBot(`I could not reach the companion just now. Email ${supportEmail()} and mention this topic.`, {
+        mailto: "mailto:" + supportEmail() + "?subject=" + encodeURIComponent("Tax companion offline"),
       });
     } finally {
       if (send) send.disabled = false;

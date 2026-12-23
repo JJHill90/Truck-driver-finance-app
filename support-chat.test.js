@@ -5,7 +5,7 @@ describe("support chat companion", () => {
     const res = answerQuestion("What is the meal allowance for truck drivers?", {
       product: "haulage",
       financialYear: "2025-26",
-      supportEmail: "support@godriverhub.com",
+      supportEmail: "support@gotaxationhub.com",
     });
     expect(res.ok).toBe(true);
     expect(res.handoff).toBe(false);
@@ -49,13 +49,26 @@ describe("support chat companion", () => {
   it("hands unknown or out-of-scope topics to support email", () => {
     const res = answerQuestion("How do I report bitcoin on my tax return?", {
       product: "haulage",
-      supportEmail: "support@godriverhub.com",
+      supportEmail: "support@gotaxationhub.com",
     });
     expect(res.ok).toBe(true);
     expect(res.handoff).toBe(true);
-    expect(res.answer).toMatch(/support@godriverhub\.com/);
+    expect(res.answer).toMatch(/support@gotaxationhub\.com/);
     expect(res.answer).toMatch(/bitcoin/i);
     expect(res.prompt).toMatch(/bitcoin/i);
+  });
+
+  it("hands Suite questions to the Suite inbox, not the Hub inbox", () => {
+    const res = answerQuestion("How do I report bitcoin on my tax return?", {
+      product: "suite",
+    });
+    expect(res.ok).toBe(true);
+    expect(res.handoff).toBe(true);
+    expect(res.supportEmail).toBe(
+      String(process.env.SUITE_SUPPORT_EMAIL || "support@gotaxationsuite.com")
+    );
+    expect(res.answer).toContain(res.supportEmail);
+    expect(res.answer).not.toMatch(/support@gotaxationhub\.com/);
   });
 
   it("rejects an empty question", () => {

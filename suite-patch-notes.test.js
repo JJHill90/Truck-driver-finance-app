@@ -8,7 +8,7 @@ describe("suite patch notes", () => {
     expect(notes.length).toBeGreaterThan(1);
     expect(currentPatchNote().prNumber).toBe(HAULAGE_PR_NUMBER);
     expect(currentPatchNote().version).toBe(formatVersionLabel(HAULAGE_PR_NUMBER));
-    expect(currentPatchNote().version).toBe("Version 5.15");
+    expect(currentPatchNote().version).toBe("Version 5.16");
     for (let i = 1; i < notes.length; i += 1) {
       expect(notes[i - 1].prNumber).toBeGreaterThan(notes[i].prNumber);
       expect(notes[i].items.length).toBeGreaterThan(0);
@@ -53,7 +53,7 @@ describe("suite patch notes", () => {
     expect(html).toMatch(/<h2>Version 4\.02<\/h2>/);
     expect(html).toMatch(/<li>Add receipt, Edit and Delete/);
     expect(html).toMatch(/id="support-contact-form"/);
-    expect(html).toMatch(/mailto:support@godriverhub\.com/);
+    expect(html).toMatch(/mailto:support@gotaxationhub\.com/);
     expect(html).toMatch(/id="support-send"/);
     expect(html).toMatch(/href="\/support"/);
     expect(html).toMatch(/welcome-suite/);

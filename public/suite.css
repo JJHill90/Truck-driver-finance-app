@@ -43,7 +43,7 @@ body.gotax-suite #profile-work-combination {
   display: none !important;
 }
 
-/* Deeper navy chrome — Driver Hub keeps its own sky/amber palette. */
+/* Deeper navy chrome — GoTaxation Hub keeps its own sky/amber palette. */
 body.gotax-suite .btn.primary {
   background: var(--navy-btn);
   color: #f4f8ff;

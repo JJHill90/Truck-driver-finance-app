@@ -139,7 +139,7 @@ describe("mail.sendSupportEmail channels", () => {
     expect(result.sent).toBe(true);
     expect(result.channel).toBe("formsubmit");
     expect(result.confirmationSent).toBe(true);
-    expect(calls[0].url).toContain("formsubmit.co/ajax/support%40godriverhub.com");
+    expect(calls[0].url).toContain("formsubmit.co/ajax/support%40gotaxationhub.com");
     expect(calls[0].body.Message).toBe("Hello");
     expect(calls[0].body._replyto).toBe("sam@example.com");
   });
@@ -198,7 +198,7 @@ describe("mail.sendSupportEmail channels", () => {
 
   it("sends developer + confirmation mail via Resend when configured", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-    process.env.MAIL_FROM = "Driver Hub <onboarding@resend.dev>";
+    process.env.MAIL_FROM = "GoTaxation Hub <support@gotaxationhub.com>";
 
     const calls = [];
     vi.stubGlobal(

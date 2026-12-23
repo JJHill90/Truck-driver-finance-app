@@ -14,9 +14,9 @@ Compile **only** this listing:
 | Official Updates (no login) | `https://gotaxationsuite.com/updates` |
 | Fallback while DNS verifies | `https://go-taxation-suite.onrender.com/` (same pages) |
 | Native project | `mobile-suite/` |
-| Support email | `support@godriverhub.com` |
+| Support email | `support@gotaxationhub.com` |
 
-Do not submit Driver Hub (`com.haulagefinance.app` / `mobile/`).
+Do not submit GoTaxation Hub (`com.haulagefinance.app` / `mobile/`).
 
 Checked 24 September 2026 against the live Suite host and this branch
 (official icon = colour option 6: white tile, black page, blue fold,
@@ -110,7 +110,7 @@ Then in Play Console for `com.gotaxation.suite`:
    After the listing is live, set `SUITE_PLAY_STORE_URL` on the Suite Render
    service so the overview Play button goes live.
 7. Category: **Business** or **Finance**
-8. Contact: `support@godriverhub.com` and
+8. Contact: `support@gotaxationhub.com` and
    `https://gotaxationsuite.com/support`
 9. Digital Asset Links (Android App Links). Two different Play boxes:
 
@@ -185,7 +185,7 @@ Camera and photos are used only when you choose to photograph a receipt or
 payslip. You can upload a file instead.
 
 Delete your account any time: Profile → Delete account (type DELETE and your
-password), or email support@godriverhub.com.
+password), or email support@gotaxationhub.com.
 
 **Keywords (Apple):** tax, BAS, GST, ATO, receipts, sole trader, PAYG, Australia
 
@@ -214,7 +214,7 @@ On **go-taxation-suite** in Render set:
 
 - `SUITE_REVIEWER_USERNAME` — e.g. `suite.reviewer`
 - `SUITE_REVIEWER_PASSWORD` — a strong password you choose (never commit it)
-- `SUITE_REVIEWER_EMAIL` — optional; defaults to `support+reviewer@godriverhub.com`
+- `SUITE_REVIEWER_EMAIL` — optional; defaults to `support+reviewer@gotaxationhub.com`
 
 The next boot creates a non-admin complimentary Pro+ profile with a small
 PAYG sample ledger. It does not reset an existing password.

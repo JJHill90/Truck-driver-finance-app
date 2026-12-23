@@ -62,7 +62,7 @@ Then open **http://localhost:3000/** for the public overview (screenshots and st
 **Go Taxation Suite** (general PAYG / sole trader / partnership, same tabs as Taxation Hub) is at **http://localhost:3000/suite/** (overview: `/welcome-suite`).
 To mimic the dedicated Render host locally: `APP_PRODUCT=suite npm start` — root `/` then shows the Suite overview; the app stays at `/suite/`.
 Official public hosts (after Render custom-domain + DNS; use HTTPS, not `http://`):
-- **GoTaxation Hub:** **`https://godriverhub.com/`** — same overview, Privacy, Terms, Support, and `/haulage/` app. Attach that domain only to service `haulage-finance`. See [`docs/custom-domain-driverhub.md`](docs/custom-domain-driverhub.md).
+- **GoTaxation Hub:** **`https://gotaxationhub.com/`** — same overview, Privacy, Terms, Support, and `/haulage/` app. Attach that domain only to service `haulage-finance`. See [`docs/custom-domain-driverhub.md`](docs/custom-domain-driverhub.md).
 - **Go Taxation Suite:** **`https://gotaxationsuite.com/`** — same overview, Privacy, Terms, Support, and `/suite/` app. Attach that domain only to service `go-taxation-suite`. See [`docs/custom-domain.md`](docs/custom-domain.md).
 
 ## Scripts
@@ -108,7 +108,7 @@ conversion of `test/fixtures/receipt.heic` at startup; `engines.heic` is
 After a deploy, check both hosts without writing ledger data:
 
 ```bash
-SCAN_SMOKE_BASE_URL=https://godriverhub.com \
+SCAN_SMOKE_BASE_URL=https://gotaxationhub.com \
 SCAN_SMOKE_USERNAME=... \
 SCAN_SMOKE_PASSWORD=... \
 npm run smoke:scan
@@ -231,8 +231,8 @@ Two listings with separate application ids (do not reuse one app):
 | Go Taxation Suite | `com.gotaxation.suite` | [`mobile-suite/`](mobile-suite/README.md) | hosted `/suite/` |
 
 Public **Privacy** / **Terms** (store URLs, no login): `/privacy` and `/terms`
-on each host. Official GoTaxation Hub URLs: `https://godriverhub.com/privacy` and
-`https://godriverhub.com/terms`. Official Suite URLs:
+on each host. Official GoTaxation Hub URLs: `https://gotaxationhub.com/privacy` and
+`https://gotaxationhub.com/terms`. Official Suite URLs:
 `https://gotaxationsuite.com/privacy` and `https://gotaxationsuite.com/terms`.
 Drivers delete their own account under Profile (Apple 5.1.1(v)).
 Native shells hide Stripe checkout — subscribe on the website. Remaining Play /
@@ -283,7 +283,7 @@ This repo deploys **two** Render web services from the same GitHub repository
 
 | Service | Product | Public URL | Persistent disk |
 | --- | --- | --- | --- |
-| `haulage-finance` | GoTaxation Hub / Taxation Hub | Official `https://godriverhub.com/` (app `/haulage/`); fallback `https://<service>.onrender.com/` | `haulage-data` |
+| `haulage-finance` | GoTaxation Hub / Taxation Hub | Official `https://gotaxationhub.com/` (app `/haulage/`); fallback `https://<service>.onrender.com/` | `haulage-data` |
 | `go-taxation-suite` | Go Taxation Suite (`APP_PRODUCT=suite`) | Official `https://gotaxationsuite.com/` (app `/suite/`); fallback `https://<service>.onrender.com/` | `gotax-data` |
 
 Each service has its **own disk and accounts**. A GoTaxation Hub login does not
@@ -305,8 +305,8 @@ appear on Go Taxation Suite, and vice versa.
    - On **`haulage-finance`**: `SUITE_PUBLIC_URL=https://YOUR-SUITE-SERVICE.onrender.com`
    - On **`go-taxation-suite`**: `DRIVERHUB_PUBLIC_URL=https://YOUR-DRIVERHUB-SERVICE.onrender.com`
    Also set `APP_BASE_URL` on each service to its own public HTTPS origin.
-   After `godriverhub.com` is attached to **`haulage-finance`**, set
-   `APP_BASE_URL=https://godriverhub.com` on that service (see
+   After `gotaxationhub.com` is attached to **`haulage-finance`**, set
+   `APP_BASE_URL=https://gotaxationhub.com` on that service (see
    [`docs/custom-domain-driverhub.md`](docs/custom-domain-driverhub.md)).
    After `gotaxationsuite.com` is attached to **`go-taxation-suite`**, set
    `APP_BASE_URL=https://gotaxationsuite.com` on that service (see

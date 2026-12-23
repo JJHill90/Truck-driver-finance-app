@@ -73,7 +73,7 @@ describe("marketing overview pages", () => {
     expect(hubHtml).toMatch(/\/welcome\/taxhub-shots\/02-dashboard\.png/);
     expect(hubHtml).toMatch(/id="welcome-appstore"/);
     expect(hubHtml).toMatch(/id="welcome-play"/);
-    expect(hubHtml).toMatch(/rel="canonical" href="https:\/\/godriverhub\.com\/"/);
+    expect(hubHtml).toMatch(/rel="canonical" href="https:\/\/gotaxationhub\.com\/"/);
     expect(hubHtml).toMatch(/\/icon-512\.png/);
   });
 
@@ -130,13 +130,15 @@ describe("marketing overview pages", () => {
       /property="og:image" content="https:\/\/gotaxationhub\.com\/og-gotaxationhub\.png"/
     );
     expect(taxHtml).toMatch(/\/icon-512\.png/);
-    expect(taxHtml).toMatch(/support@godriverhub\.com/);
+    expect(taxHtml).toMatch(/support@gotaxationhub\.com/);
+    expect(taxHtml).not.toMatch(/godriverhub/i);
     expect(taxHtml).toMatch(/lodge with the ATO/);
   });
 
   it("GoTaxation Hub support, privacy and terms keep the same contact address", () => {
     for (const html of [taxSupport, taxPrivacy, taxTerms]) {
-      expect(html).toMatch(/support@godriverhub\.com/);
+      expect(html).toMatch(/support@gotaxationhub\.com/);
+      expect(html).not.toMatch(/godriverhub/i);
       expect(html).not.toMatch(/Fuel Hub/i);
       expect(html).not.toMatch(/fuelhub/i);
       expect(html).not.toMatch(/Driver Hub/i);
@@ -241,7 +243,7 @@ describe("marketing overview HTTP", () => {
     const privacy = await get(server, "/privacy", hubHost);
     expect(privacy.status).toBe(200);
     expect(privacy.text).toMatch(/GoTaxation Hub/);
-    expect(privacy.text).toMatch(/rel="canonical" href="https:\/\/godriverhub\.com\/privacy"/);
+    expect(privacy.text).toMatch(/rel="canonical" href="https:\/\/gotaxationhub\.com\/privacy"/);
 
     const json = await get(server, "/welcome.json", hubHost);
     expect(JSON.parse(json.text).appUrl).toBe("/haulage/");
@@ -285,7 +287,7 @@ describe("marketing overview HTTP", () => {
     expect(updates.status).toBe(200);
     expect(updates.text).toMatch(/Version 4\.05/);
     expect(updates.text).toMatch(/id="support-contact-form"/);
-    expect(updates.text).toMatch(/support@godriverhub\.com/);
+    expect(updates.text).toMatch(/support@gotaxationhub\.com/);
     expect(updates.text).toMatch(/rel="canonical" href="https:\/\/gotaxationsuite\.com\/updates"/);
     expect(updates.text).not.toMatch(/Driver Hub/);
     const alias = await get(server, "/patch-notes");
@@ -410,7 +412,7 @@ describe("marketing overview HTTP", () => {
     expect(driverHome.status).toBe(200);
     expect(driverHome.text).not.toMatch(/Fuel Hub/i);
     expect(driverHome.text).toMatch(/The Driver's Tax App/);
-    expect(driverHome.text).toMatch(/rel="canonical" href="https:\/\/godriverhub\.com\/"/);
+    expect(driverHome.text).toMatch(/rel="canonical" href="https:\/\/gotaxationhub\.com\/"/);
 
     const driverSitemap = await get(server, "/sitemap.xml", {
       "x-forwarded-host": "godriverhub.com",

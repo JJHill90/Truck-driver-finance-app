@@ -58,15 +58,26 @@ describe("tax companion", () => {
     expect(res.topicId).not.toBe("truck-meals");
   });
 
-  it("falls back to support email when it cannot match", () => {
+  it("falls back to the Hub support email when it cannot match", () => {
+    const res = answerQuestion("What is the capital gains discount on my crypto from 2014?", {
+      product: "haulage",
+    });
+    expect(res.answered).toBe(false);
+    expect(res.email).toBe(SUPPORT_EMAIL);
+    expect(SUPPORT_EMAIL).toBe("support@gotaxationhub.com");
+    expect(res.answer).toMatch(/support@gotaxationhub\.com/);
+    expect(res.mailto).toMatch(/^mailto:support@gotaxationhub\.com/);
+    expect(res.mailto).toMatch(/crypto/);
+  });
+
+  it("keeps Suite companion fallback off the Hub inbox", () => {
     const res = answerQuestion("What is the capital gains discount on my crypto from 2014?", {
       product: "suite",
     });
     expect(res.answered).toBe(false);
-    expect(res.email).toBe(SUPPORT_EMAIL);
-    expect(res.answer).toMatch(/support@godriverhub\.com/);
-    expect(res.mailto).toMatch(/^mailto:support@godriverhub\.com/);
-    expect(res.mailto).toMatch(/crypto/);
+    expect(res.email).toBe("support@gotaxationsuite.com");
+    expect(res.answer).not.toMatch(/support@gotaxationhub\.com/);
+    expect(res.mailto).not.toMatch(/support@gotaxationhub\.com/);
   });
 
   it("tokenizes questions without stop words", () => {
@@ -100,6 +111,7 @@ describe("tax companion", () => {
       /Hi I'm the companion chat for \$\{brand\}, I can answer any general taxation questions regarding expenses, income, or allowances/
     );
     expect(src).toMatch(/I can quick search anything related to ATO policies/);
-    expect(src).toMatch(/link support@godriverhub\.com/);
+    expect(src).toMatch(/support@gotaxationhub\.com/);
+    expect(src).toMatch(/return "support@gotaxationhub\.com"/);
   });
 });

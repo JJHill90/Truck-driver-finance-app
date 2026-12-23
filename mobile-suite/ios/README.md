@@ -4,7 +4,7 @@ Capacitor iOS app for **Go Taxation Suite**. Bundle id `com.gotaxation.suite`.
 The shell loads `https://go-taxation-suite.onrender.com/suite/` in WKWebView.
 `server.url` is not set, same as the Android shell.
 
-This folder is the Suite iOS project. A later Driver Hub app can copy
+This folder is the Suite iOS project. A later GoTaxation Hub app can copy
 `mobile-suite/` and change the bundle id (`com.gotaxation.godriverhub`), the
 hosted URL, the user-agent token, and the `codemagic.yaml` bundle id. The
 native Swift files do not contain certificates or API keys.
