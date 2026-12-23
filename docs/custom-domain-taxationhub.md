@@ -1,6 +1,6 @@
-# Go Taxation Hub marketing site — gotaxationhub.com
+# GoTaxation Hub marketing site — gotaxationhub.com
 
-Public pages for **Go Taxation Hub** (the Taxation Hub app inside Driver Hub).
+Public pages for **GoTaxation Hub** and **The Driver's Tax App**.
 Same Express process as Driver Hub (`haulage-finance`). Not a new Render
 service, and not Go Taxation Suite.
 
@@ -35,17 +35,15 @@ cross-origin. A third web service would copy the whole Node app.
 Preview paths on any host (not linked from Driver Hub): `/welcome-taxationhub`,
 `/welcome-support-taxationhub`, `/privacy-taxationhub`, `/terms-taxationhub`.
 
-Screenshots are the existing Taxation Hub Play captures, served from
-`mobile/store/screenshots/play-1080x1920/` at `/welcome/taxhub-shots/`
-(dashboard, expenses, income, EOFY). They are not copied into `public/`.
+Screenshots are current GoTaxation Hub captures, served from
+`public/welcome-taxhub-shots/` at `/welcome/taxhub-shots/`
+(dashboard, expenses, income, EOFY).
 
 ## Open the app
 
-Visible copy names **Go Taxation Hub** (Taxation Hub for the driver app)
-and says it is part of the Driver Hub slate of apps, currently the first
-built for the drivers by the drivers. The buttons are labelled **Open
-DriverHub** and still open the Driver Hub app, which is the standalone
-sign-in.
+Visible copy names **GoTaxation Hub** and **The Driver's Tax App**. The
+buttons are labelled **Open GoTaxation Hub** and still open the signed-in
+app at `/haulage/`.
 
 Taxation Hub has no origin of its own. Sign-in is the Driver Hub login at
 `/haulage/`. After a session exists, the shell opens Taxation Hub when
@@ -170,23 +168,16 @@ with no cert for this name.
 
 Used (real files already in the repo):
 
-- `mobile/store/screenshots/play-1080x1920/02-dashboard.png`
-- `mobile/store/screenshots/play-1080x1920/03-expenses.png`
-- `mobile/store/screenshots/play-1080x1920/04-income.png`
-- `mobile/store/screenshots/play-1080x1920/05-report.png`
-- `public/truck.svg` (same mark as the Driver Hub overview; there is no
-  separate Go Taxation Hub logo file)
+- `public/welcome-taxhub-shots/02-dashboard.png`
+- `public/welcome-taxhub-shots/03-expenses.png`
+- `public/welcome-taxhub-shots/04-income.png`
+- `public/welcome-taxhub-shots/05-report.png`
+- `public/icon-512.png` (amber outline truck on deep navy)
+- `public/og-gotaxationhub.png` (Open Graph / Twitter banner)
 
-Not used, because they are the wrong brand:
+Not used on this host:
 
-- `mobile/store/screenshots/play-1080x1920/01-login.png` — Driver Hub
-  login. Requesting it on this site is 404.
-- `public/welcome-hub-shots/01-login.png` — login screen branded Driver Hub.
-- `mobile/store/feature-graphic-1024x500.png` — Driver Hub wordmark.
+- `public/welcome-hub-shots/01-login.png` — login capture used on
+  `godriverhub.com`. Requesting `01-login.png` under `/welcome/taxhub-shots/`
+  is 404.
 - `mobile-suite/store/screenshots/` — Go Taxation Suite, a different product.
-
-Still missing if you want them later (do not invent stand-ins):
-
-- A sign-in screenshot whose wordmark is Go Taxation Hub.
-- A landscape marketing graphic for this host.
-- A dedicated logo, if `truck.svg` should not be the mark.

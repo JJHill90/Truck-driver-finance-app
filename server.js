@@ -5045,6 +5045,7 @@ app.get(["/welcome.css"], sendLegalPage("welcome.css"));
 app.get(["/welcome.js"], sendLegalPage("welcome.js"));
 app.get("/truck.svg", sendLegalPage("truck.svg"));
 app.get("/icon-512.png", sendLegalPage("icon-512.png"));
+app.get("/og-gotaxationhub.png", sendLegalPage("og-gotaxationhub.png"));
 app.get("/welcome.json", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   let product = "haulage";
@@ -5070,7 +5071,7 @@ app.get("/welcome/taxhub-shots/:name", (req, res) => {
     return;
   }
   res.setHeader("Cache-Control", "public, max-age=604800");
-  res.sendFile(name, { root: path.join(__dirname, "mobile", "store", "screenshots", "play-1080x1920") });
+  res.sendFile(name, { root: path.join(PUBLIC_DIR, "welcome-taxhub-shots") });
 });
 app.get(["/welcome", "/welcome.html"], sendWelcomePage());
 app.get(["/about", "/about.html"], (_req, res) => {

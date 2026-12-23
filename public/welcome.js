@@ -120,7 +120,7 @@
     profile: {
       title: "Profile",
       body: [
-        "You sign in once on GoTaxation Hub, then Taxation Hub opens. Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle, and tick whether your TFN is with your employer.",
+        "You sign in once on GoTaxation Hub, then The Driver's Tax App opens. Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle, and tick whether your TFN is with your employer.",
         "New profiles start on Free (15 uploads/month + 1 on-screen EOFY report). Pro is $5/month or $60/year. Pro+ is complimentary full Pro from the primary mod. Paid plans are sold on the website via Stripe — not as in-app purchases.",
         "Account tools cover email on file, password changes, Forgot username / password on the login screen, and Delete account (type DELETE and your password).",
       ],
@@ -134,7 +134,7 @@
   TAXHUB_HELP.profile = {
     title: "Profile",
     body: [
-      "Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle, and tick whether your TFN is with your employer.",
+      "Profile is where you set your display name, employer, annual salary, licence class, driver type and work vehicle for The Driver's Tax App, and tick whether your TFN is with your employer.",
       "New profiles start on Free (15 uploads/month + 1 on-screen EOFY report). Pro is $5/month or $60/year. Pro+ is complimentary full Pro from the primary mod. Paid plans are sold on the website via Stripe — not as in-app purchases.",
       "Account tools cover email on file, password changes, Forgot username / password on the login screen, and Delete account (type DELETE and your password).",
     ],
@@ -174,7 +174,7 @@
       bindStore("#welcome-appstore, [data-store='appstore']", data.appStoreUrl);
       bindStore("#welcome-play, [data-store='play']", data.playStoreUrl);
       const note = document.getElementById("welcome-store-note");
-      const storeName = isTaxHub ? "Taxation Hub" : "the app";
+      const storeName = isTaxHub ? "The Driver's Tax App" : "the app";
       const storeOpen = isTaxHub ? "open GoTaxation Hub in your browser" : "open it in your browser";
       if (note && data.appStoreUrl && data.playStoreUrl) {
         note.textContent = `Get ${storeName} on the App Store or Google Play, or ${storeOpen}.`;

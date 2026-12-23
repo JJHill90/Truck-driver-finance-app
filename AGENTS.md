@@ -61,9 +61,9 @@ Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
   the edge loops) is host-routed on `haulage-finance`, not a third service
   and not on `go-taxation-suite`. Same overview layout as godriverhub.com
   without a second picker app. Pages: `/`, `/support`, `/privacy`, `/terms`.
-  Copy names Go Taxation Hub (Taxation Hub for the driver app) as part of
-  the Driver Hub slate, currently the first built for the drivers by the
-  drivers. Buttons say Open DriverHub and still go to
+  Copy names **GoTaxation Hub** and **The Driver's Tax App** (receipt
+  scanning, expense ledger, GST tracking, ATO EOFY tax summaries). Buttons
+  say Open GoTaxation Hub and still go to
   `https://godriverhub.com/haulage/?app=taxationhub`.
   Do not change `APP_BASE_URL` (stays `https://godriverhub.com`). See
   `docs/custom-domain-taxationhub.md`.
