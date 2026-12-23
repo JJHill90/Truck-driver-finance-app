@@ -817,6 +817,7 @@
         description: ocr.description || "",
         suggestedIncomeType: ocr.suggestedIncomeType || null,
         suggestedCategory: ocr.suggestedCategory || null,
+        suggestedCategoryLabel: ocr.suggestedCategoryLabel || "",
         vendorAbn: ocr.vendorAbn || null,
         issuer: ocr.issuer || "",
         payer: ocr.payer || "",
@@ -836,6 +837,8 @@
         gstUnsure: Boolean(ocr.gstUnsure),
         gstTotalMismatch: Boolean(ocr.gstTotalMismatch),
         fuelPriceOutOfRange: Boolean(ocr.fuelPriceOutOfRange),
+        dieselPumpCheck: ocr.dieselPumpCheck || null,
+        creditNote: Boolean(ocr.creditNote),
         vendorMatch: ocr.vendorMatch || null,
         abnEntityMatch: ocr.abnEntityMatch || null,
         offerAsIncome: Boolean(ocr.offerAsIncome),
@@ -1698,6 +1701,9 @@
               suggestedCategoryLabel: ocr.suggestedCategoryLabel || "",
               fuelTaxCredit: ocr.fuelTaxCredit || null,
               fuelType: ocr.fuelType || "",
+              dieselLitres: ocr.dieselLitres || null,
+              dieselPumpCheck: ocr.dieselPumpCheck || null,
+              lineItems: Array.isArray(ocr.lineItems) ? ocr.lineItems : [],
               vendorUnidentifiedMessage:
                 ocr.vendorUnidentifiedMessage ||
                 "Vendor name cannot be identified — can you add the name of the vendor/shop this receipt is from?",
@@ -13390,6 +13396,17 @@
         /* ignore */
       }
     }
+    const paid =
+      typeof window.haulageHubPaidTier === "function" ? window.haulageHubPaidTier() : false;
+    if (paid && start && todayStart && start !== todayStart) {
+      try {
+        const chosen = localStorage.getItem("haulage-ledger-week-expense");
+        const visible = chosen || todayStart;
+        if (visible && visible !== "all" && visible !== start) return;
+      } catch {
+        /* fall through to the free reveal */
+      }
+    }
     revealWeek("haulage-ledger-week-expense");
     revealWeek("haulage-gallery-week-expense");
   }
@@ -14310,7 +14327,7 @@
         registration_insurance: "Registration, insurance & NHVR",
         weighbridge: "Weighbridge & NHVR compliance",
         cleaning_supplies: "Truck cleaning (truck washing)",
-        office_admin: "Logbook/Work Diary/EWD (Purchase and subscription)",
+        office_admin: "Stationery, logbook & work diary",
       };
       if (hub[canonical]) return hub[canonical];
     }
@@ -18776,9 +18793,9 @@
     }
     if (purpose !== "income" && entry) {
       state.records.expenses = state.records.expenses || [];
-      if (!state.records.expenses.some((row) => row && row.id === entry.id)) {
-        state.records.expenses.unshift(entry);
-      }
+      const idx = state.records.expenses.findIndex((row) => row && row.id === entry.id);
+      if (idx >= 0) state.records.expenses[idx] = { ...state.records.expenses[idx], ...entry };
+      else state.records.expenses.unshift(entry);
     }
     const receipt = (state.records.receipts || []).find((row) => row && String(row.id) === String(id));
     if (receipt) {
@@ -18873,6 +18890,58 @@
     globalThis.afterIncomeSaved = wrapped;
   }
 
+  function wrapAfterExpenseSavedReliable() {
+    if (typeof globalThis.afterExpenseSaved !== "function") return;
+    if (globalThis.afterExpenseSaved.__haulageExpenseRefreshWrapped) return;
+    const orig = globalThis.afterExpenseSaved;
+    async function wrapped(entry, message) {
+      if (typeof window.haulageReleaseLedgerRefresh === "function") window.haulageReleaseLedgerRefresh();
+      window.__haulageForceLiveRefresh = true;
+      window.__haulageLiveRecords = true;
+      applyConfirmedReceipt("expense", entry, entry && entry.receiptId);
+      const result = await orig.apply(this, arguments);
+      applyConfirmedReceipt("expense", entry, entry && entry.receiptId);
+      if (entry && typeof state !== "undefined" && state.records) {
+        const present = (state.records.expenses || []).some((row) => row && row.id === entry.id);
+        if (!present) {
+          state.records.expenses = state.records.expenses || [];
+          state.records.expenses.unshift(entry);
+        }
+      }
+      if (typeof globalThis.renderExpenseList === "function") globalThis.renderExpenseList();
+      if (typeof globalThis.renderExpenseTotals === "function") globalThis.renderExpenseTotals();
+      if (typeof globalThis.renderStats === "function") {
+        try {
+          globalThis.renderStats();
+        } catch {
+          /* dashboard totals refresh is best-effort */
+        }
+      }
+      if (
+        entry &&
+        entry.date &&
+        typeof window.haulageHubPaidTier === "function" &&
+        window.haulageHubPaidTier() &&
+        typeof window.haulageOfferReceiptWeekJump === "function" &&
+        globalThis.HaulageWeeks &&
+        typeof globalThis.HaulageWeeks.weekStartMonday === "function"
+      ) {
+        const start = globalThis.HaulageWeeks.weekStartMonday(entry.date);
+        const today = new Date();
+        const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(
+          today.getDate()
+        ).padStart(2, "0")}`;
+        const todayStart = globalThis.HaulageWeeks.weekStartMonday(todayIso);
+        setTimeout(() => window.haulageOfferReceiptWeekJump(entry, start, todayStart), 3400);
+      }
+      return result;
+    }
+    wrapped.__haulageExpenseRefreshWrapped = true;
+    if (orig.__haulageCarExpensesWrapped) wrapped.__haulageCarExpensesWrapped = true;
+    if (orig.__haulageRecurringWrapped) wrapped.__haulageRecurringWrapped = true;
+    globalThis.afterExpenseSaved = wrapped;
+  }
+
   function bindDisabledApproveHint() {
     if (document.documentElement.dataset.suiteApproveHint === "1") return;
     document.documentElement.dataset.suiteApproveHint = "1";
@@ -18908,6 +18977,7 @@
   function start() {
     wrapFinalizeScannedTotals();
     wrapAfterIncomeSaved();
+    wrapAfterExpenseSavedReliable();
     bindDisabledApproveHint();
   }
 
@@ -18915,4 +18985,229 @@
   else start();
   setTimeout(start, 0);
   setTimeout(start, 800);
+  setTimeout(start, 1600);
 })();
+
+/* GoTaxation Hub — 24 Dec audit: credit-note lines, Pro BAS 7D check, week jump. */
+(function haulageHubDec24Audit() {
+  "use strict";
+
+  function isSuite() {
+    return Boolean(document.body && document.body.classList.contains("gotax-suite"));
+  }
+
+  function hubPaidTier() {
+    if (isSuite()) return false;
+    const ent = window.__haulageEntitlements || {};
+    const user = window.__haulageUser || {};
+    return Boolean(ent.isPro || ent.isAdmin || ent.isProPlus || user.isPro || user.isAdmin || user.isProPlus);
+  }
+  window.haulageHubPaidTier = hubPaidTier;
+
+  function money(n) {
+    return new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format(Number(n) || 0);
+  }
+
+  function pendingOcr() {
+    try {
+      return typeof pendingReceiptConfirm !== "undefined" && pendingReceiptConfirm
+        ? pendingReceiptConfirm.ocrResult || {}
+        : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function paintCreditNoteLines(box, ocr) {
+    if (!box || !ocr) return;
+    const items = Array.isArray(ocr.lineItems) ? ocr.lineItems.filter((row) => row && (row.description || row.label)) : [];
+    if (!items.length) return;
+    let list = box.querySelector(".detected-totals");
+    if (!list) {
+      list = document.createElement("ul");
+      list.className = "detected-totals";
+      const form = box.querySelector(".scan-confirm-form");
+      if (form) form.insertAdjacentElement("beforebegin", list);
+      else box.appendChild(list);
+    }
+    const html = items
+      .slice(0, 8)
+      .map((row) => {
+        const amount = Number(row.amount);
+        const shown = Number.isFinite(amount) && amount !== 0 ? `<strong>${money(amount)}</strong>` : "";
+        return `<li><span>${String(row.description || row.label || "Item")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")}</span>${shown}</li>`;
+      })
+      .join("");
+    if (list.innerHTML !== html) list.innerHTML = html;
+  }
+
+  function paintStationeryCategory(box, ocr) {
+    if (!box || !ocr || !ocr.suggestedCategoryLabel) return;
+    box.querySelectorAll(".scan-confirm-meta span").forEach((span) => {
+      if (!/Category:/i.test(span.textContent || "")) return;
+      const next = `<strong>Category:</strong> ${String(ocr.suggestedCategoryLabel)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")}`;
+      if (span.innerHTML !== next) span.innerHTML = next;
+    });
+    const select = document.getElementById("scan-confirm-category");
+    if (select && ocr.suggestedCategory === "office_admin") {
+      const opt = [...select.options].find((row) => row.value === "office_admin");
+      if (opt) opt.textContent = ocr.suggestedCategoryLabel;
+    }
+  }
+
+  function dieselCheckFromCard(ocr) {
+    const litresEl = document.getElementById("enh-ftc-litres") || document.getElementById("scan-confirm-litres");
+    const amountEl = document.getElementById("scan-confirm-amount");
+    const litres = Number((litresEl && litresEl.value) || (ocr && ocr.dieselLitres));
+    const total = Math.abs(Number((amountEl && amountEl.value) || (ocr && ocr.amount)));
+    const fuelType = String((ocr && ocr.fuelType) || document.getElementById("scan-confirm-fuel")?.value || "");
+    const diesel = /\b(diesel|distillate)\b/i.test(fuelType) || (ocr && ocr.suggestedCategory === "fuel" && litres > 0);
+    if (!diesel || !(litres > 0) || !(total > 0)) return null;
+    const unitPrice = Math.round((total / litres) * 100) / 100;
+    const outside = unitPrice < 1.3 || unitPrice > 3.2;
+    return {
+      litres,
+      total,
+      unitPrice,
+      outside,
+      warning: outside
+        ? `Diesel pump price looks wrong: $${total.toFixed(2)} ÷ ${litres} L = $${unitPrice.toFixed(2)}/L. Australian diesel is usually $1.30–$3.20/L. Check the litres before saving so BAS 7D is not distorted.`
+        : "",
+    };
+  }
+
+  function paintDieselBandWarning(box, ocr) {
+    if (!box || isSuite() || !hubPaidTier()) return;
+    const check = dieselCheckFromCard(ocr);
+    let banner = box.querySelector("[data-diesel-band-warn]");
+    if (!check || !check.outside) {
+      if (banner) banner.remove();
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement("p");
+      banner.className = "enh-diesel-band-warn";
+      banner.setAttribute("data-diesel-band-warn", "1");
+      const actions = box.querySelector(".scan-confirm-actions");
+      if (actions) actions.insertAdjacentElement("beforebegin", banner);
+      else box.appendChild(banner);
+    }
+    const html = `<strong>Check diesel litres before BAS 7D.</strong> ${check.warning}`;
+    if (banner.innerHTML !== html) banner.innerHTML = html;
+  }
+
+  function enhanceApproveCard() {
+    if (isSuite()) return;
+    const box = document.getElementById("scan-result");
+    if (!box || !box.querySelector(".scan-confirm")) return;
+    const ocr = pendingOcr();
+    paintCreditNoteLines(box, ocr);
+    paintStationeryCategory(box, ocr);
+    paintDieselBandWarning(box, ocr);
+  }
+
+  function weekLabel(start) {
+    if (!start) return "";
+    const endDate = new Date(`${start}T00:00:00`);
+    endDate.setDate(endDate.getDate() + 6);
+    const end = `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, "0")}-${String(
+      endDate.getDate()
+    ).padStart(2, "0")}`;
+    const fmt = (iso) => {
+      const [, m, d] = String(iso).split("-");
+      return `${d}/${m}`;
+    };
+    return `${fmt(start)} – ${fmt(end)}`;
+  }
+
+  function jumpToReceiptWeek(entry, start) {
+    try {
+      localStorage.setItem("haulage-ledger-week-expense", start);
+      localStorage.setItem("haulage-gallery-week-expense", start);
+    } catch {
+      /* ignore */
+    }
+    const ledger = document.getElementById("ledger-week-expense");
+    if (ledger) ledger.value = start;
+    const gallery = document.getElementById("gallery-week-expense");
+    if (gallery) gallery.value = start;
+    if (typeof globalThis.renderExpenseList === "function") globalThis.renderExpenseList();
+    if (typeof globalThis.renderExpenseTotals === "function") globalThis.renderExpenseTotals();
+    if (typeof globalThis.renderReceiptGallery === "function") globalThis.renderReceiptGallery();
+    if (entry && entry.id && typeof globalThis.highlightExpenseInList === "function") {
+      globalThis.highlightExpenseInList(entry.id);
+    }
+  }
+
+  function toastWithAction(message, actionLabel, onClick) {
+    const el = document.getElementById("toast");
+    if (!el) {
+      if (typeof toast === "function") toast(message);
+      return;
+    }
+    el.classList.add("toast-with-action");
+    el.innerHTML = "";
+    const text = document.createElement("span");
+    text.textContent = message;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-action";
+    btn.textContent = actionLabel;
+    btn.addEventListener("click", () => {
+      onClick();
+      el.classList.add("hidden");
+      el.classList.remove("toast-with-action");
+    });
+    el.appendChild(text);
+    el.appendChild(btn);
+    el.classList.remove("hidden");
+    clearTimeout(window.__haulageWeekToastTimer);
+    window.__haulageWeekToastTimer = setTimeout(() => {
+      el.classList.add("hidden");
+      el.classList.remove("toast-with-action");
+    }, 12000);
+  }
+
+  window.haulageOfferReceiptWeekJump = function haulageOfferReceiptWeekJump(entry, start, todayStart) {
+    if (!hubPaidTier() || !entry || !start) return false;
+    let chosen = null;
+    try {
+      chosen = localStorage.getItem("haulage-ledger-week-expense");
+    } catch {
+      chosen = null;
+    }
+    const visible = chosen || todayStart;
+    if (!visible || visible === "all" || visible === start) return false;
+    toastWithAction(
+      `Saved to week ${weekLabel(start)}, which is outside the week you are viewing.`,
+      "Jump to receipt week",
+      () => jumpToReceiptWeek(entry, start)
+    );
+    return true;
+  };
+
+  function start() {
+    enhanceApproveCard();
+    const box = document.getElementById("scan-result");
+    if (box && !box.dataset.hubDec24Watch) {
+      box.dataset.hubDec24Watch = "1";
+      new MutationObserver(() => enhanceApproveCard()).observe(box, { childList: true });
+      box.addEventListener("input", (event) => {
+        const id = event.target && event.target.id;
+        if (id === "enh-ftc-litres" || id === "scan-confirm-litres" || id === "scan-confirm-amount") {
+          paintDieselBandWarning(box, pendingOcr());
+        }
+      });
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+  setTimeout(start, 400);
+  setTimeout(start, 1200);
+})();
+
