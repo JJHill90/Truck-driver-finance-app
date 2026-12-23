@@ -33,9 +33,10 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(274);
-    expect(notes[0].label).toBe("Version 5.16");
-    expect(notes[0].bullets.join("\n")).toMatch(/support@gotaxationhub\.com/);
+    expect(notes[0].prNumber).toBe(275);
+    expect(notes[0].label).toBe("Version 5.17");
+    expect(notes[0].bullets.join("\n")).toMatch(/LEGACY_HUB_REDIRECT|gotaxationhub\.com/);
+    expect(notes.find((note) => note.prNumber === 274).bullets.join("\n")).toMatch(/support@gotaxationhub\.com/);
     expect(notes.find((note) => note.prNumber === 269).bullets.join("\n")).toMatch(/Taxation Hub opens|fuel-planning bookmarks/);
     expect(notes.find((note) => note.prNumber === 268).bullets.join("\n")).toMatch(/mixed-GST|unleaded|handwritten/i);
     expect(notes.find((note) => note.prNumber === 267).bullets.join("\n")).toMatch(/Needs approval|without a page reload/);

@@ -921,7 +921,101 @@ function buildAlerts(records, product) {
   return alerts;
 }
 
+const LEGACY_HUB_REDIRECT_HOSTS = new Set([
+  "godriverhub.com",
+  "www.godriverhub.com",
+  "haulage-finance.onrender.com",
+]);
+const LEGACY_HUB_REDIRECT_ORIGIN = "https://gotaxationhub.com";
+
+function legacyHubRedirectEnabled(env = process.env) {
+  const value = String((env && env.LEGACY_HUB_REDIRECT) || "")
+    .trim()
+    .toLowerCase();
+  return value === "1" || value === "true";
+}
+
+function legacyHubHostFromRequest(req) {
+  if (!req || !req.headers) return "";
+  const xfHost = String(req.headers["x-forwarded-host"] || "")
+    .split(",")[0]
+    .trim();
+  const host = xfHost || String(req.headers.host || "").trim();
+  return host.replace(/:\d+$/, "").toLowerCase();
+}
+
+function legacyHubRequestPath(req) {
+  const rest = String((req && (req.originalUrl || req.url)) || "/");
+  const withSlash = rest.startsWith("/") ? rest : `/${rest}`;
+  return withSlash.split("?")[0];
+}
+
+function isLegacyHubHealthProbe(req) {
+  const headers = (req && req.headers) || {};
+  if (String(headers["render-health-check"] || "") === "1") return true;
+  const ua = String(headers["user-agent"] || headers["User-Agent"] || "");
+  return /^Render\/1\.0\b/i.test(ua);
+}
+
+function isLegacyHubHealthPath(pathname) {
+  return (
+    pathname === "/health" ||
+    pathname === "/healthz" ||
+    pathname === "/haulage" ||
+    pathname === "/haulage/"
+  );
+}
+
+function shouldBypassLegacyHubRedirect(req) {
+  const method = String((req && req.method) || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") return true;
+  const path = legacyHubRequestPath(req);
+  if (path === "/health" || path === "/healthz") return true;
+  if (path.startsWith("/api/")) return true;
+  if (path === "/suite" || path.startsWith("/suite/")) return true;
+  // Render HTTP health checks GET /haulage/ (render.yaml). Skip probes so
+  // the instance still answers HTTP 200 while browser visits redirect.
+  if (isLegacyHubHealthPath(path) && isLegacyHubHealthProbe(req)) return true;
+  return false;
+}
+
+function legacyHubRedirectTarget(req) {
+  const rest = String((req && req.originalUrl) || "/");
+  const path = rest.startsWith("/") && !rest.startsWith("//") ? rest : "/";
+  return `${LEGACY_HUB_REDIRECT_ORIGIN}${path}`;
+}
+
+/**
+ * When LEGACY_HUB_REDIRECT is on (legacy haulage-finance only), send GET/HEAD
+ * visits on the old GoDriver Hub / Render hosts to gotaxationhub.com in one
+ * hop. Official Hub hosts, Suite, API, and health probes stay on this process.
+ */
+function legacyHubRedirect(req, res, next) {
+  if (!legacyHubRedirectEnabled()) {
+    if (typeof next === "function") next();
+    return false;
+  }
+  const host = legacyHubHostFromRequest(req);
+  if (host === "gotaxationhub.com" || host === "www.gotaxationhub.com") {
+    if (typeof next === "function") next();
+    return false;
+  }
+  if (!LEGACY_HUB_REDIRECT_HOSTS.has(host)) {
+    if (typeof next === "function") next();
+    return false;
+  }
+  if (shouldBypassLegacyHubRedirect(req)) {
+    if (typeof next === "function") next();
+    return false;
+  }
+  res.redirect(302, legacyHubRedirectTarget(req));
+  return true;
+}
+
 const app = express();
+// Legacy Hub hosts → gotaxationhub.com, before www→apex so
+// www.godriverhub.com lands on the new origin in a single hop.
+app.use(legacyHubRedirect);
 // Official domains: www → apex on that product's host only.
 // localhost / onrender stay put. Suite middleware no-ops on GoTaxation Hub
 // (and vice versa) so both can share this Express app.
@@ -5253,4 +5347,8 @@ function bootListen() {
   });
 }
 
-module.exports = { app };
+module.exports = {
+  app,
+  legacyHubRedirect,
+  legacyHubRedirectEnabled,
+};
