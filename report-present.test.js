@@ -15,7 +15,7 @@ describe("report presentation — categories, totals, LAFHA days", () => {
     expect(presentExpenseLabel("meals")).toBe("Overnight travel meals");
     expect(presentExpenseLabel("fuel")).toBe("Truck fuel & AdBlue");
     expect(presentExpenseLabel("meals_breakfast")).toBe("Breakfast");
-    expect(presentExpenseLabel("office_admin")).toMatch(/Logbook|Work Diary/i);
+    expect(presentExpenseLabel("office_admin")).toMatch(/Stationery|logbook/i);
     expect(presentIncomeTypeLabel("allowance_travel")).toBe(
       "Living Away from Home / Travel allowance"
     );

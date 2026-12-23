@@ -57,13 +57,13 @@ describe("23 Nov — EOFY PDF names and category maps stay with the app", () => 
     expect(eofyPdfBasename("suite", "2026-27")).toBe("suite-eofy-2026-27.pdf");
   });
 
-  it("keeps Hub truck fuel and the logbook label", () => {
+  it("keeps Hub truck fuel and the stationery / logbook label", () => {
     const summary = summariseExpensesByCategory(rows, "2026-27", "haulage");
     const fuel = summary.find((r) => r.category === "fuel");
     const office = summary.find((r) => r.category === "office_admin");
     expect(fuel.label).toMatch(/Truck fuel/);
     expect(fuel.atoSchedule).toBe("D2");
-    expect(office.label).toMatch(/Logbook/);
+    expect(office.label).toMatch(/Stationery|logbook/i);
     expect(eofyPdfBasename("haulage", "2026-27")).toBe("haulage-eofy-2026-27.pdf");
   });
 

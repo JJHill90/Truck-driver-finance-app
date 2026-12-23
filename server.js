@@ -31,6 +31,9 @@ const {
   RESHOOT_NOTE,
 } = require("./lib/scan-quality");
 const { applyFuelLineItems, polishLineItems, polishBreakdown } = require("./lib/fuel-line-items");
+const { applyHubCreditNoteLines } = require("./lib/hub-credit-note-lines");
+const { applyHubStationeryScanLabel } = require("./lib/hub-stationery-category");
+const { applyDieselPumpBand } = require("./lib/diesel-pump-band");
 const { guessPrintedExtras } = require("./lib/local-receipt-ocr");
 const { cleanPartyName, isWeakVendor, looksLikeDocumentHeading, isGarbageVendorName } = require("./lib/ocr-keywords");
 const { bakeExifOrientation } = require("./lib/scan-orient");
@@ -3587,6 +3590,9 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
       const categoryLabel = officialCategoryLabel(ocrResult.suggestedCategory, product);
       if (categoryLabel) ocrResult.suggestedCategoryLabel = categoryLabel;
     }
+    if (product !== "suite" && scanPurpose === "expense") {
+      applyHubStationeryScanLabel(ocrResult);
+    }
     if (product !== "suite") {
       const scanText = `${ocrResult.vendor || ""}\n${ocrResult.description || ""}\n${ocrResult.rawText || ""}`;
       const litres = extractDieselLitres(scanText);
@@ -3645,6 +3651,11 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     applyGstTotalSanity(ocrResult);
     polishLineItems(ocrResult);
     applyFuelLineItems(ocrResult);
+    if (productOf(req) !== "suite") {
+      applyHubCreditNoteLines(ocrResult);
+      applyHubStationeryScanLabel(ocrResult);
+      applyDieselPumpBand(ocrResult);
+    }
     if (!ocrResult.paymentMethod || !ocrResult.receiptNumber) {
       const extras = guessPrintedExtras(ocrResult.rawText || ocrResult.rawTextPreview || "");
       if (extras && extras.paymentMethod && !ocrResult.paymentMethod) {
