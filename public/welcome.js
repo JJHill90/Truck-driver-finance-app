@@ -21,6 +21,7 @@
   const FETCH_CREDS = CROSS_ORIGIN ? "omit" : "same-origin";
   const isSuite = document.body.classList.contains("welcome-suite");
   const isTaxHub = document.body.classList.contains("welcome-taxhub");
+  const defaultSupportEmail = isSuite ? "support@godriverhub.com" : "support@gotaxationhub.com";
 
   const HELP_SHARED = {
     expenses: {
@@ -229,7 +230,7 @@
     mailto,
     error,
   }) {
-    const inbox = supportEmail || "support@godriverhub.com";
+    const inbox = supportEmail || defaultSupportEmail;
     const wrap = document.createElement("div");
     const title = document.createElement("p");
     title.className = "support-confirm-title";
@@ -297,16 +298,16 @@
         return;
       }
       showDeliveryConfirmation({
-        supportEmail: data.supportEmail || "support@godriverhub.com",
+        supportEmail: data.supportEmail || defaultSupportEmail,
         userEmail: email,
         confirmationSent: Boolean(data.confirmationSent),
         emailed: Boolean(data.emailed),
-        mailto: data.mailto || "mailto:support@godriverhub.com",
+        mailto: data.mailto || `mailto:${defaultSupportEmail}`,
         error: data.error || "",
       });
       form.reset();
     } catch {
-      setStatus("Network error — please try again or email support@godriverhub.com.", {
+      setStatus(`Network error — please try again or email ${defaultSupportEmail}.`, {
         isError: true,
       });
     } finally {

@@ -50,7 +50,7 @@ to `https://www.godriverhub.com/`. DNS is already right and must stay:
 
 Nameservers are Ace Host (`ds902-dns*.centos-server.net`), not a Cloudflare
 zone. The `server: cloudflare` header is Render’s edge. Do not edit DNS,
-MX, or cPanel mail (`support@godriverhub.com` stays on cPanel).
+MX, or cPanel mail (`support@gotaxationhub.com` is the GoTaxation Hub contact address).
 
 The two 301s are different programs:
 

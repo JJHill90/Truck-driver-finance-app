@@ -12,7 +12,7 @@ Compile **only** this listing:
 | Terms (public, no login) | `https://gotaxationhub.com/terms` |
 | Support | `https://gotaxationhub.com/support` |
 | Native project | `mobile/` |
-| Support email | `support@godriverhub.com` |
+| Support email | `support@gotaxationhub.com` |
 
 Do not submit Go Taxation Suite (`com.gotaxation.suite` / `mobile-suite/`) from this pack.
 
@@ -73,7 +73,7 @@ Then in Play Console for `com.haulagefinance.app`:
 7. Store listing: copy below. Screenshots: `mobile/store/screenshots/play-1080x1920/`. Feature graphic: `mobile/store/feature-graphic-1024x500.png`. High-res icon: `mobile/store/icon-play-512.png`. Marketing URL: `https://gotaxationhub.com/`
 8. After the listing is live, set `DRIVERHUB_PLAY_STORE_URL` on `haulage-finance` so the overview Play button goes live.
 9. Category: **Business** or **Finance**
-10. Contact: `support@godriverhub.com` and `https://gotaxationhub.com/support`
+10. Contact: `support@gotaxationhub.com` and `https://gotaxationhub.com/support`
 
 Play does **not** get a Stripe/IAP product. This build is a login WebView. Subscriptions stay on the website.
 
@@ -124,7 +124,7 @@ Free: 15 uploads a month and one on-screen EOFY report. Taxation Hub Pro ($5/mon
 
 Camera and photos are used only when you choose to photograph a receipt or payslip. You can upload a file instead.
 
-Delete your account any time: Profile → Delete account (type DELETE and your password), or email support@godriverhub.com.
+Delete your account any time: Profile → Delete account (type DELETE and your password), or email support@gotaxationhub.com.
 
 Support: https://gotaxationhub.com/support
 Privacy: https://gotaxationhub.com/privacy

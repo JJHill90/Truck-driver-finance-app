@@ -130,13 +130,15 @@ describe("marketing overview pages", () => {
       /property="og:image" content="https:\/\/gotaxationhub\.com\/og-gotaxationhub\.png"/
     );
     expect(taxHtml).toMatch(/\/icon-512\.png/);
-    expect(taxHtml).toMatch(/support@godriverhub\.com/);
+    expect(taxHtml).toMatch(/support@gotaxationhub\.com/);
+    expect(taxHtml).not.toMatch(/support@godriverhub\.com/);
     expect(taxHtml).toMatch(/lodge with the ATO/);
   });
 
   it("GoTaxation Hub support, privacy and terms keep the same contact address", () => {
     for (const html of [taxSupport, taxPrivacy, taxTerms]) {
-      expect(html).toMatch(/support@godriverhub\.com/);
+      expect(html).toMatch(/support@gotaxationhub\.com/);
+      expect(html).not.toMatch(/support@godriverhub\.com/);
       expect(html).not.toMatch(/Fuel Hub/i);
       expect(html).not.toMatch(/fuelhub/i);
       expect(html).not.toMatch(/Driver Hub/i);

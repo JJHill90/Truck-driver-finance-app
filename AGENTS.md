@@ -387,10 +387,10 @@ Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
  `data/support-messages.json`. Delivery order in `lib/mail.js`: **SMTP**
  (`SMTP_HOST` + `MAIL_FROM` + usually `SMTP_USER`/`SMTP_PASS`) → **Resend**
  (`RESEND_API_KEY`). On success the developer inbox
- (`SUPPORT_EMAIL` / `support@godriverhub.com`) gets the enquiry and the user
+ (`SUPPORT_EMAIL` / `support@gotaxationhub.com`) gets the enquiry and the user
  gets a confirmation email. If neither channel is configured, the server
  still saves the request and tries **FormSubmit** from the server
- (`support@godriverhub.com`). Drivers never see a FormSubmit activation
+ (`support@gotaxationhub.com`). Drivers never see a FormSubmit activation
  prompt — the Support tab always confirms the request was received and offers
  a mailto copy. Help blurbs live in
  `public/enhancements.js`. A general **Disclaimer** box at the bottom of

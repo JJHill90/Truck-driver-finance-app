@@ -76,7 +76,7 @@ services:
       - key: DRIVERHUB_APP_STORE_URL
         sync: false
       - key: SUPPORT_EMAIL
-        value: support@godriverhub.com
+        value: support@gotaxationhub.com
       - key: MAIL_FROM
         sync: false
       - key: SMTP_HOST

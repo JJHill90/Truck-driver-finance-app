@@ -12,7 +12,7 @@ this domain to Suite, and do not attach `godriverhub.com` or
 ## Why this host, not a second site
 
 Host routing keeps the Support form on the same origin (`POST
-/api/haulage/support/contact` → `support@godriverhub.com`) with no new
+/api/haulage/support/contact` → `support@gotaxationhub.com`) with no new
 CORS entry, no second disk, and no second bill. The branch only runs when
 `Host` / `X-Forwarded-Host` is `gotaxationhub.com` or `www.gotaxationhub.com`.
 Every other host, including `godriverhub.com`, localhost, and the onrender
@@ -132,8 +132,8 @@ Remove, and do not add:
 add `issue "letsencrypt.org"` and `issue "pki.goog"`.
 
 **Mail:** leave any existing MX / SPF alone. The contact address on this
-site is `support@godriverhub.com` (Driver Hub mail). Do not move that
-mailbox. You do not need MX on `gotaxationhub.com` for the website.
+site is `support@gotaxationhub.com`. You do not need MX on
+`gotaxationhub.com` for the website unless that mailbox is hosted there.
 
 TTL 1–5 minutes while testing. Verify when:
 

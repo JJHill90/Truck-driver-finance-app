@@ -8,6 +8,9 @@ const welcomeSupport = fs.readFileSync(path.join(__dirname, "public/welcome-supp
 const hubPrivacy = fs.readFileSync(path.join(__dirname, "public/privacy-driverhub.html"), "utf8");
 const hubTerms = fs.readFileSync(path.join(__dirname, "public/terms-driverhub.html"), "utf8");
 const hubSupport = fs.readFileSync(path.join(__dirname, "public/welcome-support-driverhub.html"), "utf8");
+const taxSupport = fs.readFileSync(path.join(__dirname, "public/welcome-support-taxationhub.html"), "utf8");
+const taxPrivacy = fs.readFileSync(path.join(__dirname, "public/privacy-taxationhub.html"), "utf8");
+const taxTerms = fs.readFileSync(path.join(__dirname, "public/terms-taxationhub.html"), "utf8");
 
 describe("public legal pages", () => {
   it("Suite privacy is Go Taxation Suite only — no Driver Hub or driver apps", () => {
@@ -80,5 +83,23 @@ describe("public legal pages", () => {
     expect(hubTerms).toMatch(/rel="canonical" href="https:\/\/godriverhub\.com\/terms"/);
     expect(hubSupport).toMatch(/rel="canonical" href="https:\/\/godriverhub\.com\/support"/);
     expect(hubSupport).not.toMatch(/Fuel Hub/i);
+  });
+
+  it("GoTaxation Hub legal and support pages use the Hub inbox", () => {
+    expect(hubPrivacy).toMatch(/support@gotaxationhub\.com/);
+    expect(hubSupport).toMatch(/support@gotaxationhub\.com/);
+    expect(taxPrivacy).toMatch(/support@gotaxationhub\.com/);
+    expect(taxTerms).toMatch(/support@gotaxationhub\.com/);
+    expect(taxSupport).toMatch(/support@gotaxationhub\.com/);
+    expect(hubPrivacy).not.toMatch(/support@godriverhub\.com/);
+    expect(hubSupport).not.toMatch(/support@godriverhub\.com/);
+  });
+
+  it("Go Taxation Suite support pages keep the existing Suite contact address", () => {
+    expect(support).toMatch(/support@godriverhub\.com/);
+    expect(welcomeSupport).toMatch(/support@godriverhub\.com/);
+    expect(support).not.toMatch(/support@gotaxationhub\.com/);
+    expect(welcomeSupport).not.toMatch(/support@gotaxationhub\.com/);
+    expect(privacy).not.toMatch(/support@gotaxationhub\.com/);
   });
 });

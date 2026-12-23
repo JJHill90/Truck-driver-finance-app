@@ -6811,8 +6811,8 @@
       const mailOn = Boolean(data.mailConfigured);
       if (statusEl) {
         statusEl.textContent = mailOn
-          ? `Inbox ${data.email || "support@godriverhub.com"} · SMTP/Resend configured — new forms email this address`
-          : `Inbox ${data.email || "support@godriverhub.com"} · SMTP/Resend not set on this host — forms are saved here only until you copy SMTP from GoTaxation Hub or add Resend`;
+          ? `Inbox ${data.email || "support@gotaxationhub.com"} · SMTP/Resend configured — new forms email this address`
+          : `Inbox ${data.email || "support@gotaxationhub.com"} · SMTP/Resend not set on this host — forms are saved here only until you copy SMTP from GoTaxation Hub or add Resend`;
       }
       const rows = data.messages || [];
       if (!rows.length) {
@@ -12720,7 +12720,7 @@
       supportEmail ||
       (document.body && document.body.classList.contains("gotax-suite")
         ? "support@gotaxationsuite.com"
-        : "support@godriverhub.com");
+        : "support@gotaxationhub.com");
     const wrap = document.createElement("div");
     wrap.className = "support-confirm-notice";
 
@@ -12796,7 +12796,7 @@
         data.supportEmail ||
         (document.body && document.body.classList.contains("gotax-suite")
           ? "support@gotaxationsuite.com"
-          : "support@godriverhub.com");
+          : "support@gotaxationhub.com");
 
       // The request is already saved on the server. Never show FormSubmit
       // activation (or a failed inbox) as an error — offer mailto as a copy.
@@ -12810,9 +12810,14 @@
       });
       form.reset();
     } catch {
-      setStatus("Network error — please try again or email support@godriverhub.com.", {
-        isError: true,
-      });
+      setStatus(
+        document.body && document.body.classList.contains("gotax-suite")
+          ? "Network error — please try again or email support@godriverhub.com."
+          : "Network error — please try again or email support@gotaxationhub.com.",
+        {
+          isError: true,
+        }
+      );
     } finally {
       if (btn) btn.disabled = false;
     }

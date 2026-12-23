@@ -2206,7 +2206,7 @@ api.delete("/admin/users/:username", async (req, res) => {
 api.get("/admin/support-messages", (req, res) => {
   if (!requireAdmin(req, res)) return;
   res.json({
-    email: support.supportInbox(),
+    email: support.supportInbox(productOf(req)),
     mailConfigured: mail.mailConfigured(),
     channels: {
       smtp: mail.smtpConfigured(),
@@ -4816,7 +4816,7 @@ api.post("/companion/ask", (req, res) => {
   const fy = req.body && req.body.financialYear;
   const result = taxCompanion.answerQuestion(question, {
     product: req.product,
-    email: support.supportInbox(),
+    email: support.supportInbox(productOf(req)),
     financialYear: typeof fy === "string" ? fy : undefined,
   });
   res.json(result);
@@ -4825,7 +4825,7 @@ api.post("/companion/ask", (req, res) => {
 api.get("/support/info", (req, res) => {
   const ent = req.user ? resolveReqEntitlements(req) : null;
   res.json({
-    email: support.supportInbox(),
+    email: support.supportInbox(productOf(req)),
     mailConfigured: mail.mailConfigured(),
     priority: Boolean(ent && ent.canPrioritySupport),
     channels: {
@@ -4914,7 +4914,7 @@ api.post("/support/chat", (req, res) => {
   const result = supportChat.answerQuestion(message, {
     product: productOf(req),
     financialYear: fy,
-    supportEmail: support.supportInbox(),
+    supportEmail: support.supportInbox(productOf(req)),
   });
   if (!result.ok) {
     res.status(400).json(result);

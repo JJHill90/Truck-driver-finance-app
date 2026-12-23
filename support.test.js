@@ -116,12 +116,23 @@ describe("support.saveContactMessage", () => {
       product: "suite",
     });
     expect(decodeURIComponent(suiteMail)).toContain("Go Taxation Suite");
+    expect(suiteMail).toContain(encodeURIComponent(support.supportInbox("suite")));
+    expect(suiteMail).not.toContain(encodeURIComponent("support@gotaxationhub.com"));
   });
 
   it("defaults support inbox to the business email", () => {
     const prev = process.env.SUPPORT_EMAIL;
     delete process.env.SUPPORT_EMAIL;
-    expect(support.supportInbox()).toBe("support@godriverhub.com");
+    expect(support.supportInbox()).toBe("support@gotaxationhub.com");
+    expect(support.supportInbox("haulage")).toBe("support@gotaxationhub.com");
     if (prev !== undefined) process.env.SUPPORT_EMAIL = prev;
+  });
+
+  it("keeps the Suite inbox on the Suite support address", () => {
+    const prev = process.env.SUITE_SUPPORT_EMAIL;
+    delete process.env.SUITE_SUPPORT_EMAIL;
+    expect(support.supportInbox("suite")).toBe("support@gotaxationsuite.com");
+    expect(support.supportInbox("suite")).not.toBe("support@gotaxationhub.com");
+    if (prev !== undefined) process.env.SUITE_SUPPORT_EMAIL = prev;
   });
 });
