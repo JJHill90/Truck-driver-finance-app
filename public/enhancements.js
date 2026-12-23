@@ -699,6 +699,14 @@
         payPeriod: data.payPeriod || (latest && latest.payPeriod) || null,
         receiptId: (data.receipt && data.receipt.id) || (latest && latest.receiptId),
         purpose,
+        gstSupplierBadge:
+          (data.ocrResult && data.ocrResult.gstSupplierBadge) ||
+          (latest && latest.gstSupplierBadge) ||
+          null,
+        gstAmount:
+          (data.ocrResult && (data.ocrResult.gstAmount ?? data.ocrResult.gst)) ??
+          (latest && latest.gstAmount) ??
+          null,
         token: `${Date.now()}-${Math.random()}`,
       };
     }
@@ -815,6 +823,7 @@
         billTo: ocr.billTo || "",
         invoiceNumber: ocr.invoiceNumber || "",
         gstRegistered: Boolean(ocr.gstRegistered),
+        gstSupplierBadge: ocr.gstSupplierBadge || null,
         lineItems: Array.isArray(ocr.lineItems) ? ocr.lineItems.slice(0, 8) : [],
         dieselLitres: ocr.dieselLitres || null,
         fuelType: ocr.fuelType || "",
@@ -1684,6 +1693,8 @@
               creditNote: Boolean(ocr.creditNote),
               documentKind: ocr.documentKind || "",
               gstRegistered: ocr.gstRegistered === true,
+              gstSupplierBadge: ocr.gstSupplierBadge || data.gstSupplierBadge || null,
+              gstAmount: ocr.gstAmount ?? ocr.gst ?? null,
               suggestedCategoryLabel: ocr.suggestedCategoryLabel || "",
               fuelTaxCredit: ocr.fuelTaxCredit || null,
               fuelType: ocr.fuelType || "",
@@ -1878,7 +1889,16 @@
     wrap.className = "enh-panel";
     wrap.id = "enh-panel";
 
+    const suitePage = document.body && document.body.classList.contains("gotax-suite");
     const rows = (data.breakdown || [])
+      .filter((c) => {
+        if (!suitePage || !c || c.type !== "line") return true;
+        const label = String(c.label || "");
+        if (/\$\/|%\s*$|included\s*%|nebuded|%\d/i.test(label)) return false;
+        const letters = (label.match(/[A-Za-z]/g) || []).length;
+        const symbols = (label.match(/[^A-Za-z0-9\s]/g) || []).length;
+        return letters >= 3 && symbols < 3;
+      })
       .map((c) => {
         const badge = c.detected === false ? '<span class="enh-badge">estimate</span>' : "";
         const note = c.note ? `<div class="enh-note">${esc(c.note)}</div>` : "";
@@ -18541,23 +18561,49 @@
     return [expenses.deductionBasisNote, expenses.assetTreatmentNote].filter(Boolean).join(" ");
   }
 
+  function suiteLiveExpenseIds() {
+    const rows = (typeof state !== "undefined" && state.records && state.records.expenses) || [];
+    return new Set(rows.filter((row) => row && row.id).map((row) => String(row.id)));
+  }
+
+  function suiteLivePeriodDeductible(range) {
+    const rows = (typeof state !== "undefined" && state.records && state.records.expenses) || [];
+    let sum = 0;
+    for (const item of rows) {
+      if (!item) continue;
+      if (range && item.date && (item.date < range.start || item.date > range.end)) continue;
+      const n = Number(item.deductibleAmount != null ? item.deductibleAmount : item.amount);
+      if (!Number.isFinite(n)) continue;
+      sum = Math.round((sum + n) * 100) / 100;
+    }
+    return sum;
+  }
+
   function suitePeriodDeductible() {
     if (!document.body || !document.body.classList.contains("gotax-suite")) return null;
     const expenses =
       typeof state !== "undefined" && state.summary && state.summary.expenses ? state.summary.expenses : null;
-    if (!expenses) return null;
     const period = (typeof state !== "undefined" && state.expenseTotalPeriod) || "yearly";
     const periodRange = globalThis.getExpensePeriodRange;
     const range = typeof periodRange === "function" ? periodRange(period) : null;
+    const liveIds = suiteLiveExpenseIds();
+    if (!expenses) return suiteLivePeriodDeductible(range);
     const buckets = Array.isArray(expenses.breakdown) ? expenses.breakdown : [];
     let sum = 0;
     let saw = false;
     let anyItem = false;
+    let stale = false;
+    const summaryIds = new Set();
     for (const bucket of buckets) {
       const items = bucket && Array.isArray(bucket.items) ? bucket.items : [];
       for (const item of items) {
         if (!item) continue;
         anyItem = true;
+        if (item.id) summaryIds.add(String(item.id));
+        if (item.id && liveIds.size && !liveIds.has(String(item.id))) {
+          stale = true;
+          continue;
+        }
         if (range && item.date && (item.date < range.start || item.date > range.end)) continue;
         const n = Number(item.deductibleAmount);
         if (!Number.isFinite(n)) continue;
@@ -18565,10 +18611,17 @@
         saw = true;
       }
     }
+    for (const id of liveIds) {
+      if (!summaryIds.has(id)) stale = true;
+    }
+    if (stale || (liveIds.size && !anyItem) || (!liveIds.size && anyItem)) {
+      return suiteLivePeriodDeductible(range);
+    }
     if (saw) return sum;
     if (anyItem) return 0;
+    if (!liveIds.size) return 0;
     if (expenses.deductibleTotal != null && expenses.deductibleTotal !== "") return Number(expenses.deductibleTotal);
-    return null;
+    return suiteLivePeriodDeductible(range);
   }
 
   function paintSuiteDeductible() {
