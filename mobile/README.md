@@ -1,11 +1,12 @@
 # GoTaxation Hub — mobile shell (Capacitor)
 
 Native Android wrapper around the **hosted app** at
-`https://godriverhub.com/haulage/` — the GoTaxation Hub login service, not the
-public marketing site at `https://godriverhub.com/` and not
+`https://gotaxationhub.com/haulage/` — the GoTaxation Hub login service, not the
+public marketing site at `https://gotaxationhub.com/` and not
 `www.gotaxation.com.au` (that name does not resolve).
-`www.godriverhub.com` is only a redirect to the apex. Both hosts stay in
-`allowNavigation` so that one redirect remains inside the WebView.
+`www.gotaxationhub.com` is only a redirect to the apex. `godriverhub.com`
+stays in `allowNavigation` during the transition so existing installs keep
+working.
 
 Open **this** project in Android Studio: `mobile/android` after `npx cap sync android`
 from `mobile/`. Application id is `com.haulagefinance.app`. Do **not** open

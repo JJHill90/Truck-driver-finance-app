@@ -1,13 +1,13 @@
-# GoTaxation Hub marketing site — gotaxationhub.com
+# GoTaxation Hub — gotaxationhub.com
 
-Public pages for **GoTaxation Hub** and **The Driver's Tax App**.
-Same Express process as Driver Hub (`haulage-finance`). Not a new Render
-service, and not Go Taxation Suite.
+Public pages and the signed-in app for **GoTaxation Hub** and **The Driver's
+Tax App**. Same Express process as Driver Hub (`haulage-finance`). Not a
+new Render service, and not Go Taxation Suite.
 
-`https://godriverhub.com/` is unchanged. Suite (`go-taxation-suite`,
-`gotaxationsuite.com`) is unchanged. Do not attach this domain to Suite,
-and do not attach `godriverhub.com` or `gotaxationsuite.com` here as a
-swap.
+`https://godriverhub.com/` stays available during the transition. Suite
+(`go-taxation-suite`, `gotaxationsuite.com`) is unchanged. Do not attach
+this domain to Suite, and do not attach `godriverhub.com` or
+`gotaxationsuite.com` here as a swap.
 
 ## Why this host, not a second site
 
@@ -29,6 +29,7 @@ cross-origin. A third web service would copy the whole Node app.
 | Support | `https://gotaxationhub.com/support` |
 | Privacy | `https://gotaxationhub.com/privacy` |
 | Terms | `https://gotaxationhub.com/terms` |
+| Signed-in app | `https://gotaxationhub.com/haulage/` |
 | Sitemap | `https://gotaxationhub.com/sitemap.xml` |
 | Robots | `https://gotaxationhub.com/robots.txt` |
 
@@ -42,28 +43,27 @@ Screenshots are current GoTaxation Hub captures, served from
 ## Open the app
 
 Visible copy names **GoTaxation Hub** and **The Driver's Tax App**. The
-buttons are labelled **Open GoTaxation Hub** and still open the signed-in
-app at `/haulage/`.
+buttons are labelled **Open GoTaxation Hub** and open the signed-in app
+at `/haulage/` on this host.
 
-Taxation Hub has no origin of its own. Sign-in is the Driver Hub login at
-`/haulage/`. After a session exists, the shell opens Taxation Hub when
+Sign-in is the GoTaxation Hub login at `/haulage/`. After a session exists,
+the shell opens Taxation Hub when
 `localStorage.driverhub-selected-app` is `taxationhub` (legacy
 `financehub` still migrates). A new sign-in otherwise lands on the app
 picker.
 
 CTAs use:
 
-`https://godriverhub.com/haulage/?app=taxationhub`
+`https://gotaxationhub.com/haulage/`
 
-That is the apex app URL (the same host Play versionCode 6 loads). The
-`app` query is read only when it is `taxationhub` or `financehub`. It does
-not select any other app. Visitors who are signed out still see the login
+That is the apex app URL. Visitors who are signed out still see the login
 screen first; after sign-in or register the shell opens Taxation Hub
-instead of the picker. `https://godriverhub.com/haulage/` with no query is
-unchanged.
+instead of the picker.
 
-`/haulage` on `gotaxationhub.com` is a 302 to that URL. The marketing host
-does not serve the SPA (sessions stay on `godriverhub.com`).
+`/haulage/` on `gotaxationhub.com` serves the SPA, static assets, in-app
+privacy/terms/support, and `/api/haulage` on this host. It does not 302
+to `godriverhub.com`. `https://godriverhub.com/haulage/` stays available
+so existing installed apps and Render keep working.
 
 ## Redirects (no apex ↔ www loop)
 
@@ -79,9 +79,8 @@ as the custom domain makes Render 301 the apex to www, and this app 301s
 www back to the apex. That is a loop. Add the apex only.
 
 `www.gotaxationhub.com/anything` 301s once to
-`https://gotaxationhub.com/anything` (path and query kept). It does not
-jump straight to `godriverhub.com`. A following request for `/haulage/` on
-the apex is a separate 302 to the app.
+`https://gotaxationhub.com/anything` (path and query kept), including
+`/haulage/`. It does not jump to `godriverhub.com`.
 
 POST is not redirected (a 301 would drop the body).
 
@@ -108,24 +107,24 @@ change `go-taxation-suite`.
 
 ## DNS (cPanel)
 
+`gotaxationhub.com` now points at the cPanel host that runs this Express
+app behind Apache with HTTPS. `godriverhub.com` stays on Render during
+the transition.
+
 Edit the zone the **nameservers** actually serve (Ace Host / cPanel Zone
-Editor — the same place as `godriverhub.com`). Records added only at the
-registrar do nothing while those NS stay in place.
+Editor). Records added only at the registrar do nothing while those NS
+stay in place.
 
 | Host | Type | Value |
 |------|------|--------|
-| `@` / `gotaxationhub.com` | `A` | `216.24.57.1` (Render’s apex IP for this service, unless the dashboard shows a different one) |
-| `www` | `CNAME` | `haulage-finance.onrender.com` |
+| `@` / `gotaxationhub.com` | `A` | `162.247.78.68` |
+| `www` | `CNAME` or `A` | same cPanel host as the apex |
 
-Confirm both values in the Render custom-domain panel. One hostname can
-belong to only one service.
+Do not attach this name to `go-taxation-suite`. Do not add an apex → www
+rule in cPanel.
 
 Remove, and do not add:
 
-- An apex `A` record pointing at Ace Host (`162.247.78.68` or any other
-  parking IP). Render needs only its own `A`.
-- `www` CNAME → `gotaxationhub.com` (that stays on the old host).
-- Any **AAAA** on `@` or `www`. Render is IPv4-only.
 - URL redirects, parked-domain forwarding, or an apex → www rule in cPanel.
 - This name on `go-taxation-suite`.
 
@@ -144,9 +143,9 @@ dig +short AAAA gotaxationhub.com
 dig +short CNAME www.gotaxationhub.com
 ```
 
-`A` is only Render’s IP, `AAAA` is empty, `www` is the onrender hostname.
+`A` is the cPanel host, and `www` resolves to the same Express app.
 
-After Verify is green and the certificate is Issued:
+After the certificate is issued:
 
 ```bash
 curl -sI --max-redirs 0 https://gotaxationhub.com/
@@ -155,14 +154,12 @@ curl -sI --max-redirs 0 https://gotaxationhub.com/privacy
 curl -sI --max-redirs 0 https://gotaxationhub.com/haulage/
 ```
 
-Expect apex `/` and `/privacy` **200** with `x-powered-by: Express`.
+Expect apex `/`, `/privacy`, and `/haulage/` **200**.
 Expect `www` a single **301** to `https://gotaxationhub.com/…` (not back
-to www). Expect `/haulage/` a **302** to
-`https://godriverhub.com/haulage/?app=taxationhub`.
+to www). `/haulage/` on the apex must not redirect to `godriverhub.com`.
 
-Until Verify is green, keep using the service’s onrender URL. Pointing
-the `A` record at Render before the certificate is issued serves HTTPS
-with no cert for this name.
+Until HTTPS is valid, keep using `https://godriverhub.com/haulage/` for
+existing installs.
 
 ## Missing images
 

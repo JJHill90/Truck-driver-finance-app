@@ -25,10 +25,10 @@ describe("Driver Hub store listing assets", () => {
 
   it("lists Hub HTTPS marketing and legal pages", () => {
     const listing = fs.readFileSync(hubListing, "utf8");
-    expect(listing).toMatch(/https:\/\/godriverhub\.com\/privacy/);
-    expect(listing).toMatch(/https:\/\/godriverhub\.com\/terms/);
-    expect(listing).toMatch(/https:\/\/godriverhub\.com\/support/);
-    expect(listing).toMatch(/https:\/\/godriverhub\.com\/haulage\//);
+    expect(listing).toMatch(/https:\/\/gotaxationhub\.com\/privacy/);
+    expect(listing).toMatch(/https:\/\/gotaxationhub\.com\/terms/);
+    expect(listing).toMatch(/https:\/\/gotaxationhub\.com\/support/);
+    expect(listing).toMatch(/https:\/\/gotaxationhub\.com\/haulage\//);
     expect(listing).toMatch(/versionCode 6/);
     expect(listing).toMatch(/1\.0\.5/);
     expect(listing).toMatch(/do \*\*not\*\* submit a broad-access declaration/);
@@ -40,6 +40,10 @@ describe("Driver Hub store listing assets", () => {
     expect(cap.server.androidScheme).toBe("https");
     expect(cap.server.allowNavigation).toEqual(
       expect.arrayContaining([
+        "https://gotaxationhub.com/haulage*",
+        "https://www.gotaxationhub.com/haulage*",
+        "https://gotaxationhub.com/api/haulage*",
+        "https://www.gotaxationhub.com/api/haulage*",
         "https://godriverhub.com/haulage*",
         "https://www.godriverhub.com/haulage*",
         "https://godriverhub.com/api/haulage*",
@@ -98,8 +102,9 @@ describe("Driver Hub store listing assets", () => {
       path.join(hubAndroid, "src/main/java/com/haulagefinance/app/MainActivity.java"),
       "utf8"
     );
-    expect(main).toMatch(/https:\/\/godriverhub\.com\/haulage\//);
-    expect(main).not.toMatch(/https:\/\/www\.godriverhub\.com\/haulage\//);
+    expect(main).toMatch(/https:\/\/gotaxationhub\.com\/haulage\//);
+    expect(main).not.toMatch(/https:\/\/www\.gotaxationhub\.com\/haulage\//);
+    expect(main).not.toMatch(/https:\/\/godriverhub\.com\/haulage\//);
     expect(main).toMatch(/SplashScreen\.installSplashScreen/);
     expect(main).toMatch(/DriverHubApp/);
     expect(main).toMatch(/LOAD_NO_CACHE/);
@@ -113,9 +118,10 @@ describe("Driver Hub store listing assets", () => {
     expect(plugin).toMatch(/isAppPath/);
     expect(plugin).toMatch(/bounceToApp/);
     expect(plugin).toMatch(/isLocalHost/);
-    expect(plugin).toMatch(/https:\/\/godriverhub\.com\/haulage\/privacy/);
-    expect(plugin).toMatch(/https:\/\/godriverhub\.com\/haulage\/terms/);
-    expect(plugin).toMatch(/https:\/\/godriverhub\.com\/haulage\/support/);
+    expect(plugin).toMatch(/https:\/\/gotaxationhub\.com\/haulage\/privacy/);
+    expect(plugin).toMatch(/https:\/\/gotaxationhub\.com\/haulage\/terms/);
+    expect(plugin).toMatch(/https:\/\/gotaxationhub\.com\/haulage\/support/);
+    expect(plugin).toMatch(/godriverhub\.com/);
     expect(plugin).not.toMatch(/gotaxation\.com\.au/);
     const manifest = fs.readFileSync(path.join(hubAndroid, "src/main/AndroidManifest.xml"), "utf8");
     expect(manifest).not.toMatch(/android:autoVerify/);
@@ -126,8 +132,10 @@ describe("Driver Hub store listing assets", () => {
     expect(manifest).not.toMatch(/READ_MEDIA_IMAGES" \/>/);
     expect(manifest).not.toMatch(/READ_EXTERNAL_STORAGE" android:maxSdkVersion/);
     const launcher = fs.readFileSync(path.join(hubAndroid, "src/main/assets/public/index.html"), "utf8");
-    expect(launcher).toMatch(/https:\/\/godriverhub\.com\/haulage\//);
-    expect(launcher).not.toMatch(/https:\/\/www\.godriverhub\.com/);
+    expect(launcher).toMatch(/https:\/\/gotaxationhub\.com\/haulage\//);
+    expect(launcher).toMatch(/Connecting to GoTaxation Hub/);
+    expect(launcher).not.toMatch(/https:\/\/www\.gotaxationhub\.com/);
+    expect(launcher).not.toMatch(/Connecting to Driver Hub/);
     expect(launcher).toMatch(/Try again/);
     const gradle = fs.readFileSync(path.join(hubAndroid, "build.gradle"), "utf8");
     expect(gradle).toMatch(/versionCode 6/);

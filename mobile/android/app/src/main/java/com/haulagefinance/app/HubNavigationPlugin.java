@@ -6,10 +6,11 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
- * Keep the Play package on the Driver Hub <strong>app</strong>
- * ({@code https://godriverhub.com/haulage/}), not the public website and
+ * Keep the Play package on the GoTaxation Hub <strong>app</strong>
+ * ({@code https://gotaxationhub.com/haulage/}), not the public website and
  * not an unknown host (those show {@code ERR_NAME_NOT_RESOLVED} in Chrome).
  * www stays an official host so one www ↔ apex redirect stays in this WebView.
+ * godriverhub.com stays official during the transition for existing installs.
  *
  * Returning {@code null} lets Capacitor open Chrome or show
  * {@code ERR_NAME_NOT_RESOLVED}. Returning {@code false} keeps the load in
@@ -17,14 +18,19 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  */
 @CapacitorPlugin(name = "HubNavigation")
 public class HubNavigationPlugin extends Plugin {
-    static final String HOSTED_HOST = "www.godriverhub.com";
-    static final String HOSTED_APEX = "godriverhub.com";
+    static final String HOSTED_HOST = "www.gotaxationhub.com";
+    static final String HOSTED_APEX = "gotaxationhub.com";
+    static final String LEGACY_HOST = "www.godriverhub.com";
+    static final String LEGACY_APEX = "godriverhub.com";
 
     static boolean isOfficialHost(String host) {
         if (host == null) {
             return false;
         }
-        return HOSTED_HOST.equalsIgnoreCase(host) || HOSTED_APEX.equalsIgnoreCase(host);
+        return HOSTED_HOST.equalsIgnoreCase(host)
+            || HOSTED_APEX.equalsIgnoreCase(host)
+            || LEGACY_HOST.equalsIgnoreCase(host)
+            || LEGACY_APEX.equalsIgnoreCase(host);
     }
 
     static boolean isLocalHost(String host) {
@@ -51,13 +57,13 @@ public class HubNavigationPlugin extends Plugin {
 
     static String bounceToApp(String path) {
         if ("/privacy".equals(path) || "/privacy.html".equals(path)) {
-            return "https://godriverhub.com/haulage/privacy";
+            return "https://gotaxationhub.com/haulage/privacy";
         }
         if ("/terms".equals(path) || "/terms.html".equals(path)) {
-            return "https://godriverhub.com/haulage/terms";
+            return "https://gotaxationhub.com/haulage/terms";
         }
         if ("/support".equals(path) || "/support.html".equals(path)) {
-            return "https://godriverhub.com/haulage/support";
+            return "https://gotaxationhub.com/haulage/support";
         }
         return MainActivity.HUB_URL;
     }

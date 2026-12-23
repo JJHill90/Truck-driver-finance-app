@@ -108,7 +108,8 @@ describe("marketing overview pages", () => {
     expect(taxHtml).toMatch(/The Driver's Tax App/);
     expect(taxHtml).toMatch(/GST tracking/);
     expect(taxHtml).toMatch(/>Open GoTaxation Hub</);
-    expect(taxHtml).toMatch(/href="https:\/\/godriverhub\.com\/haulage\/\?app=taxationhub"/);
+    expect(taxHtml).toMatch(/href="https:\/\/gotaxationhub\.com\/haulage\/"/);
+    expect(taxHtml).not.toMatch(/godriverhub\.com\/haulage/);
     expect(taxHtml).toMatch(/id="welcome-appstore"/);
     expect(taxHtml).toMatch(/id="welcome-play"/);
     expect(taxHtml).toMatch(/Coming soon on the/);
@@ -310,7 +311,8 @@ describe("marketing overview HTTP", () => {
     expect(home.location).toBeNull();
     expect(home.text).toMatch(/GoTaxation Hub/);
     expect(home.text).toMatch(/The Driver's Tax App/);
-    expect(home.text).toMatch(/https:\/\/godriverhub\.com\/haulage\/\?app=taxationhub/);
+    expect(home.text).toMatch(/https:\/\/gotaxationhub\.com\/haulage\//);
+    expect(home.text).not.toMatch(/godriverhub\.com\/haulage/);
     expect(home.text).toMatch(/>Open GoTaxation Hub</);
     expect(home.text).not.toMatch(/Fuel Hub/i);
     expect(home.text).not.toMatch(/Driver Hub/i);
@@ -332,7 +334,7 @@ describe("marketing overview HTTP", () => {
     expect(terms.text).toMatch(/\$5 \/ month or \$60/);
 
     const json = await get(server, "/welcome.json", apex);
-    expect(JSON.parse(json.text).appUrl).toBe("https://godriverhub.com/haulage/?app=taxationhub");
+    expect(JSON.parse(json.text).appUrl).toBe("https://gotaxationhub.com/haulage/");
 
     const sitemap = await get(server, "/sitemap.xml", apex);
     expect(sitemap.status).toBe(200);
@@ -367,8 +369,34 @@ describe("marketing overview HTTP", () => {
     expect(wwwHome.location).toBe("https://gotaxationhub.com/");
 
     const haulage = await get(server, "/haulage/", apex);
-    expect(haulage.status).toBe(302);
-    expect(haulage.location).toBe("https://godriverhub.com/haulage/?app=taxationhub");
+    expect(haulage.status).toBe(200);
+    expect(haulage.location).toBeNull();
+    expect(haulage.text).toMatch(/title-screen|GoTaxation Hub|Taxation Hub/);
+
+    const haulageAsset = await get(server, "/haulage/app.js", apex);
+    expect(haulageAsset.status).toBe(200);
+    expect(haulageAsset.location).toBeNull();
+
+    const haulagePrivacy = await get(server, "/haulage/privacy", apex);
+    expect(haulagePrivacy.status).toBe(200);
+    expect(haulagePrivacy.text).toMatch(/Privacy Policy/);
+
+    const haulageTerms = await get(server, "/haulage/terms", apex);
+    expect(haulageTerms.status).toBe(200);
+
+    const haulageSupport = await get(server, "/haulage/support", apex);
+    expect(haulageSupport.status).toBe(200);
+
+    const haulageApi = await get(server, "/api/haulage/version", apex);
+    expect(haulageApi.status).toBe(200);
+    expect(JSON.parse(haulageApi.text).label).toMatch(/Version/);
+
+    const driverHaulage = await get(server, "/haulage/", {
+      "x-forwarded-host": "godriverhub.com",
+      "x-forwarded-proto": "https",
+    });
+    expect(driverHaulage.status).toBe(200);
+    expect(driverHaulage.location).toBeNull();
 
     const wwwHaulage = await get(server, "/haulage/", {
       "x-forwarded-host": "www.gotaxationhub.com",
