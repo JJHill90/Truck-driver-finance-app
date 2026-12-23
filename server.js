@@ -5044,6 +5044,7 @@ function sendWelcomeSupport(kind) {
 app.get(["/welcome.css"], sendLegalPage("welcome.css"));
 app.get(["/welcome.js"], sendLegalPage("welcome.js"));
 app.get("/truck.svg", sendLegalPage("truck.svg"));
+app.get("/icon-512.png", sendLegalPage("icon-512.png"));
 app.get("/welcome.json", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   let product = "haulage";
