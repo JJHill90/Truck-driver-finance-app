@@ -213,10 +213,364 @@
     });
   }
 
+  function suiteApiRoot() {
+    return `${window.location.origin}/api/suite`;
+  }
+
+  function paidPlan() {
+    const ent = window.__haulageEntitlements || window.__suiteEntitlements || {};
+    return Boolean(ent.isPro || ent.isProPlus || ent.isAdmin);
+  }
+
+  function plusPlan() {
+    const ent = window.__haulageEntitlements || window.__suiteEntitlements || {};
+    return Boolean(ent.isProPlus || ent.isAdmin || ent.canShareAccountant);
+  }
+
+  async function refreshSuiteEntitlements() {
+    try {
+      const res = await fetch(`${suiteApiRoot()}/billing/entitlements`, { credentials: "same-origin" });
+      if (!res.ok) return;
+      const data = await res.json();
+      window.__suiteEntitlements = data.entitlements || data;
+    } catch {
+      /* guest or offline */
+    }
+  }
+
+  async function refreshSuiteLedgerSurfaces() {
+    window.__haulageBlockRefreshAll = 0;
+    window.__haulageSkipNextRefreshAll = false;
+    window.__haulageQuietUntil = 0;
+    window.__haulageForceLiveRefresh = true;
+    window.__haulageLiveRecords = true;
+    if (typeof window.haulageReleaseLedgerRefresh === "function") {
+      window.haulageReleaseLedgerRefresh();
+    }
+    try {
+      if (typeof window.refreshAll === "function") await window.refreshAll();
+    } catch {
+      /* keep local rows */
+    }
+    if (typeof window.renderExpenseList === "function") window.renderExpenseList();
+    if (typeof window.renderIncomeList === "function") window.renderIncomeList();
+    if (typeof window.renderExpenseTotals === "function") window.renderExpenseTotals();
+    if (typeof window.renderReceiptGallery === "function") window.renderReceiptGallery();
+    if (typeof window.renderIncomeGallery === "function") window.renderIncomeGallery();
+    try {
+      if (typeof window.refreshEofyLive === "function") await window.refreshEofyLive();
+    } catch {
+      /* summary can retry on the next view */
+    }
+    if (typeof window.renderExpenseTotals === "function") window.renderExpenseTotals();
+  }
+
+  function suiteState() {
+    try {
+      return Function("return typeof state !== 'undefined' ? state : null")();
+    } catch {
+      return null;
+    }
+  }
+
+  function dropLinkedReceipts(kind, id) {
+    const current = suiteState();
+    if (!current || !current.records || !id) return;
+    const key = kind === "income" ? "linkedIncomeId" : "linkedExpenseId";
+    const list = kind === "income" ? current.records.income : current.records.expenses;
+    const entry = (list || []).find((row) => row && String(row.id) === String(id));
+    const receiptId = entry && entry.receiptId;
+    current.records.receipts = (current.records.receipts || []).filter((receipt) => {
+      if (!receipt) return false;
+      if (receiptId && String(receipt.id) === String(receiptId)) return false;
+      if (receipt[key] && String(receipt[key]) === String(id)) return false;
+      return true;
+    });
+  }
+
+  function wrapSuiteLedgerRefresh() {
+    const drop = window.haulageDropLedgerRow;
+    if (typeof drop === "function" && !drop.__suiteLedgerRefresh) {
+      function suiteDropLedgerRow(kind, id) {
+        dropLinkedReceipts(kind, id);
+        const result = drop.apply(this, arguments);
+        if (typeof window.renderReceiptGallery === "function") window.renderReceiptGallery();
+        if (typeof window.renderIncomeGallery === "function") window.renderIncomeGallery();
+        if (typeof window.renderExpenseTotals === "function") window.renderExpenseTotals();
+        return result;
+      }
+      suiteDropLedgerRow.__suiteLedgerRefresh = true;
+      window.haulageDropLedgerRow = suiteDropLedgerRow;
+    }
+
+    const wrapSave = (name) => {
+      const orig = globalThis[name];
+      if (typeof orig !== "function" || orig.__suiteLedgerRefresh) return;
+      async function wrapped(entry) {
+        revealSavedExpensePeriod(entry);
+        const result = await orig.apply(this, arguments);
+        revealSavedExpensePeriod(entry);
+        await refreshSuiteLedgerSurfaces();
+        revealSavedExpensePeriod(entry);
+        return result;
+      }
+      wrapped.__suiteLedgerRefresh = true;
+      globalThis[name] = wrapped;
+    };
+    wrapSave("afterExpenseSaved");
+    wrapSave("afterIncomeSaved");
+
+    if (!window.__suiteDeleteRefreshBound) {
+      window.__suiteDeleteRefreshBound = true;
+      document.addEventListener(
+        "click",
+        (event) => {
+          const del =
+            event.target && event.target.closest && event.target.closest("[data-del-expense], [data-del-income]");
+          if (!del) return;
+          setTimeout(() => {
+            void refreshSuiteLedgerSurfaces();
+          }, 80);
+        },
+        true
+      );
+    }
+  }
+
+  function focusIncomeTab() {
+    if (typeof globalThis.setView === "function") globalThis.setView("income");
+    else if (typeof window.setView === "function") window.setView("income");
+  }
+
+  function revealIncomeApproveCard() {
+    focusIncomeTab();
+    const box = byId("income-scan-result");
+    if (!box) return;
+    box.classList.remove("hidden");
+    const card = box.querySelector(".scan-confirm") || box;
+    const top = card.getBoundingClientRect().top + (window.scrollY || window.pageYOffset || 0) - 16;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }
+
+  function watchIncomeApproveCard() {
+    const box = byId("income-scan-result");
+    if (!box || box.dataset.suiteIncomeWatch === "1") return;
+    box.dataset.suiteIncomeWatch = "1";
+    new MutationObserver(() => {
+      if (box.querySelector(".scan-confirm")) revealIncomeApproveCard();
+    }).observe(box, { childList: true, subtree: true });
+  }
+
+  function pendingScan() {
+    try {
+      return Function("return typeof pendingReceiptConfirm !== 'undefined' ? pendingReceiptConfirm : null")();
+    } catch {
+      return null;
+    }
+  }
+
+  function wrapIncomeUploadFocus() {
+    const wrap = (name) => {
+      const orig = window[name];
+      if (typeof orig !== "function" || orig.__suiteIncomeFocus) return;
+      async function wrapped() {
+        focusIncomeTab();
+        try {
+          return await orig.apply(this, arguments);
+        } finally {
+          revealIncomeApproveCard();
+          let tries = 0;
+          const timer = setInterval(() => {
+            tries += 1;
+            revealIncomeApproveCard();
+            const box = byId("income-scan-result");
+            if ((box && box.querySelector(".scan-confirm")) || tries >= 16) clearInterval(timer);
+          }, 250);
+        }
+      }
+      wrapped.__suiteIncomeFocus = true;
+      window[name] = wrapped;
+    };
+    wrap("uploadIncomeFile");
+    wrap("uploadIncomePdf");
+  }
+
+  function wrapExpenseInvoiceToIncome() {
+    const orig = window.uploadReceiptFile;
+    if (typeof orig !== "function" || orig.__suiteIncomeOffer) return;
+    async function wrapped(file) {
+      const result = await orig.apply(this, arguments);
+      const pending = pendingScan();
+      const ocr = pending && pending.ocrResult;
+      if (ocr && ocr.offerAsIncome && file && typeof window.uploadIncomeFile === "function") {
+        try {
+          if (pending.receiptId) {
+            const del = await fetch(`${suiteApiRoot()}/receipts/${encodeURIComponent(pending.receiptId)}`, {
+              method: "DELETE",
+              credentials: "same-origin",
+            });
+            if (!del.ok && del.status !== 404) {
+              /* keep going — the income upload is the useful result */
+            }
+          }
+        } catch {
+          /* continue to the income uploader */
+        }
+        const expenseBox = byId("scan-result");
+        if (expenseBox) {
+          expenseBox.classList.add("hidden");
+          expenseBox.innerHTML = "";
+        }
+        revealIncomeApproveCard();
+        await window.uploadIncomeFile(file);
+        revealIncomeApproveCard();
+      }
+      return result;
+    }
+    wrapped.__suiteIncomeOffer = true;
+    window.uploadReceiptFile = wrapped;
+  }
+
+  function revealSavedExpensePeriod(entry) {
+    if (!entry || !entry.date) return;
+    const current = suiteState();
+    const rangeFn = globalThis.getExpensePeriodRange;
+    if (!current || typeof rangeFn !== "function") return;
+    const range = rangeFn(current.expenseTotalPeriod || "monthly");
+    if (!range || (entry.date >= range.start && entry.date <= range.end)) return;
+    if (typeof globalThis.setExpenseTotalPeriod === "function") {
+      globalThis.setExpenseTotalPeriod("yearly");
+    }
+  }
+
+  function paintGstSupplierBadge() {
+    const box = byId("scan-result");
+    if (!box) return;
+    const existing = box.querySelector(".suite-gst-badge");
+    if (!paidPlan()) {
+      if (existing) existing.remove();
+      return;
+    }
+    const latestBadge =
+      (window.__suiteLastScan && window.__suiteLastScan.gstSupplierBadge) ||
+      null;
+    const gstField = byId("scan-confirm-gst");
+    const gst = gstField ? Number(gstField.value) : NaN;
+    if (!latestBadge || (Number.isFinite(gst) && gst > 0)) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing && existing.textContent === (latestBadge.label || "")) return;
+    if (existing) existing.remove();
+    const badge = document.createElement("p");
+    badge.className = `suite-gst-badge suite-gst-badge-${latestBadge.status || "unconfirmed"}`;
+    badge.textContent = latestBadge.label || "GST registration could not be confirmed";
+    if (latestBadge.detail) badge.title = latestBadge.detail;
+    const panel = box.querySelector("#enh-panel") || box.querySelector(".scan-confirm");
+    if (panel) panel.insertAdjacentElement("afterend", badge);
+    else box.appendChild(badge);
+  }
+
+  function watchScanBadge() {
+    const box = byId("scan-result");
+    if (!box || box.dataset.suiteGstWatch === "1") return;
+    box.dataset.suiteGstWatch = "1";
+    new MutationObserver(() => paintGstSupplierBadge()).observe(box, { childList: true, subtree: true });
+  }
+
+  function captureSuiteScanPayload() {
+    if (window.__suiteScanCapture) return;
+    window.__suiteScanCapture = true;
+    const orig = window.fetch;
+    window.fetch = async function suiteScanFetch(input, _init) {
+      const res = await orig.apply(this, arguments);
+      try {
+        const url = typeof input === "string" ? input : input && input.url;
+        if (url && /\/api\/suite\/receipts\/(scan|[^/]+)$/.test(String(url).split("?")[0])) {
+          const data = await res.clone().json();
+          const ocr = (data && data.ocrResult) || {};
+          window.__suiteLastScan = {
+            gstSupplierBadge: ocr.gstSupplierBadge || null,
+            gstAmount: ocr.gstAmount ?? ocr.gst ?? null,
+          };
+          setTimeout(paintGstSupplierBadge, 0);
+        }
+      } catch {
+        /* not a scan payload */
+      }
+      return res;
+    };
+  }
+
+  async function downloadSuiteFile(path, filename) {
+    const res = await fetch(`${suiteApiRoot()}${path}`, { credentials: "same-origin" });
+    if (res.status === 402) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || "Upgrade to Pro+ to download the depreciation schedule.");
+    }
+    if (!res.ok) throw new Error("Could not download the depreciation schedule.");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function wireDepreciationExport() {
+    const host = byId("eofy-pro-plus-tools");
+    if (!host || byId("suite-depreciation-export")) return;
+    const block = document.createElement("div");
+    block.className = "span-2";
+    block.id = "suite-depreciation-export";
+    block.innerHTML = `
+      <h3 class="profile-section-title">Depreciation schedule (assets over $300)</h3>
+      <p class="muted small">Multi-year decline-in-value working paper for your tax agent. Year 1 matches the EOFY explanation already shown for tools over $300. Pro+ download.</p>
+      <div class="form-actions">
+        <button type="button" class="btn secondary" id="suite-depreciation-csv">Download CSV</button>
+        <button type="button" class="btn primary" id="suite-depreciation-pdf">Download PDF</button>
+      </div>`;
+    const grid = host.querySelector(".form-grid") || host;
+    grid.appendChild(block);
+    const run = async (kind) => {
+      if (!plusPlan()) {
+        if (window.toast) window.toast("Depreciation schedule export is included with Pro+.");
+        return;
+      }
+      try {
+        if (window.toast) window.toast("Preparing depreciation schedule…");
+        await downloadSuiteFile(
+          `/depreciation-schedule.${kind}`,
+          `suite-depreciation-schedule.${kind}`
+        );
+      } catch (err) {
+        if (window.toast) window.toast(err.message || "Depreciation schedule download failed");
+      }
+    };
+    byId("suite-depreciation-csv")?.addEventListener("click", () => void run("csv"));
+    byId("suite-depreciation-pdf")?.addEventListener("click", () => void run("pdf"));
+  }
+
   function start() {
     watchOvernight();
     relabelScanCopy(document);
     injectHomeOfficeHours();
+    wrapSuiteLedgerRefresh();
+    wrapIncomeUploadFocus();
+    wrapExpenseInvoiceToIncome();
+    watchIncomeApproveCard();
+    captureSuiteScanPayload();
+    watchScanBadge();
+    wireDepreciationExport();
+    void refreshSuiteEntitlements();
+    setTimeout(wrapSuiteLedgerRefresh, 400);
+    setTimeout(wrapIncomeUploadFocus, 400);
+    setTimeout(wrapExpenseInvoiceToIncome, 400);
+    setTimeout(watchIncomeApproveCard, 400);
+    setTimeout(wireDepreciationExport, 800);
     byId("driver-type")?.addEventListener("change", syncEntityFields);
     syncEntityFields();
     setInterval(patchTitles, 2000);

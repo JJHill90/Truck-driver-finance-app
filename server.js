@@ -3690,6 +3690,12 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     ocrResult.componentBreakdown = componentBreakdown;
   } else if (scanPurpose === "expense") {
     polishBreakdown(componentBreakdown, ocrResult);
+    if (productOf(req) === "suite") {
+      componentBreakdown = suite.mergeCleanLineItems(
+        suite.filterSuiteBreakdown(componentBreakdown),
+        ocrResult
+      );
+    }
     ocrResult.componentBreakdown = componentBreakdown;
   }
   applyScanQualityCompliance(ocrResult);
@@ -3968,6 +3974,12 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
           if (abr) applyAbrToOcr(enriched.ocrResult, abr);
         } catch (err) {
           console.warn("ABR lookup skipped:", err.message);
+        }
+        if (productOf(req) === "suite" && ocrPurpose !== "income") {
+          const ent = resolveReqEntitlements(req);
+          if (ent && (ent.isPro || ent.isProPlus || ent.isAdmin)) {
+            enriched.ocrResult.gstSupplierBadge = suite.buildGstSupplierBadge(enriched.ocrResult);
+          }
         }
         const {
           detectedTotals,
@@ -4497,7 +4509,13 @@ api.get("/receipts/:id", (req, res) => {
     return;
   }
   const purpose = receipt.purpose === "income" ? "income" : "expense";
-  const ocr = receipt.ocrResult || {};
+  const ocr = { ...(receipt.ocrResult || {}) };
+  if (productOf(req) === "suite" && purpose !== "income" && !ocr.gstSupplierBadge) {
+    const ent = resolveReqEntitlements(req);
+    if (ent && (ent.isPro || ent.isProPlus || ent.isAdmin)) {
+      ocr.gstSupplierBadge = suite.buildGstSupplierBadge(ocr);
+    }
+  }
   res.json(
     presentScanConfirmJson({
       receipt: {
@@ -4769,6 +4787,51 @@ api.get("/bas.csv", (req, res) => {
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
   res.send(suite.buildBasWorksheetCsv(pack));
+});
+
+function suiteDepreciationSchedule(req) {
+  const raw = getActiveRecords(req);
+  const records = scopedSuiteRecords(raw);
+  const fy = req.query.financialYear || records.profile.financialYear;
+  const profile = profileFor(records, fy);
+  return suite.buildDepreciationSchedule(records, profile, fy);
+}
+
+api.get("/depreciation-schedule", (req, res) => {
+  if (productOf(req) !== "suite") {
+    res.status(404).json({ error: "Depreciation schedule export is a Go Taxation Suite feature." });
+    return;
+  }
+  if (!assertProPlusFeature(req, res, "depreciation")) return;
+  res.json(suiteDepreciationSchedule(req));
+});
+
+api.get("/depreciation-schedule.csv", (req, res) => {
+  if (productOf(req) !== "suite") {
+    res.status(404).json({ error: "Depreciation schedule export is a Go Taxation Suite feature." });
+    return;
+  }
+  if (!assertProPlusFeature(req, res, "depreciation")) return;
+  const schedule = suiteDepreciationSchedule(req);
+  const filename = suite.depreciationScheduleFilename(schedule, "csv");
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+  res.send(suite.buildDepreciationScheduleCsv(schedule));
+});
+
+api.get("/depreciation-schedule.pdf", (req, res) => {
+  if (productOf(req) !== "suite") {
+    res.status(404).json({ error: "Depreciation schedule export is a Go Taxation Suite feature." });
+    return;
+  }
+  if (!assertProPlusFeature(req, res, "depreciation")) return;
+  const schedule = suiteDepreciationSchedule(req);
+  const filename = suite.depreciationScheduleFilename(schedule, "pdf");
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+  const doc = suite.buildDepreciationSchedulePdf(schedule);
+  doc.pipe(res);
+  doc.end();
 });
 
 api.get("/tax-pack", (req, res) => {

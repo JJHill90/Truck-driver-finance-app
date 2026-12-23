@@ -687,3 +687,20 @@ body.gotax-suite .tax-companion-chip:hover {
   border-color: var(--hub-accent);
   color: var(--hub-accent);
 }
+
+body.gotax-suite .suite-gst-badge {
+  margin: 0.65rem 0 0;
+  padding: 0.4rem 0.65rem;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  line-height: 1.35;
+  border: 1px solid #2d5a3d;
+  background: #123024;
+  color: #b7e4c7;
+}
+body.gotax-suite .suite-gst-badge-unconfirmed,
+body.gotax-suite .suite-gst-badge-registered_zero {
+  border-color: #6b5420;
+  background: #2a2414;
+  color: #f0d48a;
+}
