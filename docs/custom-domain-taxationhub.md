@@ -1,10 +1,10 @@
 # GoTaxation Hub — gotaxationhub.com
 
 Public pages and the signed-in app for **GoTaxation Hub** and **The Driver's
-Tax App**. Same Express process as Driver Hub (`haulage-finance`). Not a
+Tax App**. Same Express process as GoTaxation Hub (`haulage-finance`). Not a
 new Render service, and not Go Taxation Suite.
 
-`https://godriverhub.com/` stays available during the transition. Suite
+`https://gotaxationhub.com/` stays available during the transition. Suite
 (`go-taxation-suite`, `gotaxationsuite.com`) is unchanged. Do not attach
 this domain to Suite, and do not attach `godriverhub.com` or
 `gotaxationsuite.com` here as a swap.
@@ -33,7 +33,7 @@ cross-origin. A third web service would copy the whole Node app.
 | Sitemap | `https://gotaxationhub.com/sitemap.xml` |
 | Robots | `https://gotaxationhub.com/robots.txt` |
 
-Preview paths on any host (not linked from Driver Hub): `/welcome-taxationhub`,
+Preview paths on any host (not linked from GoTaxation Hub): `/welcome-taxationhub`,
 `/welcome-support-taxationhub`, `/privacy-taxationhub`, `/terms-taxationhub`.
 
 Screenshots are current GoTaxation Hub captures, served from
@@ -62,7 +62,7 @@ instead of the picker.
 
 `/haulage/` on `gotaxationhub.com` serves the SPA, static assets, in-app
 privacy/terms/support, and `/api/haulage` on this host. It does not 302
-to `godriverhub.com`. `https://godriverhub.com/haulage/` stays available
+to `godriverhub.com`. `https://gotaxationhub.com/haulage/` stays available
 so existing installed apps and Render keep working.
 
 ## Redirects (no apex ↔ www loop)
@@ -97,10 +97,10 @@ change `go-taxation-suite`.
 4. Copy the DNS records the dashboard shows. They should match the table
    below. If they differ, use the dashboard and do not invent records.
 5. Do **not** set `APP_BASE_URL` to this domain. Leave it
-   `https://godriverhub.com` (Driver Hub recovery, Stripe, and webhooks).
+   `https://gotaxationhub.com` (GoTaxation Hub recovery, Stripe, and webhooks).
 6. No new environment variables. Store buttons stay “Coming soon” until
    `DRIVERHUB_PLAY_STORE_URL` / `DRIVERHUB_APP_STORE_URL` are set. Those
-   are the Driver Hub listings (the app that contains Taxation Hub). There
+   are the GoTaxation Hub listings (the app that contains Taxation Hub). There
    is no separate Taxation Hub package.
 7. Click **Verify** after public DNS matches. Health check stays
    `/haulage/` on the service.
@@ -158,7 +158,7 @@ Expect apex `/`, `/privacy`, and `/haulage/` **200**.
 Expect `www` a single **301** to `https://gotaxationhub.com/…` (not back
 to www). `/haulage/` on the apex must not redirect to `godriverhub.com`.
 
-Until HTTPS is valid, keep using `https://godriverhub.com/haulage/` for
+Until HTTPS is valid, keep using `https://gotaxationhub.com/haulage/` for
 existing installs.
 
 ## Missing images

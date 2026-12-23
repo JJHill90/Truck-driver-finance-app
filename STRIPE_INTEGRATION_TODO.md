@@ -14,10 +14,10 @@ No sample placeholders were introduced. `mode`, `success_url`, `cancel_url`, and
 
 | Field | Current Value | What to Set |
 |-------|--------------|-------------|
-| mode | `subscription` | Keep. Suite / Driver Hub Pro is recurring. |
-| success_url | `` `${APP_BASE_URL}/suite/?billing=success` `` (or `/haulage/` on Driver Hub) | Already built from `APP_BASE_URL` + the product home path. Set `APP_BASE_URL` on Render. |
+| mode | `subscription` | Keep. Suite / GoTaxation Hub Pro is recurring. |
+| success_url | `` `${APP_BASE_URL}/suite/?billing=success` `` (or `/haulage/` on GoTaxation Hub) | Already built from `APP_BASE_URL` + the product home path. Set `APP_BASE_URL` on Render. |
 | cancel_url | `` `${APP_BASE_URL}/suite/?billing=cancel` `` | Same as above. |
-| line_items[].price | Env Price id, or a Price created at checkout time if the env is empty | Set Suite Price ids on **go-taxation-suite** (do not reuse Driver Hub $5/$60 ids). |
+| line_items[].price | Env Price id, or a Price created at checkout time if the env is empty | Set Suite Price ids on **go-taxation-suite** (do not reuse GoTaxation Hub $5/$60 ids). |
 
 ## Configured Parameters
 
@@ -55,7 +55,7 @@ Fulfillment fields already on the call were **kept** so a paid session still bin
 | `STRIPE_WEBHOOK_SECRET` | `whsec_…` from the webhook endpoint |
 | `APP_BASE_URL` | `https://go-taxation-suite.onrender.com` |
 
-Driver Hub uses a **different** service and Price ids (`STRIPE_PRICE_ID` / `STRIPE_PRICE_ID_YEARLY`). Do not copy those onto Suite.
+GoTaxation Hub uses a **different** service and Price ids (`STRIPE_PRICE_ID` / `STRIPE_PRICE_ID_YEARLY`). Do not copy those onto Suite.
 
 ### Webhook
 

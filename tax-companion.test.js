@@ -112,6 +112,6 @@ describe("tax companion", () => {
     );
     expect(src).toMatch(/I can quick search anything related to ATO policies/);
     expect(src).toMatch(/support@gotaxationhub\.com/);
-    expect(src).toMatch(/isSuite\(\) \? "support@godriverhub\.com" : "support@gotaxationhub\.com"/);
+    expect(src).toMatch(/return "support@gotaxationhub\.com"/);
   });
 });

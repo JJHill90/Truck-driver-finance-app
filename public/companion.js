@@ -13,7 +13,7 @@
   }
 
   function supportEmail() {
-    return isSuite() ? "support@godriverhub.com" : "support@gotaxationhub.com";
+    return "support@gotaxationhub.com";
   }
 
   function currentFy() {

@@ -53,7 +53,7 @@ describe("suite patch notes", () => {
     expect(html).toMatch(/<h2>Version 4\.02<\/h2>/);
     expect(html).toMatch(/<li>Add receipt, Edit and Delete/);
     expect(html).toMatch(/id="support-contact-form"/);
-    expect(html).toMatch(/mailto:support@godriverhub\.com/);
+    expect(html).toMatch(/mailto:support@gotaxationhub\.com/);
     expect(html).toMatch(/id="support-send"/);
     expect(html).toMatch(/href="\/support"/);
     expect(html).toMatch(/welcome-suite/);

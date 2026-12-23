@@ -1,5 +1,5 @@
 /**
- * Shared iOS shell bridge for Go Taxation Suite and Go Driver Hub.
+ * Shared iOS shell bridge for Go Taxation Suite and GoTaxation Hub.
  *
  * No-ops in a browser and in either Android app. The native plugin exists
  * only inside a Capacitor iOS shell (Capacitor.getPlatform() === "ios", or

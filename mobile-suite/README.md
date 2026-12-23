@@ -7,7 +7,7 @@ Second store listing. Native Android wrapper, and an iOS shell, around the
 Official marketing / Privacy / Terms / Support: `https://gotaxationsuite.com/`
 — same Express app, not a second site. See [`docs/custom-domain.md`](../docs/custom-domain.md).
 
-Do **not** reuse Driver Hub’s application id (`com.haulagefinance.app`).
+Do **not** reuse GoTaxation Hub’s application id (`com.haulagefinance.app`).
 This shell is `com.gotaxation.suite`.
 
 Auth, uploads, OCR and ledgers stay on the Suite Render service. Android

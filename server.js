@@ -5060,7 +5060,10 @@ app.use(
   express.static(WELCOME_HUB_SHOTS_DIR, { index: false, fallthrough: false, maxAge: "7d" })
 );
 app.get(["/welcome-suite", "/welcome-suite.html"], sendWelcomePage("suite"));
-app.get(["/welcome-driverhub", "/welcome-driverhub.html"], sendWelcomePage("haulage"));
+app.get(["/welcome-driverhub", "/welcome-driverhub.html"], (_req, res) => {
+  res.redirect(301, "/welcome-gotaxationhub");
+});
+app.get(["/welcome-gotaxationhub", "/welcome-gotaxationhub.html"], sendWelcomePage("haulage"));
 app.get(["/welcome-taxationhub", "/welcome-taxationhub.html"], sendWelcomePage("taxationhub"));
 app.get("/welcome/taxhub-shots/:name", (req, res) => {
   const name = String(req.params.name || "");
@@ -5076,7 +5079,10 @@ app.get(["/about", "/about.html"], (_req, res) => {
   res.redirect(302, "/#about");
 });
 app.get(["/welcome-support-suite"], sendWelcomeSupport("suite"));
-app.get(["/welcome-support-driverhub"], sendWelcomeSupport("haulage"));
+app.get(["/welcome-support-driverhub"], (_req, res) => {
+  res.redirect(301, "/welcome-support-gotaxationhub");
+});
+app.get(["/welcome-support-gotaxationhub"], sendWelcomeSupport("haulage"));
 app.get(["/welcome-support-taxationhub"], sendWelcomeSupport("taxationhub"));
 app.get(["/privacy-taxationhub", "/privacy-taxationhub.html"], sendLegalPage("privacy-taxationhub.html"));
 app.get(["/terms-taxationhub", "/terms-taxationhub.html"], sendLegalPage("terms-taxationhub.html"));

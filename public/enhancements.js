@@ -12811,9 +12811,7 @@
       form.reset();
     } catch {
       setStatus(
-        document.body && document.body.classList.contains("gotax-suite")
-          ? "Network error — please try again or email support@godriverhub.com."
-          : "Network error — please try again or email support@gotaxationhub.com.",
+        "Network error — please try again or email support@gotaxationhub.com.",
         {
           isError: true,
         }

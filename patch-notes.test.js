@@ -129,13 +129,13 @@ describe("Driver Hub patch notes", () => {
     const html = patchNotes.renderPage();
     expect(html).toContain(label);
     expect(html).toContain(`This public log starts at ${label}.`);
-    expect(html).toContain("Published this public GoTaxation Hub patch notes page at /patch-notes on godriverhub.com.");
+    expect(html).toContain("Published this public GoTaxation Hub patch notes page at /patch-notes.");
     expect(html).toContain("mailto:support@gotaxationhub.com");
     expect(html).toContain('id="support-contact-form"');
     expect(html).toContain('name="message"');
     expect(html).toContain('src="/welcome.js"');
     expect(html).toContain('href="/support"');
-    expect(html).toContain('href="/welcome-support-driverhub"');
+    expect(html).toContain('href="/welcome-support-gotaxationhub"');
     expect(welcomeJs).toMatch(/\/support\/contact/);
     expect(html.indexOf(label)).toBeLessThan(html.indexOf("Contact support"));
   });
@@ -210,7 +210,7 @@ describe("Driver Hub patch notes HTTP", () => {
   function expectPatchPage(res) {
     expect(res.status).toBe(200);
     expect(res.text).toContain(label);
-    expect(res.text).toContain("Published this public GoTaxation Hub patch notes page at /patch-notes on godriverhub.com.");
+    expect(res.text).toContain("Published this public GoTaxation Hub patch notes page at /patch-notes.");
     expect(res.text).toContain("mailto:support@gotaxationhub.com");
     expect(res.text).toContain('id="support-contact-form"');
     expect(res.text).toContain('src="/welcome.js"');

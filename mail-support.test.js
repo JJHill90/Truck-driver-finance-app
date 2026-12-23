@@ -198,7 +198,7 @@ describe("mail.sendSupportEmail channels", () => {
 
   it("sends developer + confirmation mail via Resend when configured", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-    process.env.MAIL_FROM = "Driver Hub <onboarding@resend.dev>";
+    process.env.MAIL_FROM = "GoTaxation Hub <support@gotaxationhub.com>";
 
     const calls = [];
     vi.stubGlobal(

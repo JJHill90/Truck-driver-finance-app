@@ -21,7 +21,7 @@
   const FETCH_CREDS = CROSS_ORIGIN ? "omit" : "same-origin";
   const isSuite = document.body.classList.contains("welcome-suite");
   const isTaxHub = document.body.classList.contains("welcome-taxhub");
-  const defaultSupportEmail = isSuite ? "support@godriverhub.com" : "support@gotaxationhub.com";
+  const defaultSupportEmail = "support@gotaxationhub.com";
 
   const HELP_SHARED = {
     expenses: {
@@ -130,7 +130,7 @@
 
   // GoTaxation Hub marketing support: same tab guides.
   // Profile text must not point at GoTaxation Hub. Shallow copy so
-  // HUB_HELP (godriverhub.com) stays intact.
+  // HUB_HELP (gotaxationhub.com) stays intact.
   const TAXHUB_HELP = Object.assign({}, HUB_HELP);
   TAXHUB_HELP.profile = {
     title: "Profile",

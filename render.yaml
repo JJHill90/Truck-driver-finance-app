@@ -1,5 +1,5 @@
 # Render Blueprint — two web services from this repo:
-#   haulage-finance     Driver Hub / Taxation Hub  →  /  (app /haulage/)
+#   haulage-finance     GoTaxation Hub / Taxation Hub  →  /  (app /haulage/)
 #                       Go Taxation Hub marketing (gotaxationhub.com) is a second
 #                       custom domain on this service, not a third service.
 #                       See docs/custom-domain-taxationhub.md. Do not point it
@@ -24,7 +24,7 @@ services:
         value: "22"
       - key: NODE_ENV
         value: production
-      # Driver Hub host. Do not set this to suite on the truck-driver service.
+      # GoTaxation Hub host. Do not set this to suite on the truck-driver service.
       - key: APP_PRODUCT
         value: haulage
       # Persistent disk. Native Node and Docker both write here (not /app/data).
@@ -48,11 +48,9 @@ services:
       # the server. Prefer Gmail SMTP (app password) OR Resend API key.
       # Without either, Support still saves the request and emails via FormSubmit
       # from the server (activation stays in the developer inbox, not the UI).
-      # After Render Custom Domains + DNS: https://godriverhub.com
-      # (not http://). See docs/custom-domain-driverhub.md. Until then keep the
+      # After Render Custom Domains + DNS: https://gotaxationhub.com
+      # (not http://). See docs/custom-domain-taxationhub.md. Until then keep the
       # onrender origin so Stripe success/cancel and recovery links work.
-      # Do NOT set this to https://gotaxationhub.com. That hostname is only the
-      # Go Taxation Hub marketing site on this same service.
       - key: APP_BASE_URL
         sync: false
       # Optional extra origins. Apex + www of godriverhub.com are already
@@ -169,14 +167,14 @@ services:
       # Persistent disk. Native Node and Docker both write here (not /app/data).
       - key: DATA_DIR
         value: /opt/render/project/src/data
-      # Absolute origin of the Driver Hub service. After custom-domain + DNS:
-      # https://godriverhub.com (see docs/custom-domain-driverhub.md). When set,
+      # Absolute origin of the GoTaxation Hub service. After custom-domain + DNS:
+      # https://gotaxationhub.com (see docs/custom-domain-driverhub.md). When set,
       # /haulage on this host redirects there so Suite is never mistaken for Hub.
       - key: DRIVERHUB_PUBLIC_URL
         sync: false
       - key: OPENAI_API_KEY
         sync: false
-      # Primary mod password is set in the Render dashboard (same bootstrap as Driver Hub).
+      # Primary mod password is set in the Render dashboard (same bootstrap as GoTaxation Hub).
       - key: HAULAGE_ADMIN_USERNAME # pragma: allowlist secret
         sync: false
       - key: HAULAGE_ADMIN_PASSWORD # pragma: allowlist secret
@@ -209,9 +207,9 @@ services:
         sync: false
       # Copy SMTP_* + MAIL_FROM from haulage-finance. FormSubmit is blocked
       # from Render (Cloudflare 403); without SMTP/Resend the Support form
-      # saves on disk only and never reaches support@godriverhub.com.
+      # saves on disk only and never reaches support@gotaxationhub.com.
       - key: SUPPORT_EMAIL
-        value: support@godriverhub.com
+        value: support@gotaxationhub.com
       - key: MAIL_FROM
         sync: false
       - key: SMTP_HOST
@@ -263,7 +261,7 @@ services:
       - key: AWS_REGION
         value: ap-southeast-2
       # Stripe — Go Taxation Suite Pro ($10/mo or $110/yr AUD). Separate Prices
-      # from Driver Hub. Do not reuse STRIPE_PRICE_ID ($5/$60) on this service.
+      # from GoTaxation Hub. Do not reuse STRIPE_PRICE_ID ($5/$60) on this service.
       # Values must be Stripe Price ids (price_…) from Product catalog → Prices.
       # Do not paste a Product id (prod_…) or a name like “Suite Pro yearly”.
       # Webhook endpoint: /api/haulage/billing/webhook
