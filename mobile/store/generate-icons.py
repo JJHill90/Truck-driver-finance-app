@@ -184,7 +184,7 @@ def feature_graphic(master):
     draw.text((430, 140), "GOTAXATION", fill=WHITE, font=title)
     draw.text((430, 204), "HUB", fill=AMBER, font=title)
     draw.rounded_rectangle((430, 278, 430 + 72, 284), radius=3, fill=AMBER)
-    draw.text((430, 310), "Tax records and diesel planning", fill=INK, font=tag)
+    draw.text((430, 310), "The Driver's Tax App", fill=INK, font=tag)
     draw.text((430, 348), "for Australian truck drivers.", fill=(160, 176, 192, 255), font=tag)
     return img.convert("RGB")
 

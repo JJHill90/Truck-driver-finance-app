@@ -111,11 +111,30 @@ body.welcome-page {
   margin: 0 auto;
   padding: 1.2rem 0 3.5rem;
 }
+.hero-kicker {
+  margin: 0 0 0.45rem;
+  color: var(--amber);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 0.78rem;
+}
 .hero h1 {
   margin: 0 0 0.7rem;
   font-size: clamp(1.8rem, 4vw, 2.7rem);
   line-height: 1.12;
   max-width: 18ch;
+}
+.hero-banner {
+  margin: 1.4rem 0 0;
+}
+.hero-banner img {
+  display: block;
+  width: min(100%, 42rem);
+  height: auto;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
 }
 .hero-lead {
   margin: 0 0 1.3rem;

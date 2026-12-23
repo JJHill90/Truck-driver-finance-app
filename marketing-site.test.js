@@ -21,7 +21,7 @@ const taxHtml = fs.readFileSync(path.join(__dirname, "public/welcome-taxationhub
 const taxSupport = fs.readFileSync(path.join(__dirname, "public/welcome-support-taxationhub.html"), "utf8");
 const taxPrivacy = fs.readFileSync(path.join(__dirname, "public/privacy-taxationhub.html"), "utf8");
 const taxTerms = fs.readFileSync(path.join(__dirname, "public/terms-taxationhub.html"), "utf8");
-const taxShot = path.join(__dirname, "mobile", "store", "screenshots", "play-1080x1920", "02-dashboard.png");
+const taxShot = path.join(__dirname, "public", "welcome-taxhub-shots", "02-dashboard.png");
 
 function listen(app) {
   return new Promise((resolve) => {
@@ -62,16 +62,19 @@ describe("marketing overview pages", () => {
     expect(suiteHtml).toMatch(/data-store="play"/);
   });
 
-  it("Driver Hub overview links to /haulage/ and names Taxation Hub", () => {
+  it("Driver Hub overview links to /haulage/ and names The Driver's Tax App", () => {
     expect(hubHtml).toMatch(/GoTaxation Hub/);
-    expect(hubHtml).toMatch(/Taxation Hub/);
+    expect(hubHtml).toMatch(/The Driver's Tax App/);
     expect(hubHtml).not.toMatch(/Fuel Hub/i);
     expect(hubHtml).not.toMatch(/fuelhub/i);
+    expect(hubHtml).not.toMatch(/Driver Hub/i);
     expect(hubHtml).toMatch(/href="\/haulage\/"/);
     expect(hubHtml).toMatch(/\/welcome\/hub-shots\/01-login\.png/);
+    expect(hubHtml).toMatch(/\/welcome\/taxhub-shots\/02-dashboard\.png/);
     expect(hubHtml).toMatch(/id="welcome-appstore"/);
     expect(hubHtml).toMatch(/id="welcome-play"/);
     expect(hubHtml).toMatch(/rel="canonical" href="https:\/\/godriverhub\.com\/"/);
+    expect(hubHtml).toMatch(/\/icon-512\.png/);
   });
 
   it("Suite website Support tab has the in-app help, contact form, FAQ, and no driver-product names", () => {
@@ -85,12 +88,13 @@ describe("marketing overview pages", () => {
     expect(suiteSupport).not.toMatch(/Fuel Hub/i);
   });
 
-  it("Driver Hub website Support tab includes Taxation Hub help and the contact form", () => {
+  it("Driver Hub website Support tab includes The Driver's Tax App help and the contact form", () => {
     expect(hubSupport).toMatch(/id="support-contact-form"/);
     expect(hubSupport).not.toMatch(/data-help-topic="fuelhub"/);
     expect(hubSupport).toMatch(/FAQ/);
-    expect(hubSupport).toMatch(/Taxation Hub/);
+    expect(hubSupport).toMatch(/The Driver's Tax App/);
     expect(hubSupport).not.toMatch(/Fuel Hub/i);
+    expect(hubSupport).not.toMatch(/Driver Hub/i);
   });
 
   it("serves Play screenshots for the overview without duplicating binaries", () => {
@@ -99,11 +103,10 @@ describe("marketing overview pages", () => {
     expect(fs.existsSync(taxShot)).toBe(true);
   });
 
-  it("Go Taxation Hub overview keeps the Driver Hub layout and drops Fuel Hub", () => {
+  it("GoTaxation Hub overview presents The Driver's Tax App and drops old hub names", () => {
     expect(taxHtml).toMatch(/GoTaxation Hub/);
-    expect(taxHtml).toMatch(/Taxation Hub for the driver app/);
-    expect(taxHtml).toMatch(/first to be\s+built for the drivers by the drivers/);
-    expect(taxHtml).toMatch(/first to be\s+built for the drivers by the drivers/);
+    expect(taxHtml).toMatch(/The Driver's Tax App/);
+    expect(taxHtml).toMatch(/GST tracking/);
     expect(taxHtml).toMatch(/>Open GoTaxation Hub</);
     expect(taxHtml).toMatch(/href="https:\/\/godriverhub\.com\/haulage\/\?app=taxationhub"/);
     expect(taxHtml).toMatch(/id="welcome-appstore"/);
@@ -118,26 +121,28 @@ describe("marketing overview pages", () => {
     expect(taxHtml).not.toMatch(/01-login\.png/);
     expect(taxHtml).not.toMatch(/Fuel Hub/i);
     expect(taxHtml).not.toMatch(/fuelhub/i);
+    expect(taxHtml).not.toMatch(/Driver Hub/i);
+    expect(taxHtml).not.toMatch(/DriverHub/);
     expect(taxHtml).toMatch(/rel="canonical" href="https:\/\/gotaxationhub\.com\/"/);
     expect(taxHtml).toMatch(/property="og:url" content="https:\/\/gotaxationhub\.com\/"/);
     expect(taxHtml).toMatch(
-      /property="og:image" content="https:\/\/gotaxationhub\.com\/welcome\/taxhub-shots\/02-dashboard\.png"/
+      /property="og:image" content="https:\/\/gotaxationhub\.com\/og-gotaxationhub\.png"/
     );
+    expect(taxHtml).toMatch(/\/icon-512\.png/);
     expect(taxHtml).toMatch(/support@godriverhub\.com/);
+    expect(taxHtml).toMatch(/lodge with the ATO/);
   });
 
-  it("Go Taxation Hub support, privacy and terms keep the same contact address", () => {
+  it("GoTaxation Hub support, privacy and terms keep the same contact address", () => {
     for (const html of [taxSupport, taxPrivacy, taxTerms]) {
       expect(html).toMatch(/support@godriverhub\.com/);
       expect(html).not.toMatch(/Fuel Hub/i);
       expect(html).not.toMatch(/fuelhub/i);
-      expect(html).toMatch(/first to be\s+built for the drivers by the drivers/);
-      expect(html).toMatch(/first to be\s+built for the drivers by the drivers/);
+      expect(html).not.toMatch(/Driver Hub/i);
+      expect(html).not.toMatch(/DriverHub/);
+      expect(html).toMatch(/The Driver's Tax App/);
       expect(html).toMatch(/https:\/\/gotaxationhub\.com\//);
     }
-    expect(taxSupport).toMatch(/Taxation Hub for the driver app/);
-    expect(taxPrivacy).toMatch(/Taxation Hub for the driver app/);
-    expect(taxTerms).toMatch(/Taxation Hub for the driver app/);
     expect(taxSupport).toMatch(/id="support-contact-form"/);
     expect(taxSupport).toMatch(/How each tab works/);
     expect(taxSupport).toMatch(/FAQ/);
@@ -147,6 +152,8 @@ describe("marketing overview pages", () => {
     expect(taxTerms).toMatch(/rel="canonical" href="https:\/\/gotaxationhub\.com\/terms"/);
     expect(taxTerms).toMatch(/\$5 \/ month or \$60/);
     expect(taxPrivacy).toMatch(/does not lodge a BAS or tax return/i);
+    expect(taxPrivacy).toMatch(/Last updated 23 December 2026/);
+    expect(taxTerms).toMatch(/Last updated 23 December 2026/);
   });
 });
 
@@ -302,11 +309,11 @@ describe("marketing overview HTTP", () => {
     expect(home.status).toBe(200);
     expect(home.location).toBeNull();
     expect(home.text).toMatch(/GoTaxation Hub/);
-    expect(home.text).toMatch(/Taxation Hub for the driver app/);
+    expect(home.text).toMatch(/The Driver's Tax App/);
     expect(home.text).toMatch(/https:\/\/godriverhub\.com\/haulage\/\?app=taxationhub/);
     expect(home.text).toMatch(/>Open GoTaxation Hub</);
-    expect(home.text).toMatch(/first to be\s+built for the drivers by the drivers/);
     expect(home.text).not.toMatch(/Fuel Hub/i);
+    expect(home.text).not.toMatch(/Driver Hub/i);
     expect(home.text).toMatch(/rel="canonical" href="https:\/\/gotaxationhub\.com\/"/);
 
     const support = await get(server, "/support", apex);
@@ -340,6 +347,9 @@ describe("marketing overview HTTP", () => {
     const shot = await get(server, "/welcome/taxhub-shots/02-dashboard.png", apex);
     expect(shot.status).toBe(200);
     expect(shot.type).toMatch(/image\/png/);
+    const og = await get(server, "/og-gotaxationhub.png", apex);
+    expect(og.status).toBe(200);
+    expect(og.type).toMatch(/image\/png/);
     const hidden = await get(server, "/welcome/taxhub-shots/01-login.png", apex);
     expect(hidden.status).toBe(404);
 
@@ -371,7 +381,7 @@ describe("marketing overview HTTP", () => {
     });
     expect(driverHome.status).toBe(200);
     expect(driverHome.text).not.toMatch(/Fuel Hub/i);
-    expect(driverHome.text).toMatch(/Taxation Hub/);
+    expect(driverHome.text).toMatch(/The Driver's Tax App/);
     expect(driverHome.text).toMatch(/rel="canonical" href="https:\/\/godriverhub\.com\/"/);
 
     const driverSitemap = await get(server, "/sitemap.xml", {
