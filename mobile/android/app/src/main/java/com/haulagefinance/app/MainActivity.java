@@ -26,10 +26,11 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     /**
      * Play package loads the hosted app (login + Taxation Hub)
-     * on the apex. www.godriverhub.com only redirects there. Do not open
+     * on the apex. www.gotaxationhub.com only redirects there. Do not open
      * the marketing homepage at /. Do not set Capacitor server.url.
+     * godriverhub.com stays in the navigation allowlist during the transition.
      */
-    static final String HUB_URL = "https://godriverhub.com/haulage/";
+    static final String HUB_URL = "https://gotaxationhub.com/haulage/";
     static final String NATIVE_UA = "DriverHubApp";
     private boolean liveCacheCleared;
     private ActivityResultLauncher<String> cameraPermissionLauncher;

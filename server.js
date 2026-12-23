@@ -179,7 +179,6 @@ const {
 } = require("./lib/driverhub-public-origin");
 const {
   wwwToApexRedirect: taxationHubWwwToApexRedirect,
-  redirectHaulagePaths: taxationHubHaulageRedirect,
   isTaxationHubOfficialHost,
   isTaxationHubApexHost,
   TAXHUB_SHOT_FILES,
@@ -929,7 +928,6 @@ const app = express();
 app.use(suiteWwwToApexRedirect);
 app.use(driverHubWwwToApexRedirect);
 app.use(taxationHubWwwToApexRedirect);
-app.use(taxationHubHaulageRedirect);
 app.use(nativeAppToHaulageRedirect);
 // Allowlisted CORS for Play / iOS WebViews and any cross-origin frontends.
 // Same-origin Render deploys need no CORS_ORIGINS. See lib/cors.js.

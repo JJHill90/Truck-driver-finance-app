@@ -1,7 +1,7 @@
 # GoTaxation Hub — iOS shell
 
 Capacitor iOS app for **GoTaxation Hub**. Bundle id `com.gotaxation.godriverhub`.
-The shell loads `https://haulage-finance.onrender.com/haulage/` in WKWebView. <!-- pragma: allowlist secret -->
+The shell loads `https://gotaxationhub.com/haulage/` in WKWebView. <!-- pragma: allowlist secret -->
 `server.url` is not set, same as the Android shell in `mobile/`.
 
 This folder is the GoTaxation Hub iOS project. It was copied from the Suite iOS

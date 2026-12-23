@@ -33,6 +33,9 @@ describe("Suite iOS shell bridge", () => {
     expect(shell).toMatch(/GoTaxationSuiteApp/);
     expect(shell).toMatch(/GoDriverHubApp/);
     expect(shell).toMatch(/com\.gotaxation\.godriverhub/);
+    expect(shell).toMatch(/gotaxationhub\.com/);
+    expect(shell).toMatch(/www\.gotaxationhub\.com/);
+    expect(shell).toMatch(/godriverhub\.com/);
     expect(shell).toMatch(/getPlatform\(\) === "ios"/);
     expect(shell).not.toMatch(/DriverHubApp\|/);
     expect(shell).not.toMatch(/\|DriverHubApp/);
@@ -133,6 +136,9 @@ describe("Go Driver Hub iOS project and Codemagic", () => {
     expect(parsed.ios.deploymentTarget).toBe("15.0");
     expect(parsed.server && parsed.server.url).toBeUndefined();
     const allowed = parsed.server.allowNavigation.join("\n");
+    expect(allowed).toMatch(/gotaxationhub\.com\/haulage/);
+    expect(allowed).toMatch(/gotaxationhub\.com\/api\/haulage/);
+    expect(allowed).toMatch(/www\.gotaxationhub\.com\/haulage/);
     expect(allowed).toMatch(/haulage-finance\.onrender\.com\/haulage/);
     expect(allowed).toMatch(/haulage-finance\.onrender\.com\/api\/haulage/);
     expect(allowed).toMatch(/godriverhub\.com\/haulage/);
@@ -158,7 +164,9 @@ describe("Go Driver Hub iOS project and Codemagic", () => {
     expect(hubPlugin).toMatch(/activeFormat\.supportedMaxPhotoDimensions/);
     expect(hubPlugin).toMatch(/isHighResolutionCaptureEnabled = false/);
     expect(hubPlugin).toMatch(/com\.gotaxation\.godriverhub\.shell/);
-    expect(hubPlugin).toMatch(/haulage-finance\.onrender\.com\/haulage\//);
+    expect(hubPlugin).toMatch(/gotaxationhub\.com\/haulage\//);
+    expect(hubPlugin).toMatch(/gotaxationhub\.com/);
+    expect(hubPlugin).toMatch(/www\.gotaxationhub\.com/);
     expect(hubPlugin).toMatch(/hasPrefix\("\/haulage"\)/);
     expect(hubPlugin).not.toMatch(/hasPrefix\("\/suite"\)/);
     expect(hubPlugin).toMatch(/Unlock GoTaxation Hub with Face ID or Touch ID/);

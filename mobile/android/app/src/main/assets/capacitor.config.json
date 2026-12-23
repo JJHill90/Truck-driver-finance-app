@@ -7,6 +7,10 @@
 		"androidScheme": "https",
 		"errorPath": "index.html",
 		"allowNavigation": [
+			"https://gotaxationhub.com/haulage*",
+			"https://gotaxationhub.com/api/haulage*",
+			"https://www.gotaxationhub.com/haulage*",
+			"https://www.gotaxationhub.com/api/haulage*",
 			"https://godriverhub.com/haulage*",
 			"https://godriverhub.com/api/haulage*",
 			"https://www.godriverhub.com/haulage*",

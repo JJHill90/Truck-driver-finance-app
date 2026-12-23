@@ -8,9 +8,11 @@ import VisionKit
 /// Shared navigation rules for the GoTaxation Hub shell. Purchase hosts are
 /// blocked so the iOS app cannot open Stripe Checkout or the billing portal.
 enum SuiteNavigation {
-    static let hubURL = URL(string: "https://haulage-finance.onrender.com/haulage/")! // pragma: allowlist secret
+    static let hubURL = URL(string: "https://gotaxationhub.com/haulage/")!
 
     static let appHosts: Set<String> = [
+        "gotaxationhub.com",
+        "www.gotaxationhub.com",
         "haulage-finance.onrender.com",
         "godriverhub.com",
         "www.godriverhub.com",

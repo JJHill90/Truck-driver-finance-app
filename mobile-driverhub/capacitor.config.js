@@ -1,5 +1,5 @@
-// Public Render origin for the GoTaxation Hub app. Paths stay on /haulage.
-const hostedOrigin = "https://haulage-finance.onrender.com"; // pragma: allowlist secret
+// Public GoTaxation Hub origin. Paths stay on /haulage.
+const hostedOrigin = "https://gotaxationhub.com";
 
 /** @type {import('@capacitor/cli').CapacitorConfig} */
 const config = {
@@ -13,10 +13,14 @@ const config = {
     allowNavigation: [
       hostedOrigin + "/haulage*",
       hostedOrigin + "/api/haulage*",
+      "https://www.gotaxationhub.com/haulage*",
+      "https://www.gotaxationhub.com/api/haulage*",
       "https://godriverhub.com/haulage*",
       "https://godriverhub.com/api/haulage*",
       "https://www.godriverhub.com/haulage*",
       "https://www.godriverhub.com/api/haulage*",
+      "https://haulage-finance.onrender.com/haulage*", // pragma: allowlist secret
+      "https://haulage-finance.onrender.com/api/haulage*", // pragma: allowlist secret
     ],
   },
   ios: {

@@ -2,7 +2,7 @@
 
 App Store / TestFlight shell for **GoTaxation Hub**. Bundle id
 `com.gotaxation.godriverhub`. The shell loads
-`https://haulage-finance.onrender.com/haulage/` in WKWebView. <!-- pragma: allowlist secret -->
+`https://gotaxationhub.com/haulage/` in WKWebView. <!-- pragma: allowlist secret -->
 `server.url` is not set.
 
 Android Play stays in [`mobile/`](../mobile/README.md)
@@ -10,8 +10,9 @@ Android Play stays in [`mobile/`](../mobile/README.md)
 `GoDriverHubApp` so the shared web bridge can tell the two apart.
 Go Taxation Suite stays in [`mobile-suite/`](../mobile-suite/README.md).
 
-Official marketing pages are `https://godriverhub.com/`. The shell may also
-navigate `godriverhub.com` and `www.godriverhub.com` on `/haulage` paths.
+Official marketing pages are `https://gotaxationhub.com/`. The shell may also
+navigate `gotaxationhub.com`, `www.gotaxationhub.com`, `godriverhub.com`,
+`www.godriverhub.com`, and the onrender host on `/haulage` paths.
 See [`ios/README.md`](ios/README.md) and `codemagic.yaml`
 (`driverhub-ios-testflight`).
 

@@ -31,7 +31,7 @@ describe("Go Taxation Hub public origin", () => {
     expect(officialPageUrl("/")).toBe("https://gotaxationhub.com/");
     expect(officialPageUrl("/privacy")).toBe("https://gotaxationhub.com/privacy");
     expect(officialPageUrl("terms")).toBe("https://gotaxationhub.com/terms");
-    expect(TAXATION_HUB_APP_URL).toBe("https://godriverhub.com/haulage/?app=taxationhub");
+    expect(TAXATION_HUB_APP_URL).toBe("https://gotaxationhub.com/haulage/");
     expect(isTaxationHubOfficialHost("gotaxationhub.com")).toBe(true);
     expect(isTaxationHubOfficialHost("WWW.gotaxationhub.com:443")).toBe(true);
     expect(isTaxationHubApexHost("www.gotaxationhub.com")).toBe(false);
@@ -49,6 +49,7 @@ describe("Go Taxation Hub public origin", () => {
     expect(preferredHubApp("?app=financehub")).toBe("taxationhub");
     expect(preferredHubApp("?app=fuelhub")).toBe("");
     expect(preferredHubApp("?app=suite")).toBe("");
+    expect(preferredHubApp("https://gotaxationhub.com/haulage/?app=taxationhub")).toBe("taxationhub");
     expect(preferredHubApp("https://godriverhub.com/haulage/?app=taxationhub")).toBe("taxationhub");
   });
 
@@ -92,7 +93,7 @@ describe("Go Taxation Hub public origin", () => {
     expect(res.redirected).toBeNull();
   });
 
-  it("sends /haulage on the apex to Taxation Hub and leaves other hosts alone", () => {
+  it("serves /haulage on the apex instead of redirecting to godriverhub.com", () => {
     const res = mockRes();
     const next = () => {
       res.nexted = true;
@@ -102,16 +103,15 @@ describe("Go Taxation Hub public origin", () => {
       headers: { "x-forwarded-host": "gotaxationhub.com" },
       originalUrl: "/haulage/",
     };
-    expect(redirectHaulagePaths(home, res, next)).toBe(true);
-    expect(res.redirected).toEqual({ status: 302, url: TAXATION_HUB_APP_URL });
+    expect(redirectHaulagePaths(home, res, next)).toBe(false);
+    expect(res.redirected).toBeNull();
+    expect(res.nexted).toBe(true);
 
-    res.redirected = null;
     res.nexted = false;
     const asset = { ...home, originalUrl: "/haulage/app.js" };
-    expect(redirectHaulagePaths(asset, res, next)).toBe(true);
-    expect(res.redirected.url).toBe("https://godriverhub.com/haulage/app.js");
+    expect(redirectHaulagePaths(asset, res, next)).toBe(false);
+    expect(res.redirected).toBeNull();
 
-    res.redirected = null;
     res.nexted = false;
     const page = { ...home, originalUrl: "/" };
     expect(redirectHaulagePaths(page, res, next)).toBe(false);

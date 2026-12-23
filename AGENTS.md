@@ -36,18 +36,21 @@ Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
   `/terms`, `/support`, `/haulage/` app — see `docs/custom-domain-driverhub.md`);
   **`https://gotaxationsuite.com/`** on `go-taxation-suite` (`/`, `/privacy`,
   `/terms`, `/support`, `/suite/` app — see `docs/custom-domain.md`). Do not
-  attach the Hub domain to Suite or the Suite domain to Hub. Driver Hub Play
-  WebView loads `https://godriverhub.com/haulage/` (the app). The apex is
-  canonical; `www.godriverhub.com` only redirects to it. Do not point the
-  WebView at `https://godriverhub.com/` (marketing homepage). Do not set Capacitor `server.url`
+  attach the Hub domain to Suite or the Suite domain to Hub. GoTaxation Hub Play
+  WebView loads `https://gotaxationhub.com/haulage/` (the app). The apex is
+  canonical; `www.gotaxationhub.com` only redirects to it. `godriverhub.com/haulage/`
+  stays available during the transition for existing installed apps and Render.
+  Do not point the WebView at `https://gotaxationhub.com/` (marketing homepage).
+  Do not set Capacitor `server.url`
   (see `docs/store-listing-driverhub.md`). Keep Suite Play on the onrender
   `/suite/` URL until Suite DNS + TLS are verified. Native shells still
   load `/suite/` or `/haulage/`.  Build the Hub Play shell from `mobile/`, Suite from
- `mobile-suite/`. The Go Driver Hub iOS TestFlight shell is
+ `mobile-suite/`. The GoTaxation Hub iOS TestFlight shell is
  `mobile-driverhub/` (`com.gotaxation.godriverhub`, user-agent
  `GoDriverHubApp`, keychain `com.gotaxation.godriverhub.shell`). It loads
- `https://haulage-finance.onrender.com/haulage/` and may navigate <!-- pragma: allowlist secret -->
- `godriverhub.com` and `www.godriverhub.com` on `/haulage` paths. Do not
+ `https://gotaxationhub.com/haulage/` and may navigate
+ `gotaxationhub.com`, `www.gotaxationhub.com`, `godriverhub.com`,
+ `www.godriverhub.com`, and the onrender host on `/haulage` paths. Do not
  set Capacitor `server.url` there, and do not reuse the Android token
  `DriverHubApp` or the Suite bundle id. Codemagic workflow
  `driverhub-ios-testflight` in `codemagic.yaml`. Optional Ace Host static pack: `npm run cpanel-site`
@@ -57,14 +60,15 @@ Standard commands (`start`, `dev`, `lint`, `test`) are in `README.md`.
   `DRIVERHUB_APP_STORE_URL` (Driver Hub host); until then the buttons stay
   “Coming soon”.
 - **Go Taxation Hub marketing site.** `https://gotaxationhub.com/` (apex
-  canonical; `www` 301s once to the apex — add only the apex on Render or
-  the edge loops) is host-routed on `haulage-finance`, not a third service
+  canonical; `www` 301s once to the apex) is the primary GoTaxation Hub host:
+  public pages at `/`, `/support`, `/privacy`, `/terms` and the signed-in app
+  at `/haulage/`. Host-routed on the same Express app, not a third service
   and not on `go-taxation-suite`. Same overview layout as godriverhub.com
-  without a second picker app. Pages: `/`, `/support`, `/privacy`, `/terms`.
-  Copy names **GoTaxation Hub** and **The Driver's Tax App** (receipt
-  scanning, expense ledger, GST tracking, ATO EOFY tax summaries). Buttons
-  say Open GoTaxation Hub and still go to
-  `https://godriverhub.com/haulage/?app=taxationhub`.
+  without a second picker app. Copy names **GoTaxation Hub** and **The
+  Driver's Tax App** (receipt scanning, expense ledger, GST tracking, ATO
+  EOFY tax summaries). Buttons say Open GoTaxation Hub and go to
+  `https://gotaxationhub.com/haulage/`.
+  `godriverhub.com` keeps serving `/haulage/` during the transition.
   Do not change `APP_BASE_URL` (stays `https://godriverhub.com`). See
   `docs/custom-domain-taxationhub.md`.
 - **CORS (Play / iOS).** Same-origin web needs no CORS. For cross-origin store

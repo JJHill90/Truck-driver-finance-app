@@ -6,17 +6,17 @@ Compile **only** this listing:
 |-------|--------|
 | Name | GoTaxation Hub |
 | Application id | `com.haulagefinance.app` |
-| Loads (Play WebView — the **app**) | `https://godriverhub.com/haulage/` |
-| Official marketing site (browser only) | `https://godriverhub.com/` |
-| Privacy (public, no login) | `https://godriverhub.com/privacy` |
-| Terms (public, no login) | `https://godriverhub.com/terms` |
-| Support | `https://godriverhub.com/support` |
+| Loads (Play WebView — the **app**) | `https://gotaxationhub.com/haulage/` |
+| Official marketing site (browser only) | `https://gotaxationhub.com/` |
+| Privacy (public, no login) | `https://gotaxationhub.com/privacy` |
+| Terms (public, no login) | `https://gotaxationhub.com/terms` |
+| Support | `https://gotaxationhub.com/support` |
 | Native project | `mobile/` |
 | Support email | `support@godriverhub.com` |
 
 Do not submit Go Taxation Suite (`com.gotaxation.suite` / `mobile-suite/`) from this pack.
 
-The Play package must load **`https://godriverhub.com/haulage/`** (GoTaxation Hub login + Taxation Hub) — the same “go straight to the service” pattern as Suite’s `/suite/`. Do **not** point the WebView at `https://godriverhub.com/` (marketing homepage), and do **not** use `www.gotaxation.com.au` (that host does not exist). `www.godriverhub.com` only redirects to the apex. This release is **versionCode 6 / `1.0.5`**. It opens the apex `/haulage/` directly (`curl -sI https://godriverhub.com/haulage/` is 200; see `docs/custom-domain-driverhub.md`). Play Console privacy and terms use `https://godriverhub.com/privacy` and `https://godriverhub.com/terms`. The same pages are also inside the app at `/haulage/privacy` and `/haulage/terms`. In the WebView, a tap on `/privacy`, `/terms`, or `/support` is sent to those `/haulage/…` pages so the marketing site stays in the browser.
+The Play package must load **`https://gotaxationhub.com/haulage/`** (GoTaxation Hub login + Taxation Hub) — the same “go straight to the service” pattern as Suite’s `/suite/`. Do **not** point the WebView at `https://gotaxationhub.com/` (marketing homepage), and do **not** use `www.gotaxation.com.au` (that host does not exist). `www.gotaxationhub.com` only redirects to the apex. `godriverhub.com/haulage/` stays available for already-installed builds. This source tree is **versionCode 6 / `1.0.5`**. It opens the apex `/haulage/` directly (`curl -sI https://gotaxationhub.com/haulage/` is 200; see `docs/custom-domain-taxationhub.md`). Play Console privacy and terms use `https://gotaxationhub.com/privacy` and `https://gotaxationhub.com/terms`. The same pages are also inside the app at `/haulage/privacy` and `/haulage/terms`. In the WebView, a tap on `/privacy`, `/terms`, or `/support` is sent to those `/haulage/…` pages so the marketing site stays in the browser.
 
 Build GoTaxation Hub from this repo’s **`mobile/`** folder (`com.haulagefinance.app`). Do not open the Suite Android Studio project (`mobile-suite/` or a local `comgotaxationsuite` tree).
 
@@ -39,9 +39,9 @@ Still required **outside this repo**:
 | Android `targetSdk` 35, camera optional | Done | `mobile/android/` |
 | Crash-safe launch (no `server.url` proxy) | Done | `MainActivity` + `HubNavigationPlugin` |
 | Android 12 splash is a **color** (PNG crashes) | Done | `styles.xml` |
-| Public Privacy + Terms (GoTaxation Hub) | Live | `https://godriverhub.com/privacy` and `https://godriverhub.com/terms` |
-| Public Support | Live | `https://godriverhub.com/support` |
-| Public marketing overview | Live | `https://godriverhub.com/` |
+| Public Privacy + Terms (GoTaxation Hub) | Live | `https://gotaxationhub.com/privacy` and `https://gotaxationhub.com/terms` |
+| Public Support | Live | `https://gotaxationhub.com/support` |
+| Public marketing overview | Live | `https://gotaxationhub.com/` |
 | Play version for this release | `versionCode` 6 / `1.0.5` | `mobile/android/app/build.gradle` |
 | In-app account deletion | Done | Profile → Delete account |
 | Hide Stripe checkout in the native shell | Done | `enhancements.js` `isNativeShell()` |
@@ -66,14 +66,14 @@ Then in Play Console for `com.haulagefinance.app`:
 
 1. Create the app (default language English (Australia) if offered).
 2. Upload the AAB to **Internal testing**, install on a phone, confirm login — then Production (or closed testing first).
-3. Privacy policy = `https://godriverhub.com/privacy`
+3. Privacy policy = `https://gotaxationhub.com/privacy`
 4. Data safety (answers below)
 5. Photo and video permissions: do **not** submit a broad-access declaration for `READ_MEDIA_IMAGES`. The Android photo picker fully supports this app. Drivers photograph one receipt or payslip with the in-app camera (`CAMERA` only) or choose one file with the system picker. Upload versionCode **6** so Play stops seeing the old permission. If the form is already open, leave the “why the picker is not enough” box empty and remove the permission instead of explaining a need the app does not have.
 6. IARC content rating (finance / tools — typically Everyone / PEGI 3)
-7. Store listing: copy below. Screenshots: `mobile/store/screenshots/play-1080x1920/`. Feature graphic: `mobile/store/feature-graphic-1024x500.png`. High-res icon: `mobile/store/icon-play-512.png`. Marketing URL: `https://godriverhub.com/`
+7. Store listing: copy below. Screenshots: `mobile/store/screenshots/play-1080x1920/`. Feature graphic: `mobile/store/feature-graphic-1024x500.png`. High-res icon: `mobile/store/icon-play-512.png`. Marketing URL: `https://gotaxationhub.com/`
 8. After the listing is live, set `DRIVERHUB_PLAY_STORE_URL` on `haulage-finance` so the overview Play button goes live.
 9. Category: **Business** or **Finance**
-10. Contact: `support@godriverhub.com` and `https://godriverhub.com/support`
+10. Contact: `support@godriverhub.com` and `https://gotaxationhub.com/support`
 
 Play does **not** get a Stripe/IAP product. This build is a login WebView. Subscriptions stay on the website.
 
@@ -81,17 +81,17 @@ Play Console URLs for this listing:
 
 | Play field | URL |
 |------------|-----|
-| Privacy policy | `https://godriverhub.com/privacy` |
-| Terms | `https://godriverhub.com/terms` |
-| Support / contact website | `https://godriverhub.com/support` |
-| Marketing | `https://godriverhub.com/` |
+| Privacy policy | `https://gotaxationhub.com/privacy` |
+| Terms | `https://gotaxationhub.com/terms` |
+| Support / contact website | `https://gotaxationhub.com/support` |
+| Marketing | `https://gotaxationhub.com/` |
 
 ## Release notes (Play “What’s new”, versionCode 6 / 1.0.5)
 
 Paste for en-AU (under 500 characters):
 
 ```text
-Opens GoTaxation Hub at https://godriverhub.com/haulage/. Receipt totals update from the live server while the app stays open. Photos are taken in the app or chosen with the system photo picker. The app does not ask for your whole photo library. Privacy https://godriverhub.com/privacy, terms https://godriverhub.com/terms, support https://godriverhub.com/support.
+Opens GoTaxation Hub at https://gotaxationhub.com/haulage/. Receipt totals update from the live server while the app stays open. Photos are taken in the app or chosen with the system photo picker. The app does not ask for your whole photo library. Privacy https://gotaxationhub.com/privacy, terms https://gotaxationhub.com/terms, support https://gotaxationhub.com/support.
 ```
 
 ## App Links
@@ -126,8 +126,8 @@ Camera and photos are used only when you choose to photograph a receipt or paysl
 
 Delete your account any time: Profile → Delete account (type DELETE and your password), or email support@godriverhub.com.
 
-Support: https://godriverhub.com/support
-Privacy: https://godriverhub.com/privacy
+Support: https://gotaxationhub.com/support
+Privacy: https://gotaxationhub.com/privacy
 
 ## Data safety / App Privacy answers
 
@@ -160,7 +160,7 @@ The next boot creates a non-admin complimentary Pro+ profile with a small truck-
 
 Paste in Play review notes:
 
-- URL: `https://godriverhub.com/haulage/`
+- URL: `https://gotaxationhub.com/haulage/`
 - Username / password: the env values you set
 - How to delete: Profile → Delete account → type DELETE
 

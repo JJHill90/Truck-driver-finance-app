@@ -47,7 +47,9 @@
     if (
       host === "haulage-finance.onrender.com" ||
       host === "godriverhub.com" ||
-      host === "www.godriverhub.com"
+      host === "www.godriverhub.com" ||
+      host === "gotaxationhub.com" ||
+      host === "www.gotaxationhub.com"
     ) {
       return HUB_BUNDLE_ID;
     }
