@@ -4,23 +4,39 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Amber truck mark on the navy splash / adaptive icon foreground. -->
-    <path
-        android:fillColor="#F0A202"
-        android:pathData="M28,62 h18 V34 H28 v28 z" />
-    <path
-        android:fillColor="#F0A202"
-        android:pathData="M46,62 h34 V46 L72,36 H46 v26 z" />
-    <path
-        android:fillColor="#0B1F33"
-        android:pathData="M36,68 m-7,0 a7,7 0 1,1 14,0 a7,7 0 1,1 -14,0" />
-    <path
-        android:fillColor="#0B1F33"
-        android:pathData="M72,68 m-7,0 a7,7 0 1,1 14,0 a7,7 0 1,1 -14,0" />
-    <path
-        android:fillColor="#F0A202"
-        android:pathData="M36,68 m-4,0 a4,4 0 1,1 8,0 a4,4 0 1,1 -8,0" />
-    <path
-        android:fillColor="#F0A202"
-        android:pathData="M72,68 m-4,0 a4,4 0 1,1 8,0 a4,4 0 1,1 -8,0" />
+    <!-- Outline truck from src-login-truck.svg, scaled into the adaptive safe zone. -->
+    <group
+        android:translateX="28.2"
+        android:translateY="28.2"
+        android:scaleX="2.15"
+        android:scaleY="2.15">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#F0A202"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M10,17h4V5H2v12h3" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#F0A202"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M20,17h2v-3.34a4,4 0,0 0,-1.17 -2.83L19,9h-5v8h1" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#F0A202"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M5,17.5a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#F0A202"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M15,17.5a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0" />
+    </group>
 </vector>
