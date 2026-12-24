@@ -593,6 +593,7 @@ GST INCLUDED $20.00`
     expect(needsVisionFallback(faded)).toBe(false);
     const src = fs.readFileSync(path.join(__dirname, "public/app.js"), "utf8");
     expect(src).toMatch(/p10 >= 60/);
+    expect(src).toMatch(/p95 - p5 >= 24/);
     expect(src).toMatch(/dark desk/);
   });
 

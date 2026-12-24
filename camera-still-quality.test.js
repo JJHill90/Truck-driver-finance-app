@@ -71,54 +71,38 @@ describe("receipt still quality", () => {
     long: frameOnPhone(161, 3.5),
   };
 
-  it("keeps the live preview at 1080p and raises resolution only for the still", () => {
+  it("keeps preview and shutter at 1080p and never asks for a 4K still", () => {
     expect(src).toMatch(/width: \{ ideal: 1920 \}/);
     expect(src).toMatch(/height: \{ ideal: 1080 \}/);
+    expect(src).toMatch(/width: \{ ideal: 1080 \}/);
+    expect(src).toMatch(/height: \{ ideal: 1920 \}/);
     const open = extractFunction(src, "openCameraStream");
     expect(open).not.toMatch(/ideal: 3840/);
-    expect(open).toMatch(/ideal: 1920/);
-    expect(src).toMatch(/takePhoto/);
-    expect(src).toMatch(/STILL_PHOTO_LONG_EDGE = 4096/);
-    expect(src).toMatch(/CROPPED_LONG_EDGE = 2400/);
-    expect(src).toMatch(/image\/jpeg", 0\.9\)/);
-    const photo = extractFunction(src, "photoBitmap");
-    expect(photo).toMatch(/getPhotoCapabilities/);
-    expect(photo).toMatch(/imageWidth/);
-    expect(photo).toMatch(/STILL_PHOTO_LONG_EDGE/);
+    expect(open).toMatch(/camera1080pVideo/);
+    expect(src).not.toMatch(/takePhoto/);
+    expect(src).not.toMatch(/STILL_PHOTO_LONG_EDGE/);
+    expect(src).toMatch(/CAMERA_LONG_EDGE = 1920/);
+    expect(src).toMatch(/CROPPED_LONG_EDGE = 1920/);
+    expect(src).toMatch(/image\/jpeg", 0\.92\)/);
     const still = extractFunction(src, "canvasFromHighResStill");
-    expect(still).toMatch(/photoBitmap/);
-    expect(still).toMatch(/ideal: 3840/);
-    expect(still).toMatch(/ideal: 2160/);
-    expect(still).toMatch(/withTimeout/);
-    expect(still).toMatch(/finally/);
-    expect(still).toMatch(/restorePreviewConstraints/);
-    expect(still).toMatch(/fileFromCameraInput/);
-    expect(extractFunction(src, "fileCameraInput")).toMatch(/capture", "environment"/);
+    expect(still).toMatch(/canvasFromCrop/);
+    expect(still).toMatch(/CAMERA_LONG_EDGE/);
+    expect(still).not.toMatch(/ideal: 3840/);
+    expect(still).not.toMatch(/takePhoto/);
+    expect(src).toMatch(/facingMode: \{ ideal: "environment" \}/);
   });
 
-  function capLongEdge(crop, maxLong) {
-    const long = Math.max(crop.sw, crop.sh);
-    if (long <= maxLong) return crop;
-    const scale = maxLong / long;
-    return { sw: Math.round(crop.sw * scale), sh: Math.round(crop.sh * scale) };
-  }
-
-  it("gives the receipt frame at least 800px across from a one-shot 4K still", () => {
+  it("gives a portrait 1080p receipt frame more pixels than a landscape 1080p crop", () => {
     const box = modes.receipt;
-    const preview = api.coverMappedRect(1920, 1080, box.stage, box.frame);
-    const from4k = capLongEdge(api.stillCropFromPreview(1920, 1080, 3840, 2160, preview), 2400);
-    const fromMax = capLongEdge(api.stillCropFromPreview(1920, 1080, 4096, 2304, preview), 2400);
-    expect(preview.sw).toBeLessThan(500);
-    expect(from4k.sw).toBeGreaterThanOrEqual(800);
-    expect(fromMax.sw).toBeGreaterThanOrEqual(800);
-    expect(Math.max(from4k.sw, from4k.sh)).toBeLessThanOrEqual(2400);
-    expect(Math.max(fromMax.sw, fromMax.sh)).toBeLessThanOrEqual(2400);
+    const landscape = api.coverMappedRect(1920, 1080, box.stage, box.frame);
+    const portrait = api.coverMappedRect(1080, 1920, box.stage, box.frame);
+    expect(landscape.sw).toBeLessThan(500);
+    expect(portrait.sw).toBeGreaterThan(landscape.sw);
+    expect(portrait.sw).toBeGreaterThanOrEqual(650);
+    expect(Math.max(portrait.sw, portrait.sh)).toBeLessThanOrEqual(1920);
     for (const [name, frame] of Object.entries(modes)) {
-      const live = api.coverMappedRect(1920, 1080, frame.stage, frame.frame);
-      const old4k = api.coverMappedRect(3840, 2160, frame.stage, frame.frame);
-      const still = capLongEdge(api.stillCropFromPreview(1920, 1080, 3840, 2160, live), 2400);
-      expect(Math.max(old4k.sw, old4k.sh)).toBeGreaterThan(Math.max(live.sw, live.sh));
-      expect(Math.max(still.sw, still.sh)).toBeGreaterThanOrEqual(Math.max(old4k.sw, old4k.sh) - 2);
+      const live = api.coverMappedRect(1080, 1920, frame.stage, frame.frame);
+      expect(Math.max(live.sw, live.sh)).toBeLessThanOrEqual(1920);
       expect(name).toBeTruthy();
     }
   });

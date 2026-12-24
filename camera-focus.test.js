@@ -147,7 +147,7 @@ describe("receipt camera focus", () => {
     expect(src).toMatch(/focusCamera\("single-shot"/);
     expect(src).toMatch(/Tap the page if it looks soft/);
     expect(src).toMatch(/receipt-camera-focus-ring/);
-    expect(src).toMatch(/image\/jpeg", 0\.9\)/);
+    expect(src).toMatch(/image\/jpeg", 0\.92\)/);
     expect(src).toMatch(/limitCanvasLongEdge/);
     expect(css).toMatch(/\.receipt-camera-focus-ring/);
     expect(css).toMatch(/pointer-events:\s*none/);
