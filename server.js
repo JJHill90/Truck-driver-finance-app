@@ -3429,6 +3429,12 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
   applyAbnEntityPairing(ocrResult, scanPurpose);
   enrichOcrFromVendors(ocrResult, records.vendors || [], scanPurpose, product);
   if (scanPurpose !== "income") {
+    const { normalizeExpenseLineItems } = require("./lib/invoice-line-normalize");
+    const { repairScanFields } = require("./lib/scan-field-repair");
+    normalizeExpenseLineItems(ocrResult);
+    repairScanFields(ocrResult);
+  }
+  if (scanPurpose !== "income") {
     if (req.user) {
       const account = auth.getUserRecord(req.user) || auth.getUser(req.user);
       applyOcrCategoryPreset(ocrResult, account);

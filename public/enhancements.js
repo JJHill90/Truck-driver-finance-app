@@ -102,6 +102,14 @@
         hint: "Second pass — same OCR as the first read. Elapsed time keeps running.",
       };
     }
+    if (phase === "faded") {
+      return {
+        title: "OCR in progress",
+        phase: income ? "Faded payslip — still reading…" : "Faded or dim photo — still reading…",
+        button: income ? "Still reading payslip…" : "Still reading faded receipt…",
+        hint: "A faint photo can take a few extra seconds. Keep this tab open, or retake in better light if it fails.",
+      };
+    }
     return {
       title: "OCR in progress",
       phase: income ? "Saving remittance / payslip…" : "Reading receipt totals…",
@@ -296,7 +304,16 @@
     paintOcrProgress();
     if (ocrProgress.timer) clearInterval(ocrProgress.timer);
     // 250ms feels snappier; still cheap. Critical path is not blocking the thread.
-    ocrProgress.timer = setInterval(paintOcrProgress, 250);
+    ocrProgress.timer = setInterval(() => {
+      if (
+        ocrProgress.startedAt &&
+        ocrProgress.phase === "reading" &&
+        Date.now() - ocrProgress.startedAt >= 6000
+      ) {
+        ocrProgress.phase = "faded";
+      }
+      paintOcrProgress();
+    }, 250);
   }
 
   function setOcrProgressPhase(phase) {
@@ -18845,6 +18862,98 @@
     globalThis.afterExpenseSaved = wrapped;
   }
 
+  const APPROVE_BUTTON_SEL =
+    "#scan-confirm-yes, #scan-confirm-apply, #income-confirm-yes, #income-confirm-apply";
+
+  function approveButtonFromEvent(event) {
+    return event && event.target && event.target.closest && event.target.closest(APPROVE_BUTTON_SEL);
+  }
+
+  /**
+   * First press must save. A focused amount/date field blurs on mousedown and
+   * can swallow the click; keep focus and fall back to pointerup if click never
+   * arrives. A short lock stops a double save.
+   */
+  function bindReliableApprovePress() {
+    if (document.documentElement.dataset.haulageApprovePress === "1") return;
+    document.documentElement.dataset.haulageApprovePress = "1";
+    let armed = null;
+    let lastClickAt = 0;
+    let saving = false;
+
+    function approveButtons() {
+      return Array.from(document.querySelectorAll(APPROVE_BUTTON_SEL));
+    }
+
+    function markApproveSaving(btn) {
+      saving = true;
+      approveButtons().forEach((el) => {
+        el.disabled = true;
+        el.setAttribute("aria-busy", "true");
+        if (el === btn || el.id === (btn && btn.id)) el.textContent = "Saving…";
+      });
+    }
+
+    function clearApproveSaving() {
+      saving = false;
+      approveButtons().forEach((el) => {
+        el.disabled = false;
+        el.removeAttribute("aria-busy");
+        if (el.id === "scan-confirm-yes" || el.id === "income-confirm-yes") {
+          el.textContent = "Yes — approve & save";
+        }
+      });
+    }
+
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        const btn = approveButtonFromEvent(event);
+        if (!btn || btn.disabled || saving) return;
+        event.preventDefault();
+        armed = btn;
+      },
+      true
+    );
+
+    document.addEventListener(
+      "click",
+      (event) => {
+        const btn = approveButtonFromEvent(event);
+        if (!btn) return;
+        lastClickAt = Date.now();
+        armed = null;
+        if (saving) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
+        markApproveSaving(btn);
+        setTimeout(() => {
+          const box = btn.closest("#scan-result, #income-scan-result");
+          if (box && box.querySelector(".scan-confirm")) clearApproveSaving();
+        }, 2500);
+      },
+      true
+    );
+
+    document.addEventListener(
+      "pointerup",
+      (event) => {
+        const btn = armed;
+        armed = null;
+        if (!btn || btn.disabled || saving) return;
+        const up = approveButtonFromEvent(event);
+        if (up !== btn) return;
+        queueMicrotask(() => {
+          if (saving || Date.now() - lastClickAt < 80) return;
+          btn.click();
+        });
+      },
+      true
+    );
+  }
+
   function bindDisabledApproveHint() {
     if (document.documentElement.dataset.suiteApproveHint === "1") return;
     document.documentElement.dataset.suiteApproveHint = "1";
@@ -18881,6 +18990,7 @@
     wrapFinalizeScannedTotals();
     wrapAfterIncomeSaved();
     wrapAfterExpenseSavedReliable();
+    bindReliableApprovePress();
     bindDisabledApproveHint();
   }
 
