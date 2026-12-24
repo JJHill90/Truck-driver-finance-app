@@ -76,7 +76,7 @@ describe("live scan preview", () => {
 
     const attach = extractFunction(src, "attachCameraStream");
     expect(attach).not.toMatch(/applyLivePreviewToTrack/);
-    expect(attach).not.toMatch(/focusCamera/);
+    expect(attach).toMatch(/focusCamera\("continuous"\)/);
     const tapAt = src.indexOf('addEventListener("pointerdown"');
     const tap = src.slice(tapAt, tapAt + 400);
     expect(tap).toMatch(/refocusLiveView/);
