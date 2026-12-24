@@ -554,6 +554,128 @@
     byId("suite-depreciation-pdf")?.addEventListener("click", () => void run("pdf"));
   }
 
+  function escapeHtml(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function scoreClass(score) {
+    if (score < 50) return "is-low";
+    if (score < 80) return "is-mid";
+    return "is-high";
+  }
+
+  function renderConfidenceGroup(title, rows) {
+    if (!rows || !rows.length) {
+      return `<div class="eofy-confidence-group"><h3>${escapeHtml(title)}</h3><p class="muted small">None flagged.</p></div>`;
+    }
+    const items = rows
+      .map(
+        (row) => `<div class="eofy-confidence-item">
+          <div>
+            <strong>${escapeHtml(row.title)}</strong>
+            <p>${escapeHtml(row.detail)}</p>
+          </div>
+          <button type="button" class="btn secondary small" data-eofy-jump="${escapeHtml(row.ledgerType)}" data-eofy-id="${escapeHtml(row.entryId)}">${row.action === "attach" ? "Attach / edit" : "Review"}</button>
+        </div>`
+      )
+      .join("");
+    return `<div class="eofy-confidence-group"><h3>${escapeHtml(title)}</h3>${items}</div>`;
+  }
+
+  function renderConfidenceResult(data) {
+    const host = byId("eofy-confidence-result");
+    if (!host) return;
+    const ready = data.readiness || {};
+    host.classList.remove("muted");
+    host.innerHTML = `
+      <div class="eofy-confidence-score ${scoreClass(Number(ready.score) || 0)}">
+        <strong>${escapeHtml(String(ready.score ?? "—"))}%</strong>
+        <span>${escapeHtml(ready.label || "EOFY Ledger Readiness Score")}</span>
+      </div>
+      <p class="muted small">${escapeHtml(ready.summary || "")}</p>
+      ${renderConfidenceGroup("Claims over $300 missing a receipt", data.missingReceipts)}
+      ${renderConfidenceGroup("Mixed-GST / GST-split review", data.mixedGst)}
+      ${renderConfidenceGroup("Possible duplicates", data.duplicates)}
+      ${renderConfidenceGroup("ABN / GST-registration anomalies", data.abnAnomalies)}
+      <p class="muted small">${escapeHtml(data.note || "")}</p>`;
+  }
+
+  async function jumpToLedgerItem(ledgerType, entryId) {
+    const kind = ledgerType === "income" ? "income" : "expense";
+    try {
+      if (kind === "expense") localStorage.setItem("haulage-ledger-week-expense", "all");
+      else localStorage.setItem("haulage-ledger-month-income", "all");
+    } catch {
+      /* ignore */
+    }
+    if (typeof globalThis.setView === "function") globalThis.setView(kind === "income" ? "income" : "expenses");
+    else if (typeof window.setView === "function") window.setView(kind === "income" ? "income" : "expenses");
+    if (typeof window.renderExpenseList === "function" && kind === "expense") window.renderExpenseList();
+    if (typeof window.renderIncomeList === "function" && kind === "income") window.renderIncomeList();
+    window.setTimeout(() => {
+      const btn = document.querySelector(`[data-edit-${kind}="${entryId}"]`);
+      if (btn) {
+        btn.scrollIntoView({ block: "center", behavior: "smooth" });
+        btn.click();
+        return;
+      }
+      const row = document.querySelector(`[data-id="${entryId}"]`);
+      if (row) row.scrollIntoView({ block: "center", behavior: "smooth" });
+      if (window.toast) window.toast("Opened the ledger — use Edit on the flagged row.");
+    }, 350);
+  }
+
+  function wireEofyConfidence() {
+    const panel = byId("eofy-confidence-panel");
+    const runBtn = byId("eofy-confidence-run");
+    const result = byId("eofy-confidence-result");
+    if (!panel || !runBtn || runBtn.dataset.wired === "1") return;
+    runBtn.dataset.wired = "1";
+    panel.addEventListener("click", (event) => {
+      const jump = event.target.closest("[data-eofy-jump]");
+      if (!jump) return;
+      void jumpToLedgerItem(jump.getAttribute("data-eofy-jump"), jump.getAttribute("data-eofy-id"));
+    });
+    runBtn.addEventListener("click", async () => {
+      if (!paidPlan()) {
+        if (result) {
+          result.innerHTML = `<p class="eofy-confidence-locked">EOFY Confidence &amp; Substantiation Check is included with Pro and Pro+.</p>`;
+        }
+        if (window.toast) window.toast("EOFY Confidence Check is included with Pro.");
+        return;
+      }
+      runBtn.disabled = true;
+      if (result) result.textContent = "Checking the saved FY ledger…";
+      try {
+        const fy =
+          (typeof globalThis.state !== "undefined" &&
+            globalThis.state.records &&
+            globalThis.state.records.profile &&
+            globalThis.state.records.profile.financialYear) ||
+          "";
+        const qs = fy ? `?financialYear=${encodeURIComponent(fy)}` : "";
+        const res = await fetch(`${suiteApiRoot()}/eofy-confidence${qs}`, { credentials: "same-origin" });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 402) {
+          if (result) {
+            result.innerHTML = `<p class="eofy-confidence-locked">${escapeHtml(data.error || "Upgrade to Pro to run the EOFY check.")}</p>`;
+          }
+          return;
+        }
+        if (!res.ok) throw new Error(data.error || "Could not run the EOFY check.");
+        renderConfidenceResult(data);
+      } catch (err) {
+        if (result) result.textContent = err.message || "EOFY check failed.";
+      } finally {
+        runBtn.disabled = false;
+      }
+    });
+  }
+
   function start() {
     watchOvernight();
     relabelScanCopy(document);
@@ -565,12 +687,14 @@
     captureSuiteScanPayload();
     watchScanBadge();
     wireDepreciationExport();
+    wireEofyConfidence();
     void refreshSuiteEntitlements();
     setTimeout(wrapSuiteLedgerRefresh, 400);
     setTimeout(wrapIncomeUploadFocus, 400);
     setTimeout(wrapExpenseInvoiceToIncome, 400);
     setTimeout(watchIncomeApproveCard, 400);
     setTimeout(wireDepreciationExport, 800);
+    setTimeout(wireEofyConfidence, 800);
     byId("driver-type")?.addEventListener("change", syncEntityFields);
     syncEntityFields();
     setInterval(patchTitles, 2000);

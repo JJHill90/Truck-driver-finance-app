@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="haulage-build" content="278" />
+    <meta name="haulage-build" content="279" />
     <link rel="icon" type="image/svg+xml" href="/suite/suite-mark.svg" />
     <link rel="apple-touch-icon" href="/suite/icon-512.png" />
     <title>Go Taxation Suite</title>
@@ -13,8 +13,8 @@
       href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Figtree:wght@400;500;600;700&family=Saira+Condensed:wght@600;700;800;900&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=278" />
-    <link rel="stylesheet" href="./suite.css?v=278" />
+    <link rel="stylesheet" href="./styles.css?v=279" />
+    <link rel="stylesheet" href="./suite.css?v=279" />
     <script>
       document.cookie = "gotax_product=1; path=/; SameSite=Lax; Max-Age=31536000";
       try {
@@ -145,7 +145,7 @@
           ·
           Assistance tool — not tax advice and not an official ATO lodgement.
         </p>
-        <p class="app-version-footer title-version" data-app-version>Version 5.20</p>
+        <p class="app-version-footer title-version" data-app-version>Version 5.21</p>
       </div>
     </div>
 
@@ -171,7 +171,7 @@
             <button class="nav-btn" data-view="support">Support</button>
           </nav>
           <p class="app-version-footer sidebar-version" data-app-version aria-label="App version">
-            Version 5.20
+            Version 5.21
           </p>
         </div>
       </aside>
@@ -655,6 +655,17 @@
               <button type="button" class="btn secondary" id="export-report">Export JSON</button>
             </div>
           </div>
+          <div class="panel" id="eofy-confidence-panel">
+            <div class="panel-header">
+              <h2>EOFY Confidence &amp; Substantiation Check</h2>
+              <span class="muted" id="eofy-confidence-plan">Pro</span>
+            </div>
+            <p class="muted">Ahead of 30 June, this read-only check audits your saved FY ledger for claims over $300 without a stored receipt, mixed-GST supermarket, grocery or office dockets, possible duplicates, and missing or invalid ABNs. It never changes a row.</p>
+            <div class="form-actions">
+              <button type="button" class="btn primary" id="eofy-confidence-run">Run EOFY check</button>
+            </div>
+            <div id="eofy-confidence-result" class="eofy-confidence-result muted" aria-live="polite"></div>
+          </div>
           <div class="panel pro-plus-pack" id="eofy-pro-plus-tools">
             <div class="panel-header"><h2>Accountant packs (Pro+)</h2></div>
             <p class="muted">Taxpayer briefing mapped to individual-return labels for PAYG, sole trader or partnership, a lodgement brief on the EOFY statement, a read-only share link, a BAS/GST worksheet, and a multi-year tax pack for your agent.</p>
@@ -1098,7 +1109,7 @@
           <nav class="sidebar-nav sidebar-nav-bottom" aria-label="GoTaxation Hub">
             <button type="button" class="nav-btn" id="fuelhub-nav-driverhub">GoTaxation Hub Apps</button>
           </nav>
-          <p class="app-version-footer sidebar-version" data-app-version aria-label="App version">Version 5.20</p>
+          <p class="app-version-footer sidebar-version" data-app-version aria-label="App version">Version 5.21</p>
         </div>
       </aside>
       <div class="main">
@@ -1137,14 +1148,14 @@
 
     <div id="toast" class="toast hidden"></div>
 
-    <script src="./income-review-card.js?v=278"></script>
+    <script src="./income-review-card.js?v=279"></script>
     <script src="./app.js"></script>
-    <script src="./live-reload.js?v=278"></script>
+    <script src="./live-reload.js?v=279"></script>
     <script src="./exif-orient.js?v=257"></script>
-    <script src="./enhancements.js?v=278"></script>
-    <script src="./ios-suite-shell.js?v=278"></script>
+    <script src="./enhancements.js?v=279"></script>
+    <script src="./ios-suite-shell.js?v=279"></script>
     <script src="./car-expenses.js?v=car-ato-2"></script>
-    <script src="./suite.js?v=278"></script
+    <script src="./suite.js?v=279"></script
     <script src="./companion.js?v=companion-2"></script>
   </body>
 </html>

@@ -704,3 +704,55 @@ body.gotax-suite .suite-gst-badge-registered_zero {
   background: #2a2414;
   color: #f0d48a;
 }
+
+body.gotax-suite #eofy-confidence-panel .eofy-confidence-score {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 0.85rem 0 0.4rem;
+}
+body.gotax-suite #eofy-confidence-panel .eofy-confidence-score strong {
+  font-family: "Barlow Condensed", "Saira Condensed", sans-serif;
+  font-size: 2.4rem;
+  letter-spacing: 0.02em;
+  color: #d7e6f8;
+}
+body.gotax-suite #eofy-confidence-panel .eofy-confidence-score.is-low strong {
+  color: #f0b4a8;
+}
+body.gotax-suite #eofy-confidence-panel .eofy-confidence-score.is-mid strong {
+  color: #f0d48a;
+}
+body.gotax-suite #eofy-confidence-panel .eofy-confidence-score.is-high strong {
+  color: #b7e4c7;
+}
+body.gotax-suite #eofy-confidence-panel .eofy-confidence-group {
+  margin-top: 0.9rem;
+}
+body.gotax-suite #eofy-confidence-panel .eofy-confidence-group h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+}
+body.gotax-suite #eofy-confidence-panel .eofy-confidence-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.55rem 0.65rem;
+  margin: 0.35rem 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+body.gotax-suite #eofy-confidence-panel .eofy-confidence-item p {
+  margin: 0.2rem 0 0;
+  color: var(--text-dim);
+  font-size: 0.88rem;
+}
+body.gotax-suite #eofy-confidence-panel .eofy-confidence-locked {
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #6b5420;
+  background: #2a2414;
+  color: #f0d48a;
+}
