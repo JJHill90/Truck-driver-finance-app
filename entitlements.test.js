@@ -191,6 +191,7 @@ describe("entitlements", () => {
     expect(free.softWarning).toBe(true);
     expect(free.canExportPdf).toBe(false);
     expect(free.canUseForecast).toBe(false);
+    expect(free.canEofyAudit).toBe(false);
     expect(free.priceAud).toBe(5);
     expect(free.priceYearlyAud).toBe(60);
     expect(free.trialMonths).toBe(3);
@@ -246,6 +247,7 @@ describe("entitlements", () => {
     expect(ent.canExportPdf).toBe(true);
     expect(ent.canExportJson).toBe(true);
     expect(ent.canUseForecast).toBe(true);
+    expect(ent.canEofyAudit).toBe(true);
   });
 
   it("lets admin upgrade Free → Pro+ and downgrade back to Free whenever", () => {

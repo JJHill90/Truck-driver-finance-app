@@ -34,6 +34,7 @@ const { applyFuelLineItems, polishLineItems, polishBreakdown } = require("./lib/
 const { applyHubCreditNoteLines } = require("./lib/hub-credit-note-lines");
 const { applyHubStationeryScanLabel } = require("./lib/hub-stationery-category");
 const { applyDieselPumpBand } = require("./lib/diesel-pump-band");
+const { buildHubEofyAudit } = require("./lib/hub-eofy-audit");
 const { guessPrintedExtras } = require("./lib/local-receipt-ocr");
 const { cleanPartyName, isWeakVendor, looksLikeDocumentHeading, isGarbageVendorName } = require("./lib/ocr-keywords");
 const { bakeExifOrientation } = require("./lib/scan-orient");
@@ -2739,6 +2740,24 @@ api.get("/report", (req, res) => {
   res.json(report);
 });
 
+// GoTaxation Hub Pro: read-only FY receipt audit before accountant pack export.
+api.get("/eofy-audit", (req, res) => {
+  if (productOf(req) === "suite") {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (!req.user) {
+    res.status(401).json({
+      error: "Log in to your profile to run the EOFY pre-lodgement receipt audit.",
+    });
+    return;
+  }
+  if (!assertProFeature(req, res, "eofy_audit")) return;
+  const records = getActiveRecords(req);
+  const fy = req.query.financialYear || (records.profile && records.profile.financialYear);
+  res.json(buildHubEofyAudit(records, { financialYear: fy }));
+});
+
 // Accountant-ready EOFY ledger as a downloadable PDF (Pro).
 api.get("/report.pdf", (req, res) => {
   if (!assertProFeature(req, res, "pdf")) return;
@@ -3428,6 +3447,12 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
   const product = productOf(req);
   applyAbnEntityPairing(ocrResult, scanPurpose);
   enrichOcrFromVendors(ocrResult, records.vendors || [], scanPurpose, product);
+  if (scanPurpose !== "income") {
+    const { normalizeExpenseLineItems } = require("./lib/invoice-line-normalize");
+    const { repairScanFields } = require("./lib/scan-field-repair");
+    normalizeExpenseLineItems(ocrResult);
+    repairScanFields(ocrResult);
+  }
   if (scanPurpose !== "income") {
     if (req.user) {
       const account = auth.getUserRecord(req.user) || auth.getUser(req.user);

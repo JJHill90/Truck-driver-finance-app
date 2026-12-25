@@ -41,6 +41,8 @@ describe("Suite EOFY confidence client hooks", () => {
     expect(suiteJs).toMatch(/paidPlan\(\)/);
     expect(hubHtml).not.toMatch(/eofy-confidence-panel/);
     expect(hubHtml).not.toMatch(/EOFY Confidence/);
+    expect(suiteHtml).not.toMatch(/Pre-Lodgement Receipt Audit/);
+    expect(suiteHtml).not.toMatch(/hub-eofy-audit/);
   });
 });
 
