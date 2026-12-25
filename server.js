@@ -4833,6 +4833,19 @@ function suiteDepreciationSchedule(req) {
   return suite.buildDepreciationSchedule(records, profile, fy);
 }
 
+api.get("/eofy-confidence", (req, res) => {
+  if (productOf(req) !== "suite") {
+    res.status(404).json({ error: "EOFY Confidence & Substantiation Check is a Go Taxation Suite feature." });
+    return;
+  }
+  if (!assertProFeature(req, res, "eofy_confidence")) return;
+  const raw = getActiveRecords(req);
+  const records = scopedSuiteRecords(raw);
+  const fy = req.query.financialYear || records.profile.financialYear;
+  const profile = profileFor(records, fy);
+  res.json(suite.buildEofyConfidenceCheck(records, profile, fy));
+});
+
 api.get("/depreciation-schedule", (req, res) => {
   if (productOf(req) !== "suite") {
     res.status(404).json({ error: "Depreciation schedule export is a Go Taxation Suite feature." });
