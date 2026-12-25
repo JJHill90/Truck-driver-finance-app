@@ -1933,6 +1933,22 @@ tr.vending-machine-row {
 .enh-diesel-band-warn { margin: 10px 0; padding: 10px 12px; border: 1px solid #F0A202; background: rgba(240, 162, 2, 0.12); color: var(--text); border-radius: 10px; }
 .enh-diesel-band-warn strong { color: #F0A202; }
 
+/* GoTaxation Hub — Pro EOFY pre-lodgement receipt audit */
+.hub-eofy-audit { margin-bottom: 16px; border: 1px solid #0B1F33; background: linear-gradient(180deg, rgba(11, 31, 51, 0.55), var(--panel)); }
+.hub-eofy-audit .panel-header h2 { color: #F0A202; }
+.hub-eofy-audit-score { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; margin: 12px 0; }
+.hub-eofy-audit-meter { min-width: 140px; padding: 12px 14px; border-radius: 12px; background: #0B1F33; border: 1px solid #F0A202; overflow: hidden; }
+.hub-eofy-audit-meter strong { display: block; font-size: 1.6rem; color: #F0A202; line-height: 1.1; letter-spacing: 0; }
+.hub-eofy-audit-ready { color: #34d399; font-weight: 700; }
+.hub-eofy-audit-review { color: #F0A202; font-weight: 700; }
+.hub-eofy-audit-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.hub-eofy-audit-row { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: rgba(11, 31, 51, 0.45); }
+.hub-eofy-audit-row.is-flagged { border-color: #F0A202; }
+.hub-eofy-audit-row header { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: baseline; }
+.hub-eofy-audit-flags { margin: 8px 0 0; padding-left: 18px; }
+.hub-eofy-audit-flags li { margin: 4px 0; }
+.hub-eofy-audit .btn.hub-eofy-audit-jump { background: #F0A202; color: #0B1F33; border: 0; font-weight: 700; }
+
 /* --- Enhancement layer: breakdown + compliance panel & lightbox --------- */
 .enh-panel { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px; display: flex; flex-direction: column; gap: 14px; }
 .enh-section h4 { margin: 0 0 8px; font-size: 0.95rem; }

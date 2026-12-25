@@ -19224,3 +19224,252 @@
   setTimeout(start, 1200);
 })();
 
+/* GoTaxation Hub — Pro EOFY pre-lodgement receipt audit (read-only). */
+(function haulageHubEofyReceiptAudit() {
+  "use strict";
+
+  const API = `${window.location.origin}/api/haulage`;
+
+  function isSuite() {
+    return Boolean(document.body && document.body.classList.contains("gotax-suite"));
+  }
+
+  function hubPaidTier() {
+    if (typeof window.haulageHubPaidTier === "function") return window.haulageHubPaidTier();
+    if (isSuite()) return false;
+    const ent = window.__haulageEntitlements || {};
+    const user = window.__haulageUser || {};
+    return Boolean(
+      ent.isPro ||
+        ent.isAdmin ||
+        ent.isProPlus ||
+        ent.canEofyAudit ||
+        user.isPro ||
+        user.isAdmin ||
+        user.isProPlus
+    );
+  }
+
+  function entitlementsReady() {
+    return Boolean(window.__haulageEntitlements);
+  }
+
+  function money(n) {
+    return new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format(Number(n) || 0);
+  }
+
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function selectedFy() {
+    const sel = document.getElementById("fy-select");
+    return (sel && sel.value) || "";
+  }
+
+  function ensurePanel() {
+    if (isSuite()) return null;
+    const view = document.getElementById("view-report");
+    if (!view) return null;
+    let panel = document.getElementById("hub-eofy-audit");
+    if (panel) return panel;
+    panel = document.createElement("div");
+    panel.className = "panel hub-eofy-audit";
+    panel.id = "hub-eofy-audit";
+    panel.innerHTML = `
+      <div class="panel-header">
+        <h2>Pre-Lodgement Receipt Audit</h2>
+        <span class="muted" id="hub-eofy-audit-tier">Pro</span>
+      </div>
+      <p class="muted">Read-only check of this year’s saved expenses before 30 June and the accountant pack. Flags claims over $300 without a stored receipt, scan mismatches, and possible duplicates. Nothing is changed until you edit a row.</p>
+      <div class="form-actions">
+        <button type="button" class="btn primary" id="hub-eofy-audit-run">Run receipt audit</button>
+        <button type="button" class="btn secondary hidden" id="hub-eofy-audit-upgrade">Upgrade to Pro</button>
+      </div>
+      <div id="hub-eofy-audit-result" class="muted" aria-live="polite"></div>`;
+    const report = document.getElementById("report-content");
+    view.insertBefore(panel, report || null);
+    return panel;
+  }
+
+  function paintTeaser(result) {
+    const upgrade = document.getElementById("hub-eofy-audit-upgrade");
+    const run = document.getElementById("hub-eofy-audit-run");
+    if (run) run.classList.add("hidden");
+    if (upgrade) upgrade.classList.remove("hidden");
+    if (result && result.dataset.ran !== "1") {
+      result.innerHTML =
+        `<p>Pro unlocks the EOFY Pre-Lodgement Receipt Audit: claims over $300 missing a receipt, scan mismatches, duplicate expenses, and a readiness score before you export the accountant pack.</p>`;
+    }
+  }
+
+  function paintPaidControls() {
+    const upgrade = document.getElementById("hub-eofy-audit-upgrade");
+    const run = document.getElementById("hub-eofy-audit-run");
+    const result = document.getElementById("hub-eofy-audit-result");
+    if (run) run.classList.remove("hidden");
+    if (upgrade) upgrade.classList.add("hidden");
+    if (result && result.dataset.ran !== "1" && /Pro unlocks the EOFY|Checking plan/.test(result.textContent || "")) {
+      result.textContent = "";
+    }
+  }
+
+  function syncPlanUi() {
+    const run = document.getElementById("hub-eofy-audit-run");
+    const upgrade = document.getElementById("hub-eofy-audit-upgrade");
+    const result = document.getElementById("hub-eofy-audit-result");
+    if (!run || !upgrade) return;
+    if (!entitlementsReady()) {
+      run.classList.add("hidden");
+      upgrade.classList.add("hidden");
+      if (result && result.dataset.ran !== "1") result.textContent = "Checking plan…";
+      return;
+    }
+    if (hubPaidTier()) paintPaidControls();
+    else paintTeaser(result);
+  }
+
+  function paintAudit(result, data) {
+    if (!result || !data || !data.overall) return;
+    const overall = data.overall;
+    const ready = overall.status === "ready";
+    const flagged = Array.isArray(data.flagged) ? data.flagged : [];
+    const rowsHtml = flagged
+      .map((row) => {
+        const flags = (row.flags || [])
+          .map((flag) => `<li>${esc(flag.message)}</li>`)
+          .join("");
+        const editLabel = row.jump && row.jump.canEdit === false ? "View row" : "Edit row";
+        return `<article class="hub-eofy-audit-row is-flagged" data-audit-expense="${esc(row.id)}">
+          <header>
+            <strong>${esc(row.vendor || row.description || "Expense")} · ${esc(row.date || "—")} · ${esc(money(row.amount))}</strong>
+            <span>${esc(row.statusLabel)} · ${esc(String(row.score))}%</span>
+          </header>
+          <ul class="hub-eofy-audit-flags">${flags}</ul>
+          <div class="form-actions">
+            <button type="button" class="btn hub-eofy-audit-jump" data-audit-jump="${esc(row.id)}">${editLabel}</button>
+          </div>
+        </article>`;
+      })
+      .join("");
+    result.innerHTML = `
+      <div class="hub-eofy-audit-score">
+        <div class="hub-eofy-audit-meter">
+          <span class="muted small">Readiness</span>
+          <strong>${esc(String(overall.score))}%</strong>
+        </div>
+        <div>
+          <p class="${ready ? "hub-eofy-audit-ready" : "hub-eofy-audit-review"}">${esc(overall.label)}</p>
+          <p class="muted small">${esc(String(overall.expenseCount))} expense${overall.expenseCount === 1 ? "" : "s"} in FY ${esc(data.financialYear || "")}. ${esc(String(overall.flaggedCount))} to review · ${esc(String(overall.missingReceiptOver300))} over $300 without a receipt · ${esc(String(overall.mismatches))} scan mismatch${overall.mismatches === 1 ? "" : "es"} · ${esc(String(overall.duplicates))} possible duplicate${overall.duplicates === 1 ? "" : "s"}.</p>
+        </div>
+      </div>
+      ${
+        flagged.length
+          ? `<div class="hub-eofy-audit-list">${rowsHtml}</div>`
+          : `<p class="hub-eofy-audit-ready">No receipt, mismatch or duplicate flags on the saved FY ledger. You can export the accountant pack.</p>`
+      }`;
+  }
+
+  async function jumpToExpense(id) {
+    if (!id) return;
+    try {
+      localStorage.setItem("haulage-ledger-week-expense", "all");
+    } catch {
+      /* ignore */
+    }
+    if (typeof window.setView === "function") window.setView("expenses");
+    else if (typeof setView === "function") setView("expenses");
+    for (let i = 0; i < 24; i += 1) {
+      const btn = document.querySelector(`[data-edit-expense="${CSS.escape(id)}"]`);
+      if (btn) {
+        btn.click();
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    if (window.toast) window.toast("Open Expenses and tap Edit on the flagged row.");
+  }
+
+  async function runAudit() {
+    const result = document.getElementById("hub-eofy-audit-result");
+    if (!result) return;
+    if (!hubPaidTier()) {
+      paintTeaser(result);
+      return;
+    }
+    result.textContent = "Checking saved FY receipts…";
+    const fy = selectedFy();
+    const qs = fy ? `?financialYear=${encodeURIComponent(fy)}` : "";
+    try {
+      const res = await fetch(`${API}/eofy-audit${qs}`, { credentials: "same-origin" });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 402) {
+        paintTeaser(result);
+        if (window.toast) window.toast(data.error || "Upgrade to Pro to run the receipt audit.");
+        return;
+      }
+      if (!res.ok) throw new Error(data.error || "Could not run the receipt audit.");
+      result.dataset.ran = "1";
+      paintAudit(result, data);
+    } catch (err) {
+      result.textContent = err.message || "Could not run the receipt audit.";
+    }
+  }
+
+  function wire() {
+    if (isSuite()) return;
+    const panel = ensurePanel();
+    if (!panel) return;
+    if (!panel.dataset.wired) {
+      panel.dataset.wired = "1";
+      const run = document.getElementById("hub-eofy-audit-run");
+      const upgrade = document.getElementById("hub-eofy-audit-upgrade");
+      if (run) run.addEventListener("click", () => runAudit());
+      if (upgrade) {
+        upgrade.addEventListener("click", () => {
+          const billing = document.getElementById("billing-upgrade");
+          if (typeof window.setView === "function") window.setView("profile");
+          if (billing) billing.click();
+        });
+      }
+      panel.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-audit-jump]");
+        if (!btn) return;
+        event.preventDefault();
+        jumpToExpense(btn.getAttribute("data-audit-jump"));
+      });
+    }
+    syncPlanUi();
+  }
+
+  function start() {
+    if (isSuite()) return;
+    wire();
+    const view = document.getElementById("view-report");
+    if (view && !view.dataset.hubEofyAuditWatch) {
+      view.dataset.hubEofyAuditWatch = "1";
+      new MutationObserver(() => {
+        if (view.classList.contains("active")) wire();
+      }).observe(view, { attributes: true, attributeFilter: ["class"] });
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+  setTimeout(start, 500);
+  setTimeout(start, 1400);
+  setTimeout(start, 2800);
+  let planTries = 0;
+  const planTimer = setInterval(() => {
+    planTries += 1;
+    start();
+    if (entitlementsReady() || planTries >= 24) {
+      clearInterval(planTimer);
+    }
+  }, 250);
+})();
+
