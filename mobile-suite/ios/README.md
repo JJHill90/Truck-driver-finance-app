@@ -35,3 +35,9 @@ cd ios/App && pod install
 ```
 
 Open `ios/App/App.xcworkspace` only if you have Xcode.
+
+iOS 27 will not launch an app that still uses the AppDelegate window
+lifecycle. `SceneDelegate.swift` creates the bridge from the window scene,
+and `Info.plist` includes `UIApplicationSceneManifest`. Codemagic also
+checks that the IPA contains `public/index.html`, `capacitor.config.json`,
+and Capacitor frameworks before the artifact is kept.

@@ -12,12 +12,17 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         if let remote = launchOptions?[.remoteNotification] as? [AnyHashable: Any] {
             SuitePushCenter.remember(remote)
         }
-        let window = UIWindow(frame: UIScreen.main.bounds)
-        window.backgroundColor = SuiteChrome.navy
-        window.rootViewController = SuiteBridgeViewController()
-        window.makeKeyAndVisible()
-        self.window = window
         return true
+    }
+
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+        config.delegateClass = SceneDelegate.self
+        return config
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

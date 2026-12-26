@@ -45,6 +45,16 @@ workflows:
         script: |
           cd ios/App
           pod install
+      - name: Verify Capacitor web assets and workspace
+        script: |
+          set -euo pipefail
+          test -f ios/App/App/public/index.html
+          test -f ios/App/App/capacitor.config.json
+          test -f ios/App/App.xcworkspace/contents.xcworkspacedata
+          test -d ios/App/Pods
+          grep -q "public in Resources" ios/App/App.xcodeproj/project.pbxproj
+          grep -q "capacitor.config.json in Resources" ios/App/App.xcodeproj/project.pbxproj
+          grep -q "SceneDelegate.swift in Sources" ios/App/App.xcodeproj/project.pbxproj
       - name: Apply the App Store signing profiles
         script: xcode-project use-profiles --project ios/App/App.xcodeproj
       - name: Set the TestFlight build number
@@ -56,6 +66,26 @@ workflows:
           xcode-project build-ipa \
             --workspace "$XCODE_WORKSPACE" \
             --scheme "$XCODE_SCHEME"
+      - name: Verify the IPA can launch
+        script: |
+          set -euo pipefail
+          IPA=$(ls build/ios/ipa/*.ipa | head -n 1)
+          TMP=$(mktemp -d)
+          unzip -q "$IPA" -d "$TMP"
+          APP=$(find "$TMP/Payload" -name "*.app" -maxdepth 1 | head -n 1)
+          test -n "$APP"
+          test -f "$APP/public/index.html"
+          test -f "$APP/capacitor.config.json"
+          test -f "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName" "$APP/Info.plist" | grep -q SceneDelegate
+          if [ ! -d "$APP/Frameworks/Capacitor.framework" ]; then
+            BIN="$APP/App"
+            SIZE=$(stat -f%z "$BIN")
+            if [ "$SIZE" -lt 2000000 ]; then
+              echo "IPA is missing Capacitor.framework and the app binary is only ${SIZE} bytes"
+              exit 1
+            fi
+          fi
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
@@ -104,6 +134,16 @@ workflows:
         script: |
           cd ios/App
           pod install
+      - name: Verify Capacitor web assets and workspace
+        script: |
+          set -euo pipefail
+          test -f ios/App/App/public/index.html
+          test -f ios/App/App/capacitor.config.json
+          test -f ios/App/App.xcworkspace/contents.xcworkspacedata
+          test -d ios/App/Pods
+          grep -q "public in Resources" ios/App/App.xcodeproj/project.pbxproj
+          grep -q "capacitor.config.json in Resources" ios/App/App.xcodeproj/project.pbxproj
+          grep -q "SceneDelegate.swift in Sources" ios/App/App.xcodeproj/project.pbxproj
       - name: Apply the App Store signing profiles
         script: xcode-project use-profiles --project ios/App/App.xcodeproj
       - name: Set the TestFlight build number
@@ -115,6 +155,26 @@ workflows:
           xcode-project build-ipa \
             --workspace "$XCODE_WORKSPACE" \
             --scheme "$XCODE_SCHEME"
+      - name: Verify the IPA can launch
+        script: |
+          set -euo pipefail
+          IPA=$(ls build/ios/ipa/*.ipa | head -n 1)
+          TMP=$(mktemp -d)
+          unzip -q "$IPA" -d "$TMP"
+          APP=$(find "$TMP/Payload" -name "*.app" -maxdepth 1 | head -n 1)
+          test -n "$APP"
+          test -f "$APP/public/index.html"
+          test -f "$APP/capacitor.config.json"
+          test -f "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName" "$APP/Info.plist" | grep -q SceneDelegate
+          if [ ! -d "$APP/Frameworks/Capacitor.framework" ]; then
+            BIN="$APP/App"
+            SIZE=$(stat -f%z "$BIN")
+            if [ "$SIZE" -lt 2000000 ]; then
+              echo "IPA is missing Capacitor.framework and the app binary is only ${SIZE} bytes"
+              exit 1
+            fi
+          fi
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
@@ -149,6 +209,16 @@ workflows:
         script: |
           cd ios/App
           pod install
+      - name: Verify Capacitor web assets and workspace
+        script: |
+          set -euo pipefail
+          test -f ios/App/App/public/index.html
+          test -f ios/App/App/capacitor.config.json
+          test -f ios/App/App.xcworkspace/contents.xcworkspacedata
+          test -d ios/App/Pods
+          grep -q "public in Resources" ios/App/App.xcodeproj/project.pbxproj
+          grep -q "capacitor.config.json in Resources" ios/App/App.xcodeproj/project.pbxproj
+          grep -q "SceneDelegate.swift in Sources" ios/App/App.xcodeproj/project.pbxproj
       - name: Apply the Ad-Hoc signing profiles
         script: xcode-project use-profiles --project ios/App/App.xcodeproj
       - name: Set the Ad-Hoc build number
@@ -160,6 +230,26 @@ workflows:
           xcode-project build-ipa \
             --workspace "$XCODE_WORKSPACE" \
             --scheme "$XCODE_SCHEME"
+      - name: Verify the IPA can launch
+        script: |
+          set -euo pipefail
+          IPA=$(ls build/ios/ipa/*.ipa | head -n 1)
+          TMP=$(mktemp -d)
+          unzip -q "$IPA" -d "$TMP"
+          APP=$(find "$TMP/Payload" -name "*.app" -maxdepth 1 | head -n 1)
+          test -n "$APP"
+          test -f "$APP/public/index.html"
+          test -f "$APP/capacitor.config.json"
+          test -f "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName" "$APP/Info.plist" | grep -q SceneDelegate
+          if [ ! -d "$APP/Frameworks/Capacitor.framework" ]; then
+            BIN="$APP/App"
+            SIZE=$(stat -f%z "$BIN")
+            if [ "$SIZE" -lt 2000000 ]; then
+              echo "IPA is missing Capacitor.framework and the app binary is only ${SIZE} bytes"
+              exit 1
+            fi
+          fi
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
@@ -190,6 +280,16 @@ workflows:
         script: |
           cd ios/App
           pod install
+      - name: Verify Capacitor web assets and workspace
+        script: |
+          set -euo pipefail
+          test -f ios/App/App/public/index.html
+          test -f ios/App/App/capacitor.config.json
+          test -f ios/App/App.xcworkspace/contents.xcworkspacedata
+          test -d ios/App/Pods
+          grep -q "public in Resources" ios/App/App.xcodeproj/project.pbxproj
+          grep -q "capacitor.config.json in Resources" ios/App/App.xcodeproj/project.pbxproj
+          grep -q "SceneDelegate.swift in Sources" ios/App/App.xcodeproj/project.pbxproj
       - name: Apply the Ad-Hoc signing profiles
         script: xcode-project use-profiles --project ios/App/App.xcodeproj
       - name: Set the Ad-Hoc build number
@@ -201,5 +301,26 @@ workflows:
           xcode-project build-ipa \
             --workspace "$XCODE_WORKSPACE" \
             --scheme "$XCODE_SCHEME"
+      - name: Verify the IPA can launch
+        script: |
+          set -euo pipefail
+          IPA=$(ls build/ios/ipa/*.ipa | head -n 1)
+          TMP=$(mktemp -d)
+          unzip -q "$IPA" -d "$TMP"
+          APP=$(find "$TMP/Payload" -name "*.app" -maxdepth 1 | head -n 1)
+          test -n "$APP"
+          test -f "$APP/public/index.html"
+          test -f "$APP/capacitor.config.json"
+          test -f "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName" "$APP/Info.plist" | grep -q SceneDelegate
+          if [ ! -d "$APP/Frameworks/Capacitor.framework" ]; then
+            BIN="$APP/App"
+            SIZE=$(stat -f%z "$BIN")
+            if [ "$SIZE" -lt 2000000 ]; then
+              echo "IPA is missing Capacitor.framework and the app binary is only ${SIZE} bytes"
+              exit 1
+            fi
+          fi
     artifacts:
       - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
