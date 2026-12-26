@@ -159,11 +159,12 @@ describe("Suite store listing assets", () => {
     expect(cap.server.androidScheme).toBe("https");
     expect(cap.server.allowNavigation).toEqual(
       expect.arrayContaining([
-        "https://go-taxation-suite.onrender.com/*",
-        "https://gotaxationsuite.com/*",
-        "https://www.gotaxationsuite.com/*",
+        "go-taxation-suite.onrender.com",
+        "gotaxationsuite.com",
+        "www.gotaxationsuite.com",
       ])
     );
+    expect(cap.server.allowNavigation.join("\n")).not.toMatch(/https?:\/\//);
   });
 
   it("ships a 1024×500 Play feature graphic with no alpha", () => {

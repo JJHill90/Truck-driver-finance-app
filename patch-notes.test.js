@@ -33,9 +33,10 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(282);
-    expect(notes[0].label).toBe("Version 5.24");
-    expect(notes[0].bullets.join("\n")).toMatch(/1\.0× zoom|Receipt, Long receipt and A4/i);
+    expect(notes[0].prNumber).toBe(285);
+    expect(notes[0].label).toBe("Version 5.27");
+    expect(notes[0].bullets.join("\n")).toMatch(/Safari|status bar and notch/i);
+    expect(notes.find((note) => note.prNumber === 282).bullets.join("\n")).toMatch(/1\.0× zoom|Receipt, Long receipt and A4/i);
     expect(notes.find((note) => note.prNumber === 281).bullets.join("\n")).toMatch(/does not change GoTaxation Hub/);
     expect(notes.find((note) => note.prNumber === 280).bullets.join("\n")).toMatch(/Pre-Lodgement Receipt Audit|accountant pack/i);
     expect(notes.find((note) => note.prNumber === 279).bullets.join("\n")).toMatch(/approve & save|GST-inclusive|still reading/i);

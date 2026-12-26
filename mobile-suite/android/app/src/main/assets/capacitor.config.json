@@ -7,9 +7,9 @@
 		"androidScheme": "https",
 		"errorPath": "index.html",
 		"allowNavigation": [
-			"https://go-taxation-suite.onrender.com/*",
-			"https://gotaxationsuite.com/*",
-			"https://www.gotaxationsuite.com/*"
+			"go-taxation-suite.onrender.com",
+			"gotaxationsuite.com",
+			"www.gotaxationsuite.com"
 		]
 	},
 	"android": {
@@ -17,7 +17,7 @@
 		"backgroundColor": "#0b1f33"
 	},
 	"ios": {
-		"contentInset": "automatic",
+		"contentInset": "never",
 		"backgroundColor": "#0b1f33",
 		"preferredContentMode": "mobile"
 	},

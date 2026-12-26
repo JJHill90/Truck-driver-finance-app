@@ -78,7 +78,10 @@ body.gotax-suite .title-screen {
   align-items: flex-end;
   justify-content: flex-start;
   overflow: hidden;
-  padding: clamp(18px, 4.5vh, 48px) clamp(20px, 5vw, 56px);
+  padding: calc(clamp(18px, 4.5vh, 48px) + env(safe-area-inset-top, 0px))
+    calc(clamp(20px, 5vw, 56px) + env(safe-area-inset-right, 0px))
+    calc(clamp(18px, 4.5vh, 48px) + env(safe-area-inset-bottom, 0px))
+    calc(clamp(20px, 5vw, 56px) + env(safe-area-inset-left, 0px));
 }
 
 body.gotax-suite .title-screen-content {

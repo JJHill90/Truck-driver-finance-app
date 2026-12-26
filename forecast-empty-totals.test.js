@@ -26,7 +26,7 @@ describe("forecast projected totals guard", () => {
   });
 
   it("cache-busts enhancements so Play WebViews load the forecast guard", () => {
-    expect(hub).toMatch(/enhancements\.js\?v=282/);
-    expect(suiteHtml).toMatch(/enhancements\.js\?v=282/);
+    expect(hub).toMatch(/enhancements\.js\?v=285/);
+    expect(suiteHtml).toMatch(/enhancements\.js\?v=285/);
   });
 });

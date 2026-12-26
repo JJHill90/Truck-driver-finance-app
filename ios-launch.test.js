@@ -130,3 +130,81 @@ describe("iOS scene launch (both store shells)", () => {
     expect(read("mobile-driverhub/ios/App/App/public/index.html")).toMatch(/GoTaxation Hub/);
   }, 30000);
 });
+
+function isBareHostname(value) {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    !/^https?:/i.test(value) &&
+    !value.includes("/") &&
+    !value.includes(":") &&
+    /^[a-z0-9.*-]+(?:\.[a-z0-9.*-]+)+$/i.test(value)
+  );
+}
+
+describe("iOS WebView stays in-app and clears the status bar", () => {
+  const hubConfig = require("./mobile-driverhub/capacitor.config.js");
+  const suiteConfig = JSON.parse(read("mobile-suite/capacitor.config.json"));
+  const hubBridge = read("mobile-driverhub/ios/App/App/SuiteBridgeViewController.swift");
+  const suiteBridge = read("mobile-suite/ios/App/App/SuiteBridgeViewController.swift");
+  const hubPlugin = read("mobile-driverhub/ios/App/App/SuiteShellPlugin.swift");
+  const suitePlugin = read("mobile-suite/ios/App/App/SuiteShellPlugin.swift");
+  const hubHtml = read("public/index.html");
+  const suiteHtml = read("public/suite/index.html");
+  const styles = read("public/styles.css");
+  const suiteCss = read("public/suite.css");
+
+  it("lists Capacitor 7 bare hostnames in allowNavigation, never https:// URL strings", () => {
+    expect(hubConfig.server.allowNavigation.every(isBareHostname)).toBe(true);
+    expect(suiteConfig.server.allowNavigation.every(isBareHostname)).toBe(true);
+    expect(hubConfig.server.allowNavigation).toEqual(
+      expect.arrayContaining([
+        "gotaxationhub.com",
+        "www.gotaxationhub.com",
+        "godriverhub.com",
+        "www.godriverhub.com",
+        "haulage-finance.onrender.com",
+      ])
+    );
+    expect(suiteConfig.server.allowNavigation).toEqual(
+      expect.arrayContaining([
+        "go-taxation-suite.onrender.com",
+        "gotaxationsuite.com",
+        "www.gotaxationsuite.com",
+      ])
+    );
+    expect(hubConfig.server.allowNavigation.join("\n")).not.toMatch(/https?:\/\//);
+    expect(suiteConfig.server.allowNavigation.join("\n")).not.toMatch(/https?:\/\//);
+    expect(hubConfig.server && hubConfig.server.url).toBeUndefined();
+    expect(suiteConfig.server && suiteConfig.server.url).toBeUndefined();
+  });
+
+  it("keeps hosted Hub and Suite hosts inside WKWebView", () => {
+    expect(hubPlugin).toMatch(/static func isAppHost/);
+    expect(suitePlugin).toMatch(/static func isAppHost/);
+    expect(hubBridge).toMatch(/SuiteNavigation\.isAppHost\(url\)/);
+    expect(suiteBridge).toMatch(/SuiteNavigation\.isAppHost\(url\)/);
+    expect(hubBridge).toMatch(/decisionHandler\(\.allow\)/);
+    expect(suiteBridge).toMatch(/decisionHandler\(\.allow\)/);
+    expect(hubBridge).not.toMatch(/SFSafariViewController/);
+    expect(suiteBridge).not.toMatch(/SFSafariViewController/);
+  });
+
+  it("pads the iPhone header below the status bar without changing desktop env fallbacks", () => {
+    expect(hubHtml).toMatch(/viewport-fit=cover/);
+    expect(suiteHtml).toMatch(/viewport-fit=cover/);
+    expect(styles).toMatch(/env\(safe-area-inset-top/);
+    expect(styles).toMatch(/\.sidebar \{[\s\S]*padding: calc\(20px \+ env\(safe-area-inset-top/);
+    expect(styles).toMatch(/\.title-screen \{[\s\S]*env\(safe-area-inset-top/);
+    expect(styles).toMatch(/padding: max\(6px, env\(safe-area-inset-top, 0px\)\)/);
+    expect(suiteCss).toMatch(/env\(safe-area-inset-top/);
+    expect(hubConfig.ios.contentInset).toBe("never");
+    expect(suiteConfig.ios.contentInset).toBe("never");
+    expect(hubBridge).toMatch(/contentInsetAdjustmentBehavior = \.never/);
+    expect(suiteBridge).toMatch(/contentInsetAdjustmentBehavior = \.never/);
+    expect(read("mobile-driverhub/www/index.html")).toMatch(/viewport-fit=cover/);
+    expect(read("mobile-suite/www/index.html")).toMatch(/viewport-fit=cover/);
+    expect(read("mobile-driverhub/www/index.html")).toMatch(/env\(safe-area-inset-top/);
+    expect(read("mobile-suite/www/index.html")).toMatch(/env\(safe-area-inset-top/);
+  });
+});

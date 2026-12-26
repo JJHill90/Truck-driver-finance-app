@@ -24,7 +24,10 @@
         display: grid;
         place-items: center;
         text-align: center;
-        padding: 2rem;
+        padding: calc(2rem + env(safe-area-inset-top, 0px))
+          calc(2rem + env(safe-area-inset-right, 0px))
+          calc(2rem + env(safe-area-inset-bottom, 0px))
+          calc(2rem + env(safe-area-inset-left, 0px));
       }
       h1 {
         margin: 0 0 0.75rem;

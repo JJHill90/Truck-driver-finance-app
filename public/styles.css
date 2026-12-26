@@ -51,7 +51,10 @@ body:not(.auth-locked) .title-screen {
   display: flex;
   align-items: flex-start;
   justify-content: flex-start;
-  padding: clamp(28px, 6vw, 72px);
+  padding: calc(clamp(28px, 6vw, 72px) + env(safe-area-inset-top, 0px))
+    calc(clamp(28px, 6vw, 72px) + env(safe-area-inset-right, 0px))
+    calc(clamp(28px, 6vw, 72px) + env(safe-area-inset-bottom, 0px))
+    calc(clamp(28px, 6vw, 72px) + env(safe-area-inset-left, 0px));
   overflow-x: hidden;
   overflow-y: auto;
   isolation: isolate;
@@ -553,7 +556,7 @@ html.ios-suite-shell #enh-billing-modal {
 .sidebar {
   background: var(--bg-2);
   border-right: 1px solid var(--border);
-  padding: 20px 14px;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 14px calc(20px + env(safe-area-inset-bottom, 0px));
   position: sticky;
   top: 0;
   height: 100vh;
@@ -3006,7 +3009,7 @@ tr.vending-machine-row {
   .app-shell .sidebar {
     position: static;
     height: auto;
-    padding: max(6px, env(safe-area-inset-top, 0px)) 10px 6px;
+    padding: max(6px, env(safe-area-inset-top, 0px)) 10px calc(6px + env(safe-area-inset-bottom, 0px));
     gap: 4px;
     border-right: none;
     border-bottom: 1px solid var(--border);

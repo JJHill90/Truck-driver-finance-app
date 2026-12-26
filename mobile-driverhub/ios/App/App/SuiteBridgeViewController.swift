@@ -29,6 +29,10 @@ final class SuiteNavigationProxy: NSObject, WKNavigationDelegate {
             webView.load(URLRequest(url: SuiteNavigation.hubURL))
             return
         }
+        if let url = navigationAction.request.url, SuiteNavigation.isAppHost(url) {
+            decisionHandler(.allow)
+            return
+        }
         if let forward = forward {
             forward.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler)
             return
@@ -97,6 +101,7 @@ final class SuiteBridgeViewController: CAPBridgeViewController, WKHTTPCookieStor
         guard !shellInstalled, let webView = webView else { return }
         shellInstalled = true
         view.backgroundColor = SuiteChrome.navy
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.configuration.websiteDataStore.httpCookieStore.add(self)
         let previous = webView.navigationDelegate as? (NSObject & WKNavigationDelegate)
         let proxy = SuiteNavigationProxy(forward: previous, host: self)
