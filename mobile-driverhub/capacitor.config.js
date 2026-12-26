@@ -1,5 +1,6 @@
-// Public GoTaxation Hub origin. Paths stay on /haulage.
-const hostedOrigin = "https://gotaxationhub.com";
+// Capacitor 7 iOS matches allowNavigation against the URL host only.
+// Full https://…/path strings never match, and unmatched top-level loads
+// open in Safari instead of staying in WKWebView.
 
 /** @type {import('@capacitor/cli').CapacitorConfig} */
 const config = {
@@ -11,20 +12,16 @@ const config = {
     androidScheme: "https",
     errorPath: "index.html",
     allowNavigation: [
-      hostedOrigin + "/haulage*",
-      hostedOrigin + "/api/haulage*",
-      "https://www.gotaxationhub.com/haulage*",
-      "https://www.gotaxationhub.com/api/haulage*",
-      "https://godriverhub.com/haulage*",
-      "https://godriverhub.com/api/haulage*",
-      "https://www.godriverhub.com/haulage*",
-      "https://www.godriverhub.com/api/haulage*",
-      "https://haulage-finance.onrender.com/haulage*", // pragma: allowlist secret
-      "https://haulage-finance.onrender.com/api/haulage*", // pragma: allowlist secret
+      "gotaxationhub.com",
+      "www.gotaxationhub.com",
+      "godriverhub.com",
+      "www.godriverhub.com",
+      "haulage-finance.onrender.com",
     ],
   },
   ios: {
-    contentInset: "automatic",
+    // CSS env(safe-area-inset-*) owns the notch / status-bar inset.
+    contentInset: "never",
     backgroundColor: "#0b1f33",
     preferredContentMode: "mobile",
     appendUserAgent: "GoDriverHubApp",

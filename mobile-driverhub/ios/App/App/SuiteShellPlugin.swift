@@ -30,6 +30,13 @@ enum SuiteNavigation {
         return appHosts.contains(host) && url.path.hasPrefix("/haulage")
     }
 
+    /// Hosted Hub pages stay inside WKWebView. Capacitor 7 otherwise opens
+    /// Safari when allowNavigation does not match the bare hostname.
+    static func isAppHost(_ url: URL) -> Bool {
+        let host = (url.host ?? "").lowercased()
+        return appHosts.contains(host)
+    }
+
     /// Marketing homepage only. Privacy, terms and support stay reachable.
     static func isMarketingHome(_ url: URL) -> Bool {
         let host = (url.host ?? "").lowercased()

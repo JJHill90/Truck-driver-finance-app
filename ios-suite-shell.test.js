@@ -135,15 +135,19 @@ describe("Go Driver Hub iOS project and Codemagic", () => {
     expect(parsed.ios.appendUserAgent).not.toBe("DriverHubApp");
     expect(parsed.ios.deploymentTarget).toBe("15.0");
     expect(parsed.server && parsed.server.url).toBeUndefined();
-    const allowed = parsed.server.allowNavigation.join("\n");
-    expect(allowed).toMatch(/gotaxationhub\.com\/haulage/);
-    expect(allowed).toMatch(/gotaxationhub\.com\/api\/haulage/);
-    expect(allowed).toMatch(/www\.gotaxationhub\.com\/haulage/);
-    expect(allowed).toMatch(/haulage-finance\.onrender\.com\/haulage/);
-    expect(allowed).toMatch(/haulage-finance\.onrender\.com\/api\/haulage/);
-    expect(allowed).toMatch(/godriverhub\.com\/haulage/);
-    expect(allowed).toMatch(/www\.godriverhub\.com\/haulage/);
-    expect(allowed).not.toMatch(/\/suite/);
+    const allowed = parsed.server.allowNavigation;
+    expect(allowed).toEqual(
+      expect.arrayContaining([
+        "gotaxationhub.com",
+        "www.gotaxationhub.com",
+        "haulage-finance.onrender.com",
+        "godriverhub.com",
+        "www.godriverhub.com",
+      ])
+    );
+    expect(allowed.join("\n")).not.toMatch(/https?:\/\//);
+    expect(allowed.join("\n")).not.toMatch(/\//);
+    expect(allowed.join("\n")).not.toMatch(/suite/);
     expect(hubPbx).toMatch(/PRODUCT_BUNDLE_IDENTIFIER = com\.gotaxation\.godriverhub;/);
     expect(hubPbx.match(/PRODUCT_BUNDLE_IDENTIFIER = com\.gotaxation\.godriverhub;/g)).toHaveLength(2);
     expect(hubPbx).toMatch(/MARKETING_VERSION = 1\.0;/);
