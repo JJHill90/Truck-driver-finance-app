@@ -41,7 +41,7 @@ function loadFocus() {
   const src = fs.readFileSync(path.join(__dirname, "public/enhancements.js"), "utf8");
   const names = [
     "clamp01",
-    "coverMappedRect",
+    "containMappedRect",
     "cameraFocusPoint",
     "cameraFocusConstraints",
     "cameraClarityConstraints",

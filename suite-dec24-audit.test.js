@@ -50,7 +50,7 @@ describe("Suite 24 Dec client hooks", () => {
     expect(suiteJs).toMatch(/uploadIncomeFile/);
     expect(suiteJs).toMatch(/suite-gst-badge/);
     expect(suiteJs).toMatch(/depreciation-schedule/);
-    expect(suiteHtml).toMatch(/suite\.js\?v=281/);
+    expect(suiteHtml).toMatch(/suite\.js\?v=282/);
     expect(enhSrc).toMatch(/suiteLivePeriodDeductible/);
     expect(enhSrc).toMatch(/gstSupplierBadge/);
   });

@@ -126,6 +126,7 @@ const { slimOcrResultForList, presentScanConfirmJson } = require("./lib/scan-ocr
 const { lookupAbn, applyAbrToOcr } = require("./lib/abr-lookup");
 const { jpegFromHeic, isHeic, probeHeicConverter } = require("./lib/heic-image");
 const { limitScanBuffer } = require("./lib/receipt-image-prep");
+const { runWithReceiptType } = require("./lib/scan-receipt-type");
 const { recordScan, scanStats } = require("./lib/scan-telemetry");
 const { warmLocalOcrWorker } = require("./lib/tesseract-cache");
 const {
@@ -3901,7 +3902,7 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
           buf = upright;
           mimeType = upright[0] === 0x89 && upright[1] === 0x50 ? "image/png" : "image/jpeg";
         }
-        buf = await limitScanBuffer(buf);
+        buf = await limitScanBuffer(buf, { receiptType: upload.receiptType });
         if (buf[0] === 0xff && buf[1] === 0xd8) mimeType = "image/jpeg";
         else if (buf[0] === 0x89 && buf[1] === 0x50) mimeType = "image/png";
         imageBase64 = `data:${mimeType};base64,${buf.toString("base64")}`;
@@ -3909,13 +3910,13 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
           const tRaw = upload.tesseractImage.includes(",")
             ? upload.tesseractImage.split(",").pop()
             : upload.tesseractImage;
-          const tBuf = Buffer.from(tRaw, "base64");
+          let tBuf = Buffer.from(tRaw, "base64");
           const tUpright = await bakeExifOrientation(tBuf);
-          if (tUpright && tUpright !== tBuf) {
-            const tMime = tUpright[0] === 0x89 && tUpright[1] === 0x50 ? "image/png" : "image/jpeg";
-            upload.tesseractImage = `data:${tMime};base64,${tUpright.toString("base64")}`;
-            upload.tesseractMime = tMime;
-          }
+          if (tUpright && tUpright !== tBuf) tBuf = tUpright;
+          tBuf = await limitScanBuffer(tBuf, { receiptType: upload.receiptType });
+          const tMime = tBuf[0] === 0x89 && tBuf[1] === 0x50 ? "image/png" : "image/jpeg";
+          upload.tesseractImage = `data:${tMime};base64,${tBuf.toString("base64")}`;
+          upload.tesseractMime = tMime;
         }
       } catch (err) {
         console.warn("Scan image orient skipped:", err && err.message);
@@ -3949,14 +3950,17 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
         let ocrResult;
         try {
           const vision = visionForScan(req);
-          ocrResult = await extractForScan(vision.client, imageBase64, mimeType, filename, {
-            purpose: ocrPurpose,
-            signal: scanAbort.signal,
-            tesseractImage: upload.tesseractImage || "",
-            tesseractMime: upload.tesseractMime || mimeType,
-            product: productOf(req),
-            visionMode: vision.mode,
-          });
+          ocrResult = await runWithReceiptType(upload.receiptType, () =>
+            extractForScan(vision.client, imageBase64, mimeType, filename, {
+              purpose: ocrPurpose,
+              signal: scanAbort.signal,
+              tesseractImage: upload.tesseractImage || "",
+              tesseractMime: upload.tesseractMime || mimeType,
+              product: productOf(req),
+              visionMode: vision.mode,
+              receiptType: upload.receiptType || "",
+            })
+          );
         } catch (err) {
           ocrResult = {
             documentType: ocrPurpose === "income" ? "income" : "expense",

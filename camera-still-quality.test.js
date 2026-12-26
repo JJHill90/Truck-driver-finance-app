@@ -39,7 +39,7 @@ function extractFunction(src, name) {
 
 function load() {
   const src = fs.readFileSync(path.join(__dirname, "public/enhancements.js"), "utf8");
-  const names = ["coverMappedRect", "stillCropFromPreview"];
+  const names = ["coverMappedRect", "containMappedRect", "stillCropFromPreview", "videoContainBox"];
   const code = `${names.map((name) => extractFunction(src, name)).join("\n")}\n${names
     .map((name) => `this.${name} = ${name};`)
     .join("\n")}`;
@@ -90,6 +90,10 @@ describe("receipt still quality", () => {
     expect(still).not.toMatch(/ideal: 3840/);
     expect(still).not.toMatch(/takePhoto/);
     expect(src).toMatch(/facingMode: \{ ideal: "environment" \}/);
+    const css = fs.readFileSync(path.join(__dirname, "public/styles.css"), "utf8");
+    const videoCss = css.slice(css.indexOf(".receipt-camera-video"), css.indexOf(".receipt-camera-overlay"));
+    expect(videoCss).toMatch(/object-fit:\s*contain/);
+    expect(videoCss).not.toMatch(/object-fit:\s*cover/);
   });
 
   it("gives a portrait 1080p receipt frame more pixels than a landscape 1080p crop", () => {
@@ -105,5 +109,31 @@ describe("receipt still quality", () => {
       expect(Math.max(live.sw, live.sh)).toBeLessThanOrEqual(1920);
       expect(name).toBeTruthy();
     }
+  });
+
+  it("maps the amber frame onto the contained 1080p picture, not a cover crop", () => {
+    const stage = { left: 0, top: 0, width: 390, height: 844 };
+    const box = api.videoContainBox(1080, 1920, stage);
+    expect(box.width).toBeCloseTo(390, 0);
+    expect(box.height).toBeLessThan(844);
+    expect(box.top).toBeGreaterThan(0);
+    const frame = {
+      left: box.left + (box.width - 240) / 2,
+      top: box.top + (box.height - 528) / 2,
+      width: 240,
+      height: 528,
+    };
+    const crop = api.containMappedRect(1080, 1920, stage, frame);
+    const cover = api.coverMappedRect(1080, 1920, stage, frame);
+    expect(crop.sw).toBeGreaterThan(600);
+    expect(crop.sh).toBeGreaterThan(crop.sw);
+    expect(Math.max(crop.sw, crop.sh)).toBeLessThanOrEqual(1920);
+    // Cover fills the tall stage by cropping the 1080p sides, so the same
+    // on-screen frame lands on fewer source pixels than the contained picture.
+    expect(crop.sw).toBeGreaterThan(cover.sw);
+    expect(crop.sx).toBeGreaterThanOrEqual(0);
+    expect(crop.sy).toBeGreaterThanOrEqual(0);
+    expect(crop.sx + crop.sw).toBeLessThanOrEqual(1080);
+    expect(crop.sy + crop.sh).toBeLessThanOrEqual(1920);
   });
 });
