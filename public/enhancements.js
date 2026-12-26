@@ -181,7 +181,22 @@
     form.append("filename", fields.filename || "upload.bin");
     form.append("purpose", fields.purpose || "expense");
     if (fields.forceDuplicate) form.append("forceDuplicate", "true");
+    const receiptType = pendingCameraReceiptType() || fields.receiptType || "";
+    if (receiptType) form.append("receiptType", receiptType);
     return form;
+  }
+
+  function pendingCameraReceiptType() {
+    const raw = String(window.__haulagePendingReceiptType || "").trim().toLowerCase();
+    if (raw === "receipt" || raw === "long" || raw === "a4") return raw;
+    return "";
+  }
+
+  function injectReceiptTypeIntoScanJson(bodyStr) {
+    const receiptType = pendingCameraReceiptType();
+    if (!receiptType || typeof bodyStr !== "string" || !bodyStr) return bodyStr;
+    if (/"receiptType"\s*:/.test(bodyStr)) return bodyStr;
+    return bodyStr.replace(/\}\s*$/, `,"receiptType":"${receiptType}"}`);
   }
 
   function yieldToUi() {
@@ -500,6 +515,8 @@
     form.append("filename", filename);
     form.append("purpose", meta.purpose || "expense");
     if (meta.forceDuplicate) form.append("forceDuplicate", "true");
+    const receiptType = pendingCameraReceiptType() || (meta && meta.receiptType) || "";
+    if (receiptType) form.append("receiptType", receiptType);
     return form;
   }
 
@@ -1506,6 +1523,13 @@
     const runScanOrPassthrough = async () => {
       if (url && /\/receipts\/scan(\?|$)/.test(url)) {
         let bodyStr = typeof options.body === "string" ? options.body : "";
+        if (bodyStr) {
+          bodyStr = injectReceiptTypeIntoScanJson(bodyStr);
+          options = { ...(options || {}), body: bodyStr };
+        } else if (typeof FormData !== "undefined" && options && options.body instanceof FormData) {
+          const receiptType = pendingCameraReceiptType();
+          if (receiptType && !options.body.has("receiptType")) options.body.append("receiptType", receiptType);
+        }
         let meta = peekScanJsonMeta(bodyStr);
         // Prefer FormData for PDFs (stashed File) or large JSON base64 bodies.
         let fetchOpts = { credentials: "same-origin", ...(options || {}) };
@@ -15013,6 +15037,9 @@
       }
     }
     document.body.classList.remove("receipt-native-preview");
+    cameraZoomRangeHeld = null;
+    cameraZoomValue = 1;
+    syncCameraZoomUi();
     stopStream();
     const video = document.getElementById("receipt-camera-video");
     if (video) video.srcObject = null;
@@ -15096,6 +15123,7 @@
     }
     const status = document.getElementById("receipt-camera-status");
     if (status) status.textContent = CAMERA_FRAMES[key].status;
+    layoutCameraViewfinder();
     return key;
   }
 
@@ -15152,6 +15180,15 @@
           </p>
         </div>
         <div class="receipt-camera-status" id="receipt-camera-status">A4 invoice</div>
+        <div class="receipt-camera-zoom" id="receipt-camera-zoom" hidden>
+          <span class="receipt-camera-zoom-level" id="receipt-camera-zoom-level">1.0×</span>
+          <div class="receipt-camera-zoom-pills" role="group" aria-label="Camera zoom">
+            <button type="button" data-camera-zoom="1">1×</button>
+            <button type="button" data-camera-zoom="1.5">1.5×</button>
+            <button type="button" data-camera-zoom="2">2×</button>
+          </div>
+          <input type="range" id="receipt-camera-zoom-slider" min="1" max="4" step="0.1" value="1" aria-label="Zoom level" />
+        </div>
         <div class="receipt-camera-modes" role="group" aria-label="Frame size">
           <button type="button" class="is-on" data-camera-frame="a4" aria-pressed="true">A4 invoice</button>
           <button type="button" data-camera-frame="receipt" aria-pressed="false">Receipt</button>
@@ -15184,6 +15221,19 @@
     modal.querySelector(".receipt-camera-stage")?.addEventListener("pointerdown", (e) => {
       if (e.target.closest("button, a, input, select, textarea")) return;
       void refocusLiveView(focusPointFromClient(e.clientX, e.clientY), e.clientX, e.clientY);
+    });
+    modal.querySelectorAll("[data-camera-zoom]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        void setCameraZoom(Number(btn.getAttribute("data-camera-zoom")));
+      });
+    });
+    modal.querySelector("#receipt-camera-zoom-slider")?.addEventListener("input", (e) => {
+      void setCameraZoom(Number(e.target && e.target.value));
+    });
+    const video = modal.querySelector("#receipt-camera-video");
+    video?.addEventListener("loadedmetadata", () => layoutCameraViewfinder());
+    window.addEventListener("resize", () => {
+      if (cameraIsOpen()) layoutCameraViewfinder();
     });
     return modal;
   }
@@ -15260,7 +15310,57 @@
   }
 
   /**
+   * Map a screen rectangle into video pixels under object-fit: contain.
+   * The full 1080p frame stays visible; letterbox bars are not cropped in.
+   * stage and frame are { left, top, width, height }.
+   */
+  function containMappedRect(videoWidth, videoHeight, stage, frame) {
+    const vw = Number(videoWidth);
+    const vh = Number(videoHeight);
+    if (!(vw > 0 && vh > 0) || !stage || !frame) return null;
+    const stageW = Number(stage.width);
+    const stageH = Number(stage.height);
+    if (!(stageW > 0 && stageH > 0)) return null;
+
+    const scale = Math.min(stageW / vw, stageH / vh);
+    const drawnW = vw * scale;
+    const drawnH = vh * scale;
+    const offsetX = (stageW - drawnW) / 2;
+    const offsetY = (stageH - drawnH) / 2;
+
+    const scaleX = vw / drawnW;
+    const scaleY = vh / drawnH;
+    const left = (Number(frame.left) - Number(stage.left) - offsetX) * scaleX;
+    const top = (Number(frame.top) - Number(stage.top) - offsetY) * scaleY;
+    const width = Number(frame.width) * scaleX;
+    const height = Number(frame.height) * scaleY;
+    const sx = Math.max(0, Math.min(vw, Math.round(left)));
+    const sy = Math.max(0, Math.min(vh, Math.round(top)));
+    const sw = Math.max(1, Math.min(vw - sx, Math.round(width)));
+    const sh = Math.max(1, Math.min(vh - sy, Math.round(height)));
+    return { sx, sy, sw, sh };
+  }
+
+  function videoContainBox(videoWidth, videoHeight, stage) {
+    const vw = Number(videoWidth);
+    const vh = Number(videoHeight);
+    const stageW = Number(stage && stage.width);
+    const stageH = Number(stage && stage.height);
+    if (!(vw > 0 && vh > 0 && stageW > 0 && stageH > 0)) return null;
+    const scale = Math.min(stageW / vw, stageH / vh);
+    const width = vw * scale;
+    const height = vh * scale;
+    return {
+      left: (stageW - width) / 2,
+      top: (stageH - height) / 2,
+      width,
+      height,
+    };
+  }
+
+  /**
    * Map a screen rectangle into video pixels under object-fit: cover.
+   * Kept for the older crop tests; the live viewfinder uses contain.
    * stage and frame are { left, top, width, height }.
    */
   function coverMappedRect(videoWidth, videoHeight, stage, frame) {
@@ -15304,7 +15404,7 @@
 
   /** Lens aim point in the camera image, 0–1 from the top left. */
   function cameraFocusPoint(videoWidth, videoHeight, stage, frame) {
-    const crop = coverMappedRect(videoWidth, videoHeight, stage, frame);
+    const crop = containMappedRect(videoWidth, videoHeight, stage, frame);
     const vw = Number(videoWidth);
     const vh = Number(videoHeight);
     if (!crop || !(vw > 0) || !(vh > 0)) return { x: 0.5, y: 0.5 };
@@ -15394,13 +15494,13 @@
   }
 
   /**
-   * Map the on-screen frame rect into video source pixels (object-fit: cover).
+   * Map the on-screen frame rect into video source pixels (object-fit: contain).
    */
   function frameCropInVideo(video, frameEl) {
     if (!video || !frameEl) return null;
     const stage = video.parentElement;
     if (!stage) return null;
-    return coverMappedRect(
+    return containMappedRect(
       video.videoWidth,
       video.videoHeight,
       stage.getBoundingClientRect(),
@@ -15610,6 +15710,139 @@
    * 1920×1080 stream on a portrait screen is cropped by object-fit: cover,
    * which left a till slip only a few hundred pixels wide.
    */
+  function cameraZoomRange(caps) {
+    const zoom = caps && caps.zoom;
+    if (zoom == null) return null;
+    if (typeof zoom === "number") {
+      if (!(zoom > 0)) return null;
+      return { min: zoom, max: zoom, step: 0.1 };
+    }
+    const min = Number(zoom.min);
+    const max = Number(zoom.max);
+    if (!Number.isFinite(min) || !Number.isFinite(max) || !(max > 0) || max < min) return null;
+    if (!(max > min) && min !== 1) return null;
+    return { min, max, step: Number(zoom.step) > 0 ? Number(zoom.step) : 0.1 };
+  }
+
+  function clampCameraZoom(value, range) {
+    const n = Number(value);
+    const target = Number.isFinite(n) ? n : 1;
+    if (!range) return target;
+    return Math.min(range.max, Math.max(range.min, target));
+  }
+
+  function defaultCameraZoom(range) {
+    return clampCameraZoom(1, range);
+  }
+
+  function cameraZoomConstraints(zoom) {
+    return { advanced: [{ zoom: Number(zoom) }] };
+  }
+
+  function formatCameraZoom(zoom) {
+    const n = Number(zoom);
+    if (!Number.isFinite(n)) return "1.0×";
+    const rounded = Math.round(n * 10) / 10;
+    return `${rounded.toFixed(1)}×`;
+  }
+
+  let cameraZoomRangeHeld = null;
+  let cameraZoomValue = 1;
+
+  function syncCameraZoomUi() {
+    const box = document.getElementById("receipt-camera-zoom");
+    if (!box) return;
+    const native = document.body.classList.contains("receipt-native-preview");
+    if (!cameraZoomRangeHeld || native) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const label = document.getElementById("receipt-camera-zoom-level");
+    if (label) label.textContent = formatCameraZoom(cameraZoomValue);
+    const slider = document.getElementById("receipt-camera-zoom-slider");
+    if (slider) {
+      slider.min = String(cameraZoomRangeHeld.min);
+      slider.max = String(cameraZoomRangeHeld.max);
+      slider.step = String(cameraZoomRangeHeld.step || 0.1);
+      slider.value = String(cameraZoomValue);
+    }
+    box.querySelectorAll("[data-camera-zoom]").forEach((btn) => {
+      const wanted = Number(btn.getAttribute("data-camera-zoom"));
+      const inRange = wanted >= cameraZoomRangeHeld.min - 0.001 && wanted <= cameraZoomRangeHeld.max + 0.001;
+      btn.hidden = !inRange;
+      const on = Math.abs(cameraZoomValue - wanted) < 0.05;
+      btn.classList.toggle("is-on", on);
+    });
+  }
+
+  async function applyCameraZoom(track, zoom) {
+    if (!track || typeof track.applyConstraints !== "function") return false;
+    const range = cameraZoomRange(readTrackCaps(track));
+    if (!range) return false;
+    const next = clampCameraZoom(zoom, range);
+    const attempts = [cameraZoomConstraints(next), { zoom: next }, { advanced: [{ zoom: next }] }];
+    for (const attempt of attempts) {
+      try {
+        await track.applyConstraints(attempt);
+        cameraZoomValue = next;
+        return true;
+      } catch {
+        /* a smaller constraint set still carries zoom when advanced is refused */
+      }
+    }
+    return false;
+  }
+
+  async function setCameraZoom(zoom) {
+    const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+    const ok = await applyCameraZoom(track, zoom);
+    if (ok) syncCameraZoomUi();
+    return ok;
+  }
+
+  async function resetCameraZoom(mediaStream) {
+    const track = mediaStream && mediaStream.getVideoTracks && mediaStream.getVideoTracks()[0];
+    cameraZoomRangeHeld = cameraZoomRange(readTrackCaps(track));
+    cameraZoomValue = defaultCameraZoom(cameraZoomRangeHeld);
+    if (cameraZoomRangeHeld) await applyCameraZoom(track, cameraZoomValue);
+    syncCameraZoomUi();
+  }
+
+  function cameraFrameSize(mode, view) {
+    const viewW = Number(view && view.width) || 0;
+    const viewH = Number(view && view.height) || 0;
+    if (!(viewW > 0 && viewH > 0)) return null;
+    if (mode === "receipt") {
+      const width = Math.min(viewW * 0.68, 280, (viewH - 48) / 2.2);
+      return { width, height: width * 2.2 };
+    }
+    if (mode === "long") {
+      const width = Math.min(viewW * 0.54, 220, (viewH - 56) / 3.5);
+      return { width, height: width * 3.5 };
+    }
+    const width = Math.min(viewW * 0.9, 640, (viewH - 36) * (210 / 297));
+    return { width, height: width * (297 / 210) };
+  }
+
+  function layoutCameraViewfinder() {
+    const video = document.getElementById("receipt-camera-video");
+    const stage = video && video.parentElement;
+    const frame = document.getElementById("receipt-camera-frame");
+    if (!video || !stage || !frame) return;
+    const stageRect = { width: stage.clientWidth, height: stage.clientHeight };
+    const box = videoContainBox(video.videoWidth, video.videoHeight, stageRect);
+    if (!box) return;
+    stage.style.setProperty("--camera-view-w", `${Math.round(box.width)}px`);
+    stage.style.setProperty("--camera-view-h", `${Math.round(box.height)}px`);
+    const size = cameraFrameSize(frame.dataset.frame || savedCameraFrame(), box);
+    if (!size) return;
+    frame.style.width = `${Math.max(48, Math.round(size.width))}px`;
+    frame.style.height = `${Math.max(48, Math.round(size.height))}px`;
+    frame.style.left = `${Math.round(box.left + box.width / 2)}px`;
+    frame.style.top = `${Math.round(box.top + box.height / 2)}px`;
+  }
+
   function cameraPrefersPortrait() {
     try {
       const w = Number(window.innerWidth) || 0;
@@ -15742,7 +15975,9 @@
         lastModified: Date.now(),
       });
 
+      const receiptType = savedCameraFrame();
       closeCamera();
+      window.__haulagePendingReceiptType = receiptType;
       const upload =
         cameraPurpose === "income"
           ? typeof uploadIncomeFile === "function"
@@ -15751,10 +15986,14 @@
           : typeof uploadReceiptFile === "function"
             ? uploadReceiptFile
             : null;
-      if (upload) {
-        await upload(file);
-      } else {
-        notify("Could not start upload — refresh and try again");
+      try {
+        if (upload) {
+          await upload(file);
+        } else {
+          notify("Could not start upload — refresh and try again");
+        }
+      } finally {
+        window.__haulagePendingReceiptType = "";
       }
     } catch (err) {
       notify(err.message || "Capture failed");
@@ -15976,6 +16215,8 @@
       video.srcObject = mediaStream;
       await video.play().catch(() => {});
     }
+    layoutCameraViewfinder();
+    await resetCameraZoom(mediaStream);
     showFocusRingAtFrame();
     void focusCamera("continuous");
   }
@@ -16139,6 +16380,7 @@
     }
     if (started !== "ok") return false;
     document.body.classList.add("receipt-native-preview");
+    syncCameraZoomUi();
     stopStream();
     const video = document.getElementById("receipt-camera-video");
     if (video) video.srcObject = null;
@@ -16170,7 +16412,9 @@
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
     const file = new File([bytes], copy.filename(), { type: "image/jpeg", lastModified: Date.now() });
+    const receiptType = savedCameraFrame();
     closeCamera();
+    window.__haulagePendingReceiptType = receiptType;
     const upload =
       cameraPurpose === "income"
         ? typeof uploadIncomeFile === "function"
@@ -16179,8 +16423,12 @@
         : typeof uploadReceiptFile === "function"
           ? uploadReceiptFile
           : null;
-    if (upload) await upload(file);
-    else notify("Could not start upload — refresh and try again");
+    try {
+      if (upload) await upload(file);
+      else notify("Could not start upload — refresh and try again");
+    } finally {
+      window.__haulagePendingReceiptType = "";
+    }
   }
 
   window.haulageNativePreview = {
