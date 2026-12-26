@@ -12,6 +12,7 @@ describe("A4 camera frame", () => {
     expect(js).toMatch(/A4 invoice/);
     expect(js).toMatch(/Long receipt/);
     expect(js).toMatch(/Fit the whole A4 page inside the amber frame/);
+    expect(js).toMatch(/cameraSafeView/);
     expect(js).toMatch(/function applyCameraFrame/);
     expect(js).toMatch(/haulage-camera-frame/);
     expect(js).toMatch(/width: \{ ideal: 1920 \}/);

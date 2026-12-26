@@ -49,6 +49,7 @@ function load() {
     "containMappedRect",
     "videoContainBox",
     "cameraFrameSize",
+    "cameraSafeView",
   ];
   const code = `${names.map((name) => extractFunction(src, name)).join("\n")}\n${names
     .map((name) => `this.${name} = ${name};`)
@@ -115,6 +116,11 @@ describe("receipt camera zoom and framing", () => {
     expect(receipt.width).toBeLessThan(a4.width);
     expect(long.width).toBeLessThan(receipt.width);
     expect(long.height).toBeLessThanOrEqual(view.height);
+    const safe = api.cameraSafeView({ width: 390, height: 844 }, { left: 0, top: 40, width: 390, height: 693 });
+    expect(safe.top).toBeGreaterThanOrEqual(156);
+    expect(safe.top + safe.height).toBeLessThanOrEqual(844 - 214);
+    const fitted = api.cameraFrameSize("long", safe);
+    expect(fitted.height).toBeLessThanOrEqual(safe.height);
     expect(src).toMatch(/receiptType/);
     expect(src).toMatch(/__haulagePendingReceiptType/);
   });

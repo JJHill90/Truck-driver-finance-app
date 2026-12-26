@@ -1390,7 +1390,7 @@ input[type="checkbox"] { width: 16px; height: 16px; }
 .receipt-camera-hint {
   position: absolute;
   left: 50%;
-  top: calc(48px + env(safe-area-inset-top, 0px));
+  top: calc(92px + env(safe-area-inset-top, 0px));
   transform: translateX(-50%);
   width: min(92vw, 520px);
   margin: 0;
@@ -1405,7 +1405,7 @@ input[type="checkbox"] { width: 16px; height: 16px; }
   position: absolute;
   left: 12px;
   right: 12px;
-  bottom: calc(156px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(168px + env(safe-area-inset-bottom, 0px));
   z-index: 3;
   display: flex;
   justify-content: center;
@@ -1453,7 +1453,7 @@ input[type="checkbox"] { width: 16px; height: 16px; }
   position: absolute;
   left: 12px;
   right: 12px;
-  bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(112px + env(safe-area-inset-bottom, 0px));
   z-index: 3;
   display: flex;
   justify-content: center;
@@ -1527,7 +1527,7 @@ input[type="checkbox"] { width: 16px; height: 16px; }
 }
 .receipt-camera-status {
   position: absolute;
-  top: calc(12px + env(safe-area-inset-top, 0px));
+  top: calc(58px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 2;

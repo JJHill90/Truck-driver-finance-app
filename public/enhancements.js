@@ -15077,17 +15077,17 @@
   const CAMERA_FRAMES = {
     a4: {
       label: "A4 invoice",
-      hint: "Fit the whole A4 page inside the amber frame, including all four corners. Tap the page if it looks soft.",
+      hint: "Fit the whole A4 page inside the amber frame. Tap the page if it looks soft.",
       status: "A4 invoice",
     },
     receipt: {
       label: "Receipt",
-      hint: "Line the receipt up inside the amber frame — include the <strong>top of the slip</strong> and the <strong>date</strong>. Tap the slip if it looks soft.",
+      hint: "Include the <strong>top of the slip</strong> and the <strong>date</strong> inside the amber frame.",
       status: "Receipt",
     },
     long: {
       label: "Long receipt",
-      hint: "Taller frame for a long docket. Keep the top and the total inside the amber edges. Tap the slip if it looks soft.",
+      hint: "Keep the top and the total inside the amber edges.",
       status: "Long receipt",
     },
   };
@@ -15176,7 +15176,7 @@
             <span class="receipt-camera-corner br"></span>
           </div>
           <p class="receipt-camera-hint">
-            Fit the whole A4 page inside the amber frame, including all four corners.
+            Fit the whole A4 page inside the amber frame.
           </p>
         </div>
         <div class="receipt-camera-status" id="receipt-camera-status">A4 invoice</div>
@@ -15814,15 +15814,30 @@
     const viewH = Number(view && view.height) || 0;
     if (!(viewW > 0 && viewH > 0)) return null;
     if (mode === "receipt") {
-      const width = Math.min(viewW * 0.68, 280, (viewH - 48) / 2.2);
+      const width = Math.min(viewW * 0.72, 280, (viewH - 8) / 2.2);
       return { width, height: width * 2.2 };
     }
     if (mode === "long") {
-      const width = Math.min(viewW * 0.54, 220, (viewH - 56) / 3.5);
+      const width = Math.min(viewW * 0.58, 220, (viewH - 8) / 3.5);
       return { width, height: width * 3.5 };
     }
-    const width = Math.min(viewW * 0.9, 640, (viewH - 36) * (210 / 297));
+    const width = Math.min(viewW * 0.9, 640, (viewH - 8) * (210 / 297));
     return { width, height: width * (297 / 210) };
+  }
+
+  function cameraSafeView(stage, box) {
+    const stageW = Number(stage && stage.width) || 0;
+    const stageH = Number(stage && stage.height) || 0;
+    if (!box || !(stageW > 0 && stageH > 0)) return box;
+    const top = Math.max(box.top, 156);
+    const bottom = Math.min(box.top + box.height, stageH - 214);
+    const height = Math.max(120, bottom - top);
+    return {
+      left: box.left,
+      top,
+      width: box.width,
+      height,
+    };
   }
 
   function layoutCameraViewfinder() {
@@ -15835,12 +15850,13 @@
     if (!box) return;
     stage.style.setProperty("--camera-view-w", `${Math.round(box.width)}px`);
     stage.style.setProperty("--camera-view-h", `${Math.round(box.height)}px`);
-    const size = cameraFrameSize(frame.dataset.frame || savedCameraFrame(), box);
+    const safe = cameraSafeView(stageRect, box);
+    const size = cameraFrameSize(frame.dataset.frame || savedCameraFrame(), safe);
     if (!size) return;
     frame.style.width = `${Math.max(48, Math.round(size.width))}px`;
     frame.style.height = `${Math.max(48, Math.round(size.height))}px`;
-    frame.style.left = `${Math.round(box.left + box.width / 2)}px`;
-    frame.style.top = `${Math.round(box.top + box.height / 2)}px`;
+    frame.style.left = `${Math.round(safe.left + safe.width / 2)}px`;
+    frame.style.top = `${Math.round(safe.top + safe.height / 2)}px`;
   }
 
   function cameraPrefersPortrait() {
