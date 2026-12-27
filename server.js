@@ -28,6 +28,7 @@ const {
   resolveConfirmDate,
   stampMissingDate,
   settleUnreadScan,
+  applyApproveGate,
   RESHOOT_NOTE,
 } = require("./lib/scan-quality");
 const { applyFuelLineItems, polishLineItems, polishBreakdown } = require("./lib/fuel-line-items");
@@ -47,7 +48,7 @@ const { enrichOcrFromVendors, rememberVendor } = require("./lib/vendor-enrichmen
 const { applyTaxInvoiceToOcr, incomeTypeForInvoice, gstAmountFromText, documentIsGstRegistered, reconcileFullyTaxableGst } = require("./lib/income-invoice");
 const { applyDescription, savedExpenseFromScan } = require("./lib/scan-description");
 const { stampFyWarning, assessDocumentFy } = require("./lib/fy-date-guard");
-const { creditFromStoredInputs, extractDieselLitres } = require("./lib/fuel-tax-credit");
+const { creditFromStoredInputs, extractDieselLitres, fuelFieldsFromConfirm, stampFuelCreditOnEntry } = require("./lib/fuel-tax-credit");
 const { buildHubGstTracker } = require("./lib/hub-gst-tracker");
 const { applyHubBusinessIncomeGst } = require("./lib/hub-income-gst");
 const { applyExpensePresets, applyOcrCategoryPreset } = require("./lib/user-presets");
@@ -3735,6 +3736,7 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     }
     ocrResult.componentBreakdown = componentBreakdown;
   }
+  if (scanPurpose === "expense") applyApproveGate(ocrResult);
   applyScanQualityCompliance(ocrResult);
   compliance = ocrResult.compliance || compliance;
   if (compliance && compliance.status !== "within_policy" && compliance.status !== "unreadable") {
@@ -4463,28 +4465,44 @@ api.post("/receipts/:id/confirm", (req, res) => {
   applyActiveCarWorkUse(records, expensePayload);
   delete expensePayload.workUseFromCarProfile;
   if (productOf(req) === "suite") suite.extraEntity.stampActiveEntity(records, expensePayload);
+  const linkedExpense =
+    (receipt && receipt.linkedExpenseId && findEntry(records, "expense", receipt.linkedExpenseId)) ||
+    (receipt && (records.expenses || []).find((row) => row && row.receiptId === receipt.id && !row.deletedAt)) ||
+    null;
+  if (linkedExpense) {
+    res.json({
+      entry: linkedExpense,
+      alreadyLinked: true,
+      receipt: receipt ? { id: receipt.id, filename: receipt.filename, purpose: receipt.purpose } : null,
+    });
+    return;
+  }
   if (blockDuplicateLedger(res, records, "expense", expensePayload, receipt && receipt.id)) return;
   const confirmedGst = gstFromConfirm(expensePayload, receipt && receipt.ocrResult);
   if (confirmedGst != null) expensePayload.gstAmount = confirmedGst;
   Object.assign(expensePayload, savedExpenseFromScan(expensePayload, receipt && receipt.ocrResult));
   if (productOf(req) !== "suite") {
+    Object.assign(expensePayload, fuelFieldsFromConfirm(expensePayload, receipt && receipt.ocrResult));
+    const ocr = (receipt && receipt.ocrResult) || {};
     const credit = creditFromStoredInputs({
       category: expensePayload.category,
       dieselLitres: expensePayload.dieselLitres,
       date: expensePayload.date,
       use: expensePayload.fuelTaxCreditUse,
-      fuelType: expensePayload.fuelType || (receipt && receipt.ocrResult && receipt.ocrResult.fuelType) || "",
+      fuelType: expensePayload.fuelType || ocr.fuelType || "",
+      text: `${ocr.rawText || ""}\n${ocr.rawTextPreview || ""}`,
     });
     if (credit) {
       expensePayload.fuelTaxCredit = credit;
       expensePayload.dieselLitres = credit.litres;
       expensePayload.fuelTaxCreditUse = credit.use;
+      if (!expensePayload.fuelType) expensePayload.fuelType = "diesel";
     } else {
       delete expensePayload.fuelTaxCredit;
     }
   }
   const entry = addExpenseWithGst(records, expensePayload);
-  if (expensePayload.fuelTaxCredit) entry.fuelTaxCredit = expensePayload.fuelTaxCredit;
+  stampFuelCreditOnEntry(entry, expensePayload);
   rememberVendor(records, {
     name: expensePayload.vendor || entry.vendor,
     abn: expensePayload.vendorAbn || entry.vendorAbn,

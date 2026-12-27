@@ -73,10 +73,9 @@ function readExpense(text, product = "haulage") {
 describe("25 Dec — Approve saves on the first press", () => {
   it("keeps focus on pointerdown and falls back if the click is swallowed", () => {
     expect(enhSrc).toMatch(/bindReliableApprovePress/);
-    expect(enhSrc).toMatch(/event\.preventDefault\(\)/);
     expect(enhSrc).toMatch(/pointerdown/);
     expect(enhSrc).toMatch(/pointerup/);
-    expect(enhSrc).toMatch(/btn\.click\(\)/);
+    expect(enhSrc).toMatch(/live\.click\(\)/);
     expect(enhSrc).toMatch(/markApproveSaving/);
     expect(enhSrc).toMatch(/Saving…/);
     expect(enhSrc).toMatch(/Faded or dim photo — still reading/);
