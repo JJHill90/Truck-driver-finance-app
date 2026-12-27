@@ -29,8 +29,11 @@ const {
   stampMissingDate,
   settleUnreadScan,
   applyApproveGate,
+  applyNotGstRegistered,
+  applyLineItemTotalCheck,
   RESHOOT_NOTE,
 } = require("./lib/scan-quality");
+const { stampSuggestedAtoCategory } = require("./lib/suggested-ato-category");
 const { applyFuelLineItems, polishLineItems, polishBreakdown } = require("./lib/fuel-line-items");
 const { applyHubCreditNoteLines } = require("./lib/hub-credit-note-lines");
 const { applyHubStationeryScanLabel } = require("./lib/hub-stationery-category");
@@ -2774,7 +2777,7 @@ api.get("/eofy-audit", (req, res) => {
   if (!assertProFeature(req, res, "eofy_audit")) return;
   const records = getActiveRecords(req);
   const fy = req.query.financialYear || (records.profile && records.profile.financialYear);
-  res.json(buildHubEofyAudit(records, { financialYear: fy }));
+  res.json(buildHubEofyAudit(records, { financialYear: fy, quarter: req.query.quarter }));
 });
 
 // Accountant-ready EOFY ledger as a downloadable PDF (Pro).
@@ -3475,6 +3478,7 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     const { repairScanFields } = require("./lib/scan-field-repair");
     normalizeExpenseLineItems(ocrResult);
     repairScanFields(ocrResult);
+    applyNotGstRegistered(ocrResult);
   }
   if (scanPurpose !== "income") {
     if (req.user) {
@@ -3562,6 +3566,12 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
         ? suite.normalizeEntityType(records.profile && (records.profile.entityType || records.profile.driverType))
         : "";
     applyTaxInvoiceToOcr(ocrResult, { product, entityType, selectedFy });
+    if (!(Number(ocrResult.amount) > 0) && Number(ocrResult.grossTotal) > 0) {
+      ocrResult.amount = Number(ocrResult.grossTotal);
+    }
+    if (Number(ocrResult.amount) > 0 || Number(ocrResult.grossTotal) > 0) {
+      ocrResult.ocrPending = false;
+    }
     if (ocrResult.documentKind === "tax_invoice" || ocrResult.documentKind === "invoice") {
       if (ocrResult.issuer) {
         ocrResult.entity = ocrResult.issuer;
@@ -3697,8 +3707,10 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     if (ocrResult.ocrSource !== "unreadable" && !ocrResult.reshoot) fillMissingScanVendor(ocrResult);
     applyFuelPriceGuardrail(ocrResult);
     applyGstTotalSanity(ocrResult);
+    applyNotGstRegistered(ocrResult);
     polishLineItems(ocrResult);
     applyFuelLineItems(ocrResult);
+    applyLineItemTotalCheck(ocrResult);
     if (productOf(req) !== "suite") {
       applyHubCreditNoteLines(ocrResult);
       applyHubStationeryScanLabel(ocrResult);
@@ -3758,6 +3770,7 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     ocrResult.componentBreakdown = componentBreakdown;
   }
   if (scanPurpose === "expense") applyApproveGate(ocrResult);
+  stampSuggestedAtoCategory(ocrResult, { product: productOf(req), purpose: scanPurpose });
   applyScanQualityCompliance(ocrResult);
   compliance = ocrResult.compliance || compliance;
   if (compliance && compliance.status !== "within_policy" && compliance.status !== "unreadable") {
@@ -4016,8 +4029,14 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
           }
         }
 
+        if (isPdf && ocrPurpose === "income" && ocrResult.rawText) {
+          applyTaxInvoiceToOcr(ocrResult, { product: productOf(req) });
+          if (!(Number(ocrResult.amount) > 0) && Number(ocrResult.grossTotal) > 0) {
+            ocrResult.amount = Number(ocrResult.grossTotal);
+          }
+        }
         const wantsRaster = isPdf && shouldRasterPdf(ocrResult, ocrPurpose, ocrResult.rawText);
-        if (wantsRaster) {
+        if (wantsRaster && !(Number(ocrResult.amount) > 0 || Number(ocrResult.grossTotal) > 0)) {
           ocrResult.ocrPending = true;
           ocrResult.notes = [
             ocrResult.notes,

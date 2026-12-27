@@ -369,17 +369,26 @@
         return Number.isFinite(n) && n !== 0;
       };
       const foundTotal = [opts.amount, domAmount].some(readableTotal);
+      const pending = Boolean(opts.pending) || /reading the document/i.test(String(opts.notes || ""));
       const reshoot =
         Boolean(opts.reshoot) || /too blurry\/faded to read/i.test(String(opts.notes || ""));
       if (title) {
-        title.textContent = foundTotal ? "OCR finished" : reshoot ? "Photo needs a retake" : "Check the document";
+        title.textContent = foundTotal
+          ? "OCR finished"
+          : pending
+            ? "Reading the document"
+            : reshoot
+              ? "Photo needs a retake"
+              : "Check the document";
       }
       if (phase) {
         phase.textContent = foundTotal
           ? "Totals are ready to review."
-          : reshoot
-            ? "Photo is too blurry/faded to read — please retake in good light"
-            : "The total was not read. Enter it from the document.";
+          : pending
+            ? "Reading the document…"
+            : reshoot
+              ? "Photo is too blurry/faded to read — please retake in good light"
+              : "The total was not read. Enter it from the document.";
       }
       if (elapsedEl) elapsedEl.innerHTML = `Took <strong>${formatElapsed(elapsedMs)}</strong>`;
       if (hint) hint.textContent = "";
@@ -851,6 +860,7 @@
         description: ocr.description || "",
         suggestedIncomeType: ocr.suggestedIncomeType || null,
         suggestedCategory: ocr.suggestedCategory || null,
+        suggested_ato_category: ocr.suggested_ato_category || ocr.suggestedCategory || ocr.suggestedIncomeType || null,
         suggestedCategoryLabel: ocr.suggestedCategoryLabel || "",
         vendorAbn: ocr.vendorAbn || null,
         issuer: ocr.issuer || "",
@@ -870,6 +880,8 @@
         amountNeedsCheck: Boolean(ocr.amountNeedsCheck),
         gstUnsure: Boolean(ocr.gstUnsure),
         gstTotalMismatch: Boolean(ocr.gstTotalMismatch),
+        lineItemTotalMismatch: Boolean(ocr.lineItemTotalMismatch),
+        lineItemMismatchWarning: ocr.lineItemMismatchWarning || "",
         lowConfidence: Boolean(ocr.lowConfidence),
         confidence: ocr.confidence || "",
         approveBlocked: Boolean(ocr.approveBlocked),
@@ -1808,6 +1820,7 @@
           const complianceNotes = String((scanOcr.compliance && scanOcr.compliance.summary) || "");
           stopOcrProgress({
             amount: hintedTotal,
+            pending: Boolean(data && data.ocrPending) || Boolean(scanOcr.ocrPending),
             reshoot:
               Boolean(scanOcr.reshoot) ||
               (scanOcr.ocrSource === "unreadable" &&
@@ -19714,8 +19727,15 @@
         <h2>Pre-Lodgement Receipt Audit</h2>
         <span class="muted" id="hub-eofy-audit-tier">Pro</span>
       </div>
-      <p class="muted">Read-only check of this year’s saved expenses before 30 June and the accountant pack. Flags claims over $300 without a stored receipt, scan mismatches, possible duplicates, and diesel rows that would drop BAS 7D fuel tax credit. Nothing is changed until you edit a row.</p>
+      <p class="muted">Read-only check of this year’s saved expenses before 30 June and the accountant pack. Flags claims over $300 without a stored receipt, scan mismatches, possible duplicates, and diesel rows that would drop BAS 7D fuel tax credit. The quarter-close check also matches each diesel receipt to the ATO rate table and litres × unit price. Nothing is changed until you edit a row.</p>
       <div class="form-actions">
+        <select id="hub-eofy-audit-quarter" aria-label="BAS quarter for fuel tax credit close">
+          <option value="q1">Q1 Jul–Sep</option>
+          <option value="q2">Q2 Oct–Dec</option>
+          <option value="q3">Q3 Jan–Mar</option>
+          <option value="q4">Q4 Apr–Jun</option>
+          <option value="all">Full year</option>
+        </select>
         <button type="button" class="btn primary" id="hub-eofy-audit-run">Run receipt audit</button>
         <button type="button" class="btn secondary hidden" id="hub-eofy-audit-upgrade">Upgrade to Pro</button>
       </div>
@@ -19732,7 +19752,7 @@
     if (upgrade) upgrade.classList.remove("hidden");
     if (result && result.dataset.ran !== "1") {
       result.innerHTML =
-        `<p>Pro unlocks the EOFY Pre-Lodgement Receipt Audit: claims over $300 missing a receipt, scan mismatches, duplicate expenses, diesel litres / road-use for BAS 7D, and a readiness score before you export the accountant pack.</p>`;
+        `<p>Pro unlocks the EOFY Pre-Lodgement Receipt Audit: claims over $300 missing a receipt, scan mismatches, duplicate expenses, diesel litres / road-use for BAS 7D, a Fuel Tax Credit quarter-close check, and a readiness score before you export the accountant pack.</p>`;
     }
   }
 
@@ -19766,6 +19786,19 @@
     return Boolean(flag && String(flag.code || "").startsWith("ftc_"));
   }
 
+  function currentAuditQuarterId() {
+    const m = new Date().getMonth() + 1;
+    if (m >= 7 && m <= 9) return "q1";
+    if (m >= 10) return "q2";
+    if (m <= 3) return "q3";
+    return "q4";
+  }
+
+  function selectedAuditQuarter() {
+    const sel = document.getElementById("hub-eofy-audit-quarter");
+    return (sel && sel.value) || currentAuditQuarterId();
+  }
+
   function paintAuditRow(row) {
     const flags = (row.flags || [])
       .map((flag) => `<li>${esc(flag.message)}</li>`)
@@ -19784,6 +19817,33 @@
         </article>`;
   }
 
+  function paintQuarterCloseRow(row) {
+    const flags = (row.flags || [])
+      .map((flag) => `<li>${esc(flag.message)}</li>`)
+      .join("");
+    const editLabel = row.jump && row.jump.canEdit === false ? "View row" : "Edit row";
+    const litres = row.dieselLitres != null ? `${row.dieselLitres} L` : "litres missing";
+    const use = row.fuelTaxCreditUse || "road-use missing";
+    const unit = row.unitPrice != null ? `$${Number(row.unitPrice).toFixed(3)}/L` : "unit price not printed";
+    const computed = row.computedTotal != null ? money(row.computedTotal) : "—";
+    const rate = row.rate
+      ? `${row.rate.centsPerLitre}c/L from ${row.rate.acquiredFrom} (${row.rate.use === "off_road" ? "off-road / auxiliary" : "on-road"})`
+      : "rate not resolved";
+    const credit = row.expectedCredit != null ? money(row.expectedCredit) : "—";
+    const flagged = (row.flags || []).length > 0;
+    return `<article class="hub-eofy-audit-row${flagged ? " is-flagged is-ftc" : ""}" data-audit-expense="${esc(row.id)}">
+          <header>
+            <strong>${esc(row.vendor || row.description || "Diesel")} · ${esc(row.date || "—")} · ${esc(money(row.amount))}</strong>
+            <span>${flagged ? "Needs attention" : "Ready"}</span>
+          </header>
+          <p class="muted small">${esc(litres)} · ${esc(use)} · ${esc(unit)} · litres × unit price ${esc(computed)} · ATO ${esc(rate)} · expected 7D ${esc(credit)}</p>
+          ${flagged ? `<ul class="hub-eofy-audit-flags">${flags}</ul>` : ""}
+          <div class="form-actions">
+            <button type="button" class="btn hub-eofy-audit-jump" data-audit-jump="${esc(row.id)}">${editLabel}</button>
+          </div>
+        </article>`;
+  }
+
   function paintAudit(result, data) {
     if (!result || !data || !data.overall) return;
     const overall = data.overall;
@@ -19795,6 +19855,10 @@
     const otherFlagged = flagged.filter((row) => !(row.flags || []).some(isFtcFlag));
     const rowsHtml = otherFlagged.map(paintAuditRow).join("");
     const ftcHtml = ftcFlagged.map(paintAuditRow).join("");
+    const quarterClose = data.fuelTaxCreditQuarterClose || {};
+    const quarterRows = Array.isArray(quarterClose.rows) ? quarterClose.rows : [];
+    const quarterReady = Boolean(quarterClose.ready);
+    const quarterHtml = quarterRows.map(paintQuarterCloseRow).join("");
     result.innerHTML = `
       <div class="hub-eofy-audit-score">
         <div class="hub-eofy-audit-meter">
@@ -19808,12 +19872,19 @@
       </div>
       <section class="hub-eofy-audit-ftc" aria-label="Fuel Tax Credit BAS 7D Check">
         <h3>Fuel Tax Credit (BAS 7D) Check</h3>
+        <p class="muted small">Financial-year diesel rows. The quarter selector below only filters the quarter-close list.</p>
         <p class="${ftcCount ? "hub-eofy-audit-review" : "hub-eofy-audit-ready"}">${esc(ftcCheck.note || (ftcCount ? "Diesel rows need litres and road-use before BAS 7D." : "Diesel rows have litres and road-use for BAS 7D."))}</p>
         ${ftcCount ? `<div class="hub-eofy-audit-list">${ftcHtml}</div>` : ""}
       </section>
+      <section class="hub-eofy-audit-ftc hub-eofy-audit-quarter" aria-label="Fuel Tax Credit Quarter-Close Check">
+        <h3>Fuel Tax Credit Quarter-Close Check</h3>
+        <p class="${quarterReady ? "hub-eofy-audit-ready" : "hub-eofy-audit-review"}">${esc(quarterClose.note || "Select a BAS quarter and run the audit to close BAS 7D.")}</p>
+        <p class="muted small">${esc(quarterClose.quarterLabel || "Full financial year")} · FY ${esc(data.financialYear || "")} · ${esc(String(quarterClose.dieselRowCount || 0))} diesel receipt${Number(quarterClose.dieselRowCount) === 1 ? "" : "s"} · estimated 7D ${esc(money(quarterClose.estimatedCredit || 0))} from ${esc(String(quarterClose.estimatedLitres || 0))} L. Accuracy first — this is not a lodged claim.</p>
+        ${quarterRows.length ? `<div class="hub-eofy-audit-list">${quarterHtml}</div>` : ""}
+      </section>
       ${
         otherFlagged.length
-          ? `<div class="hub-eofy-audit-list">${rowsHtml}</div>`
+          ? `<section class="hub-eofy-audit-other" aria-label="Other financial-year receipt flags"><h3>Other financial-year receipt flags</h3><div class="hub-eofy-audit-list">${rowsHtml}</div></section>`
           : flagged.length
             ? ""
             : `<p class="hub-eofy-audit-ready">No receipt, mismatch, duplicate or BAS 7D flags on the saved FY ledger. You can export the accountant pack.</p>`
@@ -19849,7 +19920,11 @@
     }
     result.textContent = "Checking saved FY receipts…";
     const fy = selectedFy();
-    const qs = fy ? `?financialYear=${encodeURIComponent(fy)}` : "";
+    const quarter = selectedAuditQuarter();
+    const params = new URLSearchParams();
+    if (fy) params.set("financialYear", fy);
+    if (quarter) params.set("quarter", quarter);
+    const qs = params.toString() ? `?${params.toString()}` : "";
     try {
       const res = await fetch(`${API}/eofy-audit${qs}`, { credentials: "same-origin" });
       const data = await res.json().catch(() => ({}));
@@ -19874,7 +19949,18 @@
       panel.dataset.wired = "1";
       const run = document.getElementById("hub-eofy-audit-run");
       const upgrade = document.getElementById("hub-eofy-audit-upgrade");
+      const quarterSel = document.getElementById("hub-eofy-audit-quarter");
+      if (quarterSel && !quarterSel.dataset.defaulted) {
+        quarterSel.dataset.defaulted = "1";
+        quarterSel.value = currentAuditQuarterId();
+      }
       if (run) run.addEventListener("click", () => runAudit());
+      if (quarterSel) {
+        quarterSel.addEventListener("change", () => {
+          const result = document.getElementById("hub-eofy-audit-result");
+          if (result && result.dataset.ran === "1") runAudit();
+        });
+      }
       if (upgrade) {
         upgrade.addEventListener("click", () => {
           const billing = document.getElementById("billing-upgrade");

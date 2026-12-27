@@ -13,6 +13,7 @@ const {
   hubOfficeAdminLabel,
   STATIONERY_LABEL,
   LOGBOOK_LABEL,
+  MENU_LABEL,
 } = require("./lib/hub-stationery-category");
 const { dieselPumpBandCheck, applyDieselPumpBand } = require("./lib/diesel-pump-band");
 const { buildExpenseSummaryFromText } = require("./lib/local-receipt-ocr");
@@ -65,17 +66,19 @@ describe("24 Dec Hub — credit note lines and stationery labels", () => {
     enrichOcrFromVendors(stationery, [], "expense", "haulage");
     applyHubStationeryScanLabel(stationery);
     expect(stationery.suggestedCategory).toBe("office_admin");
+    expect(stationery.suggestedCategoryLabel).toBe(MENU_LABEL);
     expect(stationery.suggestedCategoryLabel).toBe(STATIONERY_LABEL);
     expect(stationery.suggestedCategoryLabel).not.toMatch(/Logbook\/Work Diary\/EWD/);
-    expect(hubOfficeAdminLabel(OFFICEWORKS_CREDIT)).toBe(STATIONERY_LABEL);
+    expect(hubOfficeAdminLabel(OFFICEWORKS_CREDIT)).toBe(MENU_LABEL);
 
     const logbook = buildExpenseSummaryFromText(OFFICEWORKS_LOGBOOK);
     enrichOcrFromVendors(logbook, [], "expense", "haulage");
     applyHubStationeryScanLabel(logbook);
     expect(logbook.suggestedCategory).toBe("office_admin");
     expect(logbook.suggestedCategoryLabel).toBe(LOGBOOK_LABEL);
-    expect(officialCategoryLabel("office_admin", "haulage")).toMatch(/Stationery/);
-    expect(presentExpenseLabel("office_admin", "haulage")).toMatch(/Stationery/);
+    expect(logbook.suggestedCategoryLabel).toBe(MENU_LABEL);
+    expect(officialCategoryLabel("office_admin", "haulage")).toBe(MENU_LABEL);
+    expect(presentExpenseLabel("office_admin", "haulage")).toBe(MENU_LABEL);
     expect(officialCategoryLabel("office_admin", "suite")).toBe("");
   });
 });

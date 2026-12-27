@@ -36,6 +36,9 @@ describe("Driver Hub patch notes", () => {
     expect(notes[0].prNumber).toBe(294);
     expect(notes[0].label).toBe("Version 5.36");
     expect(notes[0].bullets.join("\n")).toMatch(/does not change GoTaxation Hub/);
+    expect(notes.find((note) => note.prNumber === 293).bullets.join("\n")).toMatch(/Fuel Tax Credit Quarter-Close|Stationery, logbook/i);
+    expect(notes.find((note) => note.prNumber === 292).bullets.join("\n")).toMatch(/Not registered for GST|line items|Income invoice/i);
+    expect(notes.find((note) => note.prNumber === 290).bullets.join("\n")).toMatch(/does not change GoTaxation Hub/);
     expect(notes.find((note) => note.prNumber === 289).bullets.join("\n")).toMatch(/Fuel Tax Credit|BAS 7D|Pre-Lodgement Receipt Audit/i);
     expect(notes.find((note) => note.prNumber === 288).bullets.join("\n")).toMatch(/approve & save|BAS 7D|statement total/i);
     expect(notes.find((note) => note.prNumber === 285).bullets.join("\n")).toMatch(/Safari|status bar and notch/i);

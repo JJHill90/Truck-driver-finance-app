@@ -143,7 +143,9 @@ describe("formatVersionLabel", () => {
     expect(formatVersionLabel(288)).toBe("Version 5.30");
     expect(formatVersionLabel(289)).toBe("Version 5.31");
     expect(formatVersionLabel(290)).toBe("Version 5.32");
+    expect(formatVersionLabel(291)).toBe("Version 5.33");
     expect(formatVersionLabel(292)).toBe("Version 5.34");
+    expect(formatVersionLabel(293)).toBe("Version 5.35");
     expect(formatVersionLabel(294)).toBe("Version 5.36");
   });
 });
