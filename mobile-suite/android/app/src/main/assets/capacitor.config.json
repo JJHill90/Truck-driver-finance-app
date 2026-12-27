@@ -19,7 +19,9 @@
 	"ios": {
 		"contentInset": "never",
 		"backgroundColor": "#0b1f33",
-		"preferredContentMode": "mobile"
+		"preferredContentMode": "mobile",
+		"appendUserAgent": "GoTaxationSuiteApp",
+		"deploymentTarget": "15.0"
 	},
 	"plugins": {
 		"SplashScreen": {

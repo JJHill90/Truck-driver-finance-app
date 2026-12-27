@@ -32,7 +32,9 @@ npx cap open android
 ```
 
 Always sync **before** **Build → Generate Signed Bundle**. Play does not
-corrupt the AAB.
+corrupt the AAB. The Android shell appends
+`GoTaxationSuiteApp/1.0 DriverHubApp/1.0` to the WebView user agent and
+exposes `AndroidExportBridge.downloadFile` for in-app exports.
 
 A navy icon that never becomes the login form is the WebView failing to
 reach `https://go-taxation-suite.onrender.com/suite/`. Capacitor’s
@@ -41,7 +43,16 @@ often dies on Cloudflare or a sleeping Render instance. This shell now
 loads the hosted page in the WebView itself and drops the splash after
 700ms. First open after idle can take up to a minute.
 
-Ship **versionCode 9** (`1.0.8`) to Closed testing and ask testers to update.
+The Play project baseline is **versionCode 126** (`4.53`) in
+`android/version.properties`. minSdk is 24 and compile/target SDK is 37,
+matching the live Play upload. Capacitor 7 plugin modules (Camera, App,
+Filesystem) stay on AGP 8.7 / Gradle 8.11 so those plugins keep
+compiling; HillsPC’s standalone AGP 9 project does not include them.
+For the next upload, from `android/` run
+`./gradlew bumpVersion clean bundleRelease` so Play sees a higher
+`versionCode`. Copy `android/keystore.properties.example` to
+`android/keystore.properties` on the signing machine; never commit the
+keystore or passwords.
 
 Set `CORS_ALLOW_CAPACITOR=1` on the Suite Render service (Blueprint default)
 so session cookies work (`SameSite=None; Secure`).
