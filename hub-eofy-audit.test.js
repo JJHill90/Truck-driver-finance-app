@@ -349,7 +349,11 @@ describe("Hub EOFY receipt audit — Hub UI wiring", () => {
     expect(enhSrc).toMatch(/haulageHubEofyReceiptAudit/);
     expect(enhSrc).toMatch(/Pre-Lodgement Receipt Audit/);
     expect(enhSrc).toMatch(/Fuel Tax Credit \(BAS 7D\) Check/);
+    expect(enhSrc).toMatch(/Fuel Tax Credit Quarter-Close Check/);
     expect(enhSrc).toMatch(/fuelTaxCreditCheck/);
+    expect(enhSrc).toMatch(/fuelTaxCreditQuarterClose/);
+    expect(enhSrc).toMatch(/hub-eofy-audit-quarter/);
+    expect(enhSrc).toMatch(/Other financial-year receipt flags/);
     expect(enhSrc).toMatch(/\/eofy-audit/);
     expect(enhSrc).toMatch(/data-audit-jump/);
     expect(enhSrc).toMatch(/haulage-ledger-week-expense/);
