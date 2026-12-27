@@ -14,13 +14,35 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "SuiteNavigation")
 public class SuiteNavigationPlugin extends Plugin {
     static final String HOSTED_HOST = "go-taxation-suite.onrender.com";
+    static final String OFFICIAL_HOST = "gotaxationsuite.com";
+    static final String OFFICIAL_WWW_HOST = "www.gotaxationsuite.com";
+
+    static boolean isHostedHost(String host) {
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        return HOSTED_HOST.equalsIgnoreCase(host)
+            || OFFICIAL_HOST.equalsIgnoreCase(host)
+            || OFFICIAL_WWW_HOST.equalsIgnoreCase(host);
+    }
+
+    static boolean isHostedUrl(String url) {
+        if (url == null || url.isEmpty() || "null".equals(url)) {
+            return false;
+        }
+        try {
+            return isHostedHost(Uri.parse(url).getHost());
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
 
     @Override
     public Boolean shouldOverrideLoad(Uri url) {
         if (url == null || url.getHost() == null) {
             return null;
         }
-        if (HOSTED_HOST.equalsIgnoreCase(url.getHost())) {
+        if (isHostedHost(url.getHost())) {
             return false;
         }
         return null;

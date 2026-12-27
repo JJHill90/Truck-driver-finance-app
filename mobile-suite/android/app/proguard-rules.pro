@@ -5,12 +5,11 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Play export bridge used by the hosted Suite WebView.
+-keepclassmembers class com.gotaxation.suite.MainActivity$ExportDownloadBridge {
+    public *;
+}
+-keepattributes JavascriptInterface
 
 # Uncomment this to preserve the line number information for
 # debugging stack traces.

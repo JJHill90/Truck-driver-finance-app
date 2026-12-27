@@ -1,14 +1,93 @@
 apply plugin: 'com.android.application'
 
+def foundKeystorePropertiesFile = [
+    rootProject.file("keystore.properties"),
+    file("keystore.properties")
+].find { it.exists() }
+
+def releaseKeystoreProperties = new Properties()
+def hasReleaseKeystore = foundKeystorePropertiesFile != null
+if (hasReleaseKeystore) {
+    foundKeystorePropertiesFile.withInputStream { releaseKeystoreProperties.load(it) }
+}
+
+def versionPropertiesFile = rootProject.file("version.properties")
+ext.versionPropertiesFile = versionPropertiesFile
+
+ext.loadAppVersion = {
+    if (!ext.versionPropertiesFile.exists()) {
+        throw new GradleException("Missing ${ext.versionPropertiesFile.absolutePath}")
+    }
+    def props = new Properties()
+    ext.versionPropertiesFile.withInputStream { props.load(it) }
+    def code = props.getProperty("VERSION_CODE")
+    def name = props.getProperty("VERSION_NAME")?.trim()
+    if (code == null || !code.isInteger()) {
+        throw new GradleException("VERSION_CODE missing or not an integer in version.properties")
+    }
+    if (!name) {
+        throw new GradleException("VERSION_NAME missing in version.properties")
+    }
+    return [code.toInteger(), name]
+}
+
+ext.taskBaseName = { String requested ->
+    def trimmed = requested.trim()
+    def idx = trimmed.lastIndexOf(':')
+    return idx >= 0 ? trimmed.substring(idx + 1) : trimmed
+}
+
+ext.taskRequestIncludes = { String name ->
+    def names = gradle.startParameter.taskNames.collect { it.trim() }
+    // `gradlew help --task bumpVersion` must not bump; only an explicit bumpVersion task.
+    if (names.any { ext.taskBaseName(it) == "help" || ext.taskBaseName(it) == "tasks" }) {
+        return false
+    }
+    return names.any { requested -> ext.taskBaseName(requested) == name }
+}
+
+ext.bumpVersionProperties = {
+    def loaded = ext.loadAppVersion()
+    def oldCode = loaded[0]
+    def oldName = loaded[1]
+    def parts = oldName.split('\\.').toList()
+    def patch = parts ? parts.last() : null
+    if (patch == null || !patch.isInteger()) {
+        throw new GradleException("VERSION_NAME '${oldName}' must end with a numeric patch (e.g. 2.2.5 or 1.18)")
+    }
+    parts[parts.size() - 1] = (patch.toInteger() + 1).toString()
+    def newCode = oldCode + 1
+    def newName = parts.join('.')
+    def header = [
+        "# Last Play-uploaded version. For the next release, from the project root run:",
+        "#   gradlew bumpVersion clean bundleRelease",
+        "# That increments VERSION_CODE by 1 and the last number of VERSION_NAME, then builds.",
+        "# Do not run bumpVersion for debug builds or Android Studio sync."
+    ]
+    ext.versionPropertiesFile.text = (header + ["VERSION_CODE=${newCode}", "VERSION_NAME=${newName}", ""]).join("\n")
+    println("Bumped version ${oldCode}/${oldName} -> ${newCode}/${newName}")
+}
+
+// Bump during configuration when bumpVersion is an explicit task, so the same
+// invocation of `gradlew bumpVersion clean bundleRelease` builds the new version.
+// Does not run on IDE sync, help, printVersion, or a plain bundleRelease.
+if (ext.taskRequestIncludes("bumpVersion")) {
+    ext.bumpVersionProperties()
+}
+
+def loadedVersion = ext.loadAppVersion()
+def appVersionCode = loadedVersion[0]
+def appVersionName = loadedVersion[1]
+
 android {
     namespace "com.gotaxation.suite"
-    compileSdk rootProject.ext.compileSdkVersion
+    compileSdkVersion rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.gotaxation.suite"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 9
-        versionName "1.0.8"
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,10 +95,26 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    if (hasReleaseKeystore) {
+        signingConfigs {
+            release {
+                keyAlias releaseKeystoreProperties.getProperty("keyAlias")
+                keyPassword releaseKeystoreProperties.getProperty("keyPassword")
+                def storePath = releaseKeystoreProperties.getProperty("storeFile")
+                def store = new File(storePath)
+                storeFile store.isAbsolute() ? store : rootProject.file(storePath)
+                storePassword releaseKeystoreProperties.getProperty("storePassword")
+            }
+        }
+    }
     buildTypes {
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }
@@ -55,6 +150,27 @@ gradle.projectsEvaluated {
                 )
             }
         }
+    }
+}
+
+tasks.register("printVersion") {
+    group = "versioning"
+    description = "Prints VERSION_CODE and VERSION_NAME from version.properties"
+    doLast {
+        def props = new Properties()
+        versionPropertiesFile.withInputStream { props.load(it) }
+        println("versionCode=${props.getProperty('VERSION_CODE')} versionName=${props.getProperty('VERSION_NAME')}")
+    }
+}
+
+tasks.register("bumpVersion") {
+    group = "versioning"
+    description = "Increments VERSION_CODE by 1 and the last number of VERSION_NAME in version.properties"
+    notCompatibleWithConfigurationCache("Writes version.properties before the Android plugin reads it")
+    doLast {
+        def props = new Properties()
+        versionPropertiesFile.withInputStream { props.load(it) }
+        println("version.properties is now versionCode=${props.getProperty('VERSION_CODE')} versionName=${props.getProperty('VERSION_NAME')}")
     }
 }
 

@@ -287,8 +287,14 @@ describe("Suite Android launch shell", () => {
 
   it("bumps the Play versionCode so testers can install the rebuild", () => {
     const gradle = fs.readFileSync(path.join(androidApp, "build.gradle"), "utf8");
-    expect(gradle).toMatch(/versionCode 9/);
-    expect(gradle).toMatch(/versionName "1\.0\.8"/);
+    const version = fs.readFileSync(
+      path.join(__dirname, "mobile-suite", "android", "version.properties"),
+      "utf8"
+    );
+    expect(gradle).toMatch(/versionCode appVersionCode/);
+    expect(gradle).toMatch(/versionName appVersionName/);
+    expect(version).toMatch(/VERSION_CODE=126/);
+    expect(version).toMatch(/VERSION_NAME=4\.53/);
     const manifest = fs.readFileSync(path.join(androidApp, "src/main/AndroidManifest.xml"), "utf8");
     expect(manifest).toMatch(/android\.permission\.CAMERA"/);
     expect(manifest).toMatch(/android\.permission\.READ_MEDIA_IMAGES" tools:node="remove"/);
