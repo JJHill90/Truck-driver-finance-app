@@ -176,6 +176,145 @@ describe("Hub EOFY receipt audit — analysis", () => {
     expect(audit.overall.duplicates).toBe(2);
   });
 
+  it("passes a diesel row with valid litres and on-road use with 0 Fuel Tax Credit flags", () => {
+    const records = sampleRecords({
+      expenses: [
+        {
+          id: "diesel-ok",
+          date: "2026-11-01",
+          vendor: "Outback Truckstop Roma",
+          description: "Diesel",
+          amount: 836,
+          gstAmount: 76,
+          category: "fuel",
+          fuelType: "diesel",
+          dieselLitres: 400,
+          fuelTaxCreditUse: "on_road",
+          receiptId: "r-diesel",
+        },
+      ],
+      receipts: [
+        {
+          id: "r-diesel",
+          imagePath: "receipts/diesel.jpg",
+          linkedExpenseId: "diesel-ok",
+          ocrResult: {
+            amount: 836,
+            gstAmount: 76,
+            date: "2026-11-01",
+            suggestedCategory: "fuel",
+            fuelType: "diesel",
+            dieselLitres: 400,
+          },
+        },
+      ],
+    });
+    const audit = buildHubEofyAudit(records, { financialYear: "2026-27" });
+    expect(audit.rows[0].sevenDFuel).toBe(true);
+    expect(audit.rows[0].flags.filter((flag) => String(flag.code).startsWith("ftc_"))).toEqual([]);
+    expect(audit.overall.fuelTaxCreditFlags).toBe(0);
+    expect(audit.fuelTaxCreditCheck.flaggedCount).toBe(0);
+    expect(audit.fuelTaxCreditCheck.ready).toBe(true);
+    expect(audit.overall.status).toBe("ready");
+    expect(audit.overall.score).toBe(100);
+  });
+
+  it("flags a diesel row missing litres or missing road-use and lowers readiness", () => {
+    const records = sampleRecords({
+      expenses: [
+        {
+          id: "diesel-no-litres",
+          date: "2026-11-02",
+          vendor: "BP Archerfield",
+          description: "Diesel",
+          amount: 210,
+          category: "fuel",
+          fuelType: "diesel",
+          dieselLitres: 0,
+          fuelTaxCreditUse: "on_road",
+          receiptId: "r-nl",
+        },
+        {
+          id: "diesel-no-use",
+          date: "2026-11-03",
+          vendor: "United Crestmead",
+          description: "Diesel",
+          amount: 418,
+          category: "fuel",
+          fuelType: "diesel",
+          dieselLitres: 200,
+          receiptId: "r-nu",
+        },
+      ],
+      receipts: [
+        { id: "r-nl", imagePath: "receipts/nl.jpg", linkedExpenseId: "diesel-no-litres" },
+        { id: "r-nu", imagePath: "receipts/nu.jpg", linkedExpenseId: "diesel-no-use" },
+      ],
+    });
+    const audit = buildHubEofyAudit(records, { financialYear: "2026-27" });
+    const noLitres = audit.rows.find((row) => row.id === "diesel-no-litres");
+    const noUse = audit.rows.find((row) => row.id === "diesel-no-use");
+    expect(noLitres.flags.some((flag) => flag.code === "ftc_missing_litres")).toBe(true);
+    expect(noLitres.flags.find((flag) => flag.code === "ftc_missing_litres").message).toMatch(/BAS Box 7D|litres/i);
+    expect(noUse.flags.some((flag) => flag.code === "ftc_missing_road_use")).toBe(true);
+    expect(noUse.flags.find((flag) => flag.code === "ftc_missing_road_use").message).toMatch(/road-use|on_road|BAS 7D/i);
+    expect(audit.overall.fuelTaxCreditFlags).toBe(2);
+    expect(audit.fuelTaxCreditCheck.flagged.map((row) => row.id).sort()).toEqual([
+      "diesel-no-litres",
+      "diesel-no-use",
+    ]);
+    expect(audit.overall.score).toBeLessThan(100);
+    expect(audit.overall.status).toBe("review");
+    expect(audit.overall.label).toBe("Items to review");
+  });
+
+  it("does not falsely flag non-diesel or non-fuel expense rows", () => {
+    const records = sampleRecords({
+      expenses: [
+        {
+          id: "meals",
+          date: "2026-11-04",
+          vendor: "Roadhouse",
+          amount: 28.4,
+          category: "meals",
+          receiptId: "r-meals",
+        },
+        {
+          id: "tools",
+          date: "2026-11-05",
+          vendor: "Repco",
+          amount: 86,
+          category: "tools_equipment",
+          receiptId: "r-tools",
+        },
+        {
+          id: "unleaded",
+          date: "2026-11-06",
+          vendor: "7-Eleven Store 2145",
+          description: "Unleaded 95",
+          amount: 72.1,
+          category: "fuel",
+          fuelType: "unleaded",
+          receiptId: "r-ulp",
+        },
+      ],
+      receipts: [
+        { id: "r-meals", imagePath: "receipts/meals.jpg", linkedExpenseId: "meals" },
+        { id: "r-tools", imagePath: "receipts/tools.jpg", linkedExpenseId: "tools" },
+        { id: "r-ulp", imagePath: "receipts/ulp.jpg", linkedExpenseId: "unleaded" },
+      ],
+    });
+    const audit = buildHubEofyAudit(records, { financialYear: "2026-27" });
+    for (const row of audit.rows) {
+      expect(row.flags.some((flag) => String(flag.code).startsWith("ftc_"))).toBe(false);
+      expect(row.sevenDFuel).toBe(false);
+    }
+    expect(audit.overall.fuelTaxCreditFlags).toBe(0);
+    expect(audit.fuelTaxCreditCheck.flaggedCount).toBe(0);
+    expect(audit.overall.score).toBe(100);
+    expect(audit.overall.status).toBe("ready");
+  });
+
   it("ignores other financial years and soft-deleted rows", () => {
     const records = sampleRecords({
       expenses: [
@@ -209,6 +348,8 @@ describe("Hub EOFY receipt audit — Hub UI wiring", () => {
   it("adds a Hub-only Pro panel and keeps Suite / camera unchanged", () => {
     expect(enhSrc).toMatch(/haulageHubEofyReceiptAudit/);
     expect(enhSrc).toMatch(/Pre-Lodgement Receipt Audit/);
+    expect(enhSrc).toMatch(/Fuel Tax Credit \(BAS 7D\) Check/);
+    expect(enhSrc).toMatch(/fuelTaxCreditCheck/);
     expect(enhSrc).toMatch(/\/eofy-audit/);
     expect(enhSrc).toMatch(/data-audit-jump/);
     expect(enhSrc).toMatch(/haulage-ledger-week-expense/);
