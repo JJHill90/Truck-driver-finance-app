@@ -2768,7 +2768,7 @@ api.get("/eofy-audit", (req, res) => {
   if (!assertProFeature(req, res, "eofy_audit")) return;
   const records = getActiveRecords(req);
   const fy = req.query.financialYear || (records.profile && records.profile.financialYear);
-  res.json(buildHubEofyAudit(records, { financialYear: fy }));
+  res.json(buildHubEofyAudit(records, { financialYear: fy, quarter: req.query.quarter }));
 });
 
 // Accountant-ready EOFY ledger as a downloadable PDF (Pro).
