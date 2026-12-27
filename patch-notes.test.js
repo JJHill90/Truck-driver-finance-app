@@ -33,8 +33,8 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(292);
-    expect(notes[0].label).toBe("Version 5.34");
+    expect(notes[0].prNumber).toBe(293);
+    expect(notes[0].label).toBe("Version 5.35");
     expect(notes[0].bullets.join("\n")).toMatch(/Fuel Tax Credit Quarter-Close|Stationery, logbook/i);
     expect(notes.find((note) => note.prNumber === 290).bullets.join("\n")).toMatch(/does not change GoTaxation Hub/);
     expect(notes.find((note) => note.prNumber === 289).bullets.join("\n")).toMatch(/Fuel Tax Credit|BAS 7D|Pre-Lodgement Receipt Audit/i);
