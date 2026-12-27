@@ -759,3 +759,22 @@ body.gotax-suite #eofy-confidence-panel .eofy-confidence-locked {
   background: #2a2414;
   color: #f0d48a;
 }
+
+body.gotax-suite .suite-confidence-gate {
+  margin: 0.75rem 0 0.35rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid #6b5420;
+  background: #2a2414;
+  color: #f0d48a;
+}
+body.gotax-suite .suite-confidence-gate-title {
+  margin: 0 0 0.45rem;
+  font-weight: 600;
+}
+body.gotax-suite .suite-confidence-gate .checkbox {
+  display: flex;
+  gap: 0.45rem;
+  align-items: flex-start;
+  margin: 0.3rem 0;
+}
