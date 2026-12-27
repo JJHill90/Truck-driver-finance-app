@@ -2458,7 +2458,16 @@ api.get("/records", (req, res) => {
   const descBackfill = backfillIncomeDescriptions(full);
   const overnightBackfill = backfillOvernightDays(full);
   const recCatch = catchUpRecurring(req, full);
-  if (descBackfill.updated > 0 || overnightBackfill.updated > 0 || recCatch.created.length) persist(req);
+  const incomeAbnBackfill =
+    productOf(req) === "suite" ? suite.backfillSuiteIncomeAbn(full) : { updated: 0 };
+  if (
+    descBackfill.updated > 0 ||
+    overnightBackfill.updated > 0 ||
+    recCatch.created.length ||
+    incomeAbnBackfill.updated > 0
+  ) {
+    persist(req);
+  }
   const records = withActiveLedger(full);
   const activeIncome = records.income || [];
   const activeExpenses = records.expenses || [];
@@ -3360,6 +3369,7 @@ api.post("/income", (req, res) => {
   const entry = storage.addIncome(records, body);
   attachTravelAllowanceToIncome(entry, body, null);
   attachIncomeTaxWithheld(entry, body, null);
+  if (productOf(req) === "suite") suite.stampSuiteIncomeFromScan(entry, body, {});
   persist(req);
   res.json({ entry });
 });
@@ -3380,6 +3390,7 @@ api.put("/income/:id", (req, res) => {
     return;
   }
   attachIncomeTaxWithheld(entry, body, null);
+  if (productOf(req) === "suite") suite.stampSuiteIncomeFromScan(entry, { ...entry, ...body }, {});
   persist(req);
   res.json({ entry });
 });
@@ -4180,6 +4191,10 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
         possibleDuplicate: false,
         matches: payload.duplicateMatches,
         ocrPending: Boolean(payload.ocrResult.ocrPending),
+        lineGstReconcile:
+          productOf(req) === "suite" && payload.scanPurpose === "expense"
+            ? suite.inspectLineGstScan(payload.ocrResult, payload.primaryTotal && payload.primaryTotal.amount)
+            : null,
       })
     );
   } catch (err) {
@@ -4388,6 +4403,9 @@ api.post("/receipts/:id/confirm", (req, res) => {
       existing = updateIncome(records, existing.id, { ...payload, receiptId: receipt.id }) || existing;
       attachTravelAllowanceToIncome(existing, payload, receipt);
       attachIncomeTaxWithheld(existing, payload, receipt);
+      if (productOf(req) === "suite") {
+        suite.stampSuiteIncomeFromScan(existing, payload, receipt && receipt.ocrResult);
+      }
       rememberVendor(records, {
         name: payload.entity || payload.vendor || payload.payer || existing.entity,
         abn: payload.vendorAbn || payload.abn || existing.vendorAbn,
@@ -4415,6 +4433,9 @@ api.post("/receipts/:id/confirm", (req, res) => {
       const entry = updateIncome(records, existing.id, { ...payload, receiptId: receipt?.id || null }) || existing;
       attachTravelAllowanceToIncome(entry, payload, receipt);
       attachIncomeTaxWithheld(entry, payload, receipt);
+      if (productOf(req) === "suite") {
+        suite.stampSuiteIncomeFromScan(entry, payload, receipt && receipt.ocrResult);
+      }
       if (receipt) {
         receipt.purpose = "income";
         receipt.linkedIncomeId = entry.id;
@@ -4441,6 +4462,10 @@ api.post("/receipts/:id/confirm", (req, res) => {
     const entry = storage.addIncome(records, incomePayload);
     attachTravelAllowanceToIncome(entry, payload, receipt);
     attachIncomeTaxWithheld(entry, payload, receipt);
+    if (productOf(req) === "suite") {
+      suite.applySuiteConfirmAbn(payload, receipt && receipt.ocrResult);
+      suite.stampSuiteIncomeFromScan(entry, payload, receipt && receipt.ocrResult);
+    }
     rememberVendor(records, {
       name: payload.entity || payload.vendor || payload.payer || entry.entity,
       abn: payload.vendorAbn || payload.abn || entry.vendorAbn,
@@ -4896,6 +4921,38 @@ api.get("/eofy-confidence", (req, res) => {
   const fy = req.query.financialYear || records.profile.financialYear;
   const profile = profileFor(records, fy);
   res.json(suite.buildEofyConfidenceCheck(records, profile, fy));
+});
+
+api.get("/line-gst-reconcile", (req, res) => {
+  if (productOf(req) !== "suite") {
+    res.status(404).json({ error: "Line-Item & GST-Split Reconciler is a Go Taxation Suite feature." });
+    return;
+  }
+  if (!assertProFeature(req, res, "line_gst_reconciler")) return;
+  const raw = getActiveRecords(req);
+  const records = scopedSuiteRecords(raw);
+  const fy = req.query.financialYear || records.profile.financialYear;
+  res.json(suite.buildLineGstReconcileCheck(records, fy));
+});
+
+api.post("/line-gst-reconcile/:id/confirm", (req, res) => {
+  if (productOf(req) !== "suite") {
+    res.status(404).json({ error: "Line-Item & GST-Split Reconciler is a Go Taxation Suite feature." });
+    return;
+  }
+  if (!assertProFeature(req, res, "line_gst_reconciler")) return;
+  if (!req.user) {
+    res.status(401).json({ error: "Log in to confirm this GST split." });
+    return;
+  }
+  const records = getRecords(req);
+  const entry = suite.confirmLineGstReconcile(records, req.params.id, req.user);
+  if (!entry) {
+    res.status(404).json({ error: "Expense not found." });
+    return;
+  }
+  persist(req);
+  res.json({ entry, confirmed: true });
 });
 
 api.get("/depreciation-schedule", (req, res) => {
