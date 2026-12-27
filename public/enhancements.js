@@ -19714,7 +19714,7 @@
         <h2>Pre-Lodgement Receipt Audit</h2>
         <span class="muted" id="hub-eofy-audit-tier">Pro</span>
       </div>
-      <p class="muted">Read-only check of this year’s saved expenses before 30 June and the accountant pack. Flags claims over $300 without a stored receipt, scan mismatches, and possible duplicates. Nothing is changed until you edit a row.</p>
+      <p class="muted">Read-only check of this year’s saved expenses before 30 June and the accountant pack. Flags claims over $300 without a stored receipt, scan mismatches, possible duplicates, and diesel rows that would drop BAS 7D fuel tax credit. Nothing is changed until you edit a row.</p>
       <div class="form-actions">
         <button type="button" class="btn primary" id="hub-eofy-audit-run">Run receipt audit</button>
         <button type="button" class="btn secondary hidden" id="hub-eofy-audit-upgrade">Upgrade to Pro</button>
@@ -19732,7 +19732,7 @@
     if (upgrade) upgrade.classList.remove("hidden");
     if (result && result.dataset.ran !== "1") {
       result.innerHTML =
-        `<p>Pro unlocks the EOFY Pre-Lodgement Receipt Audit: claims over $300 missing a receipt, scan mismatches, duplicate expenses, and a readiness score before you export the accountant pack.</p>`;
+        `<p>Pro unlocks the EOFY Pre-Lodgement Receipt Audit: claims over $300 missing a receipt, scan mismatches, duplicate expenses, diesel litres / road-use for BAS 7D, and a readiness score before you export the accountant pack.</p>`;
     }
   }
 
@@ -19762,18 +19762,17 @@
     else paintTeaser(result);
   }
 
-  function paintAudit(result, data) {
-    if (!result || !data || !data.overall) return;
-    const overall = data.overall;
-    const ready = overall.status === "ready";
-    const flagged = Array.isArray(data.flagged) ? data.flagged : [];
-    const rowsHtml = flagged
-      .map((row) => {
-        const flags = (row.flags || [])
-          .map((flag) => `<li>${esc(flag.message)}</li>`)
-          .join("");
-        const editLabel = row.jump && row.jump.canEdit === false ? "View row" : "Edit row";
-        return `<article class="hub-eofy-audit-row is-flagged" data-audit-expense="${esc(row.id)}">
+  function isFtcFlag(flag) {
+    return Boolean(flag && String(flag.code || "").startsWith("ftc_"));
+  }
+
+  function paintAuditRow(row) {
+    const flags = (row.flags || [])
+      .map((flag) => `<li>${esc(flag.message)}</li>`)
+      .join("");
+    const editLabel = row.jump && row.jump.canEdit === false ? "View row" : "Edit row";
+    const ftc = (row.flags || []).some(isFtcFlag);
+    return `<article class="hub-eofy-audit-row is-flagged${ftc ? " is-ftc" : ""}" data-audit-expense="${esc(row.id)}">
           <header>
             <strong>${esc(row.vendor || row.description || "Expense")} · ${esc(row.date || "—")} · ${esc(money(row.amount))}</strong>
             <span>${esc(row.statusLabel)} · ${esc(String(row.score))}%</span>
@@ -19783,8 +19782,19 @@
             <button type="button" class="btn hub-eofy-audit-jump" data-audit-jump="${esc(row.id)}">${editLabel}</button>
           </div>
         </article>`;
-      })
-      .join("");
+  }
+
+  function paintAudit(result, data) {
+    if (!result || !data || !data.overall) return;
+    const overall = data.overall;
+    const ready = overall.status === "ready";
+    const flagged = Array.isArray(data.flagged) ? data.flagged : [];
+    const ftcCheck = data.fuelTaxCreditCheck || {};
+    const ftcFlagged = Array.isArray(ftcCheck.flagged) ? ftcCheck.flagged : flagged.filter((row) => (row.flags || []).some(isFtcFlag));
+    const ftcCount = Number(overall.fuelTaxCreditFlags != null ? overall.fuelTaxCreditFlags : ftcFlagged.length) || 0;
+    const otherFlagged = flagged.filter((row) => !(row.flags || []).some(isFtcFlag));
+    const rowsHtml = otherFlagged.map(paintAuditRow).join("");
+    const ftcHtml = ftcFlagged.map(paintAuditRow).join("");
     result.innerHTML = `
       <div class="hub-eofy-audit-score">
         <div class="hub-eofy-audit-meter">
@@ -19793,13 +19803,20 @@
         </div>
         <div>
           <p class="${ready ? "hub-eofy-audit-ready" : "hub-eofy-audit-review"}">${esc(overall.label)}</p>
-          <p class="muted small">${esc(String(overall.expenseCount))} expense${overall.expenseCount === 1 ? "" : "s"} in FY ${esc(data.financialYear || "")}. ${esc(String(overall.flaggedCount))} to review · ${esc(String(overall.missingReceiptOver300))} over $300 without a receipt · ${esc(String(overall.mismatches))} scan mismatch${overall.mismatches === 1 ? "" : "es"} · ${esc(String(overall.duplicates))} possible duplicate${overall.duplicates === 1 ? "" : "s"}.</p>
+          <p class="muted small">${esc(String(overall.expenseCount))} expense${overall.expenseCount === 1 ? "" : "s"} in FY ${esc(data.financialYear || "")}. ${esc(String(overall.flaggedCount))} to review · ${esc(String(overall.missingReceiptOver300))} over $300 without a receipt · ${esc(String(overall.mismatches))} scan mismatch${overall.mismatches === 1 ? "" : "es"} · ${esc(String(overall.duplicates))} possible duplicate${overall.duplicates === 1 ? "" : "s"} · ${esc(String(ftcCount))} fuel tax credit (BAS 7D) flag${ftcCount === 1 ? "" : "s"}.</p>
         </div>
       </div>
+      <section class="hub-eofy-audit-ftc" aria-label="Fuel Tax Credit BAS 7D Check">
+        <h3>Fuel Tax Credit (BAS 7D) Check</h3>
+        <p class="${ftcCount ? "hub-eofy-audit-review" : "hub-eofy-audit-ready"}">${esc(ftcCheck.note || (ftcCount ? "Diesel rows need litres and road-use before BAS 7D." : "Diesel rows have litres and road-use for BAS 7D."))}</p>
+        ${ftcCount ? `<div class="hub-eofy-audit-list">${ftcHtml}</div>` : ""}
+      </section>
       ${
-        flagged.length
+        otherFlagged.length
           ? `<div class="hub-eofy-audit-list">${rowsHtml}</div>`
-          : `<p class="hub-eofy-audit-ready">No receipt, mismatch or duplicate flags on the saved FY ledger. You can export the accountant pack.</p>`
+          : flagged.length
+            ? ""
+            : `<p class="hub-eofy-audit-ready">No receipt, mismatch, duplicate or BAS 7D flags on the saved FY ledger. You can export the accountant pack.</p>`
       }`;
   }
 
