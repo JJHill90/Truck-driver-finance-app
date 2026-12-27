@@ -870,6 +870,10 @@
         amountNeedsCheck: Boolean(ocr.amountNeedsCheck),
         gstUnsure: Boolean(ocr.gstUnsure),
         gstTotalMismatch: Boolean(ocr.gstTotalMismatch),
+        lowConfidence: Boolean(ocr.lowConfidence),
+        confidence: ocr.confidence || "",
+        approveBlocked: Boolean(ocr.approveBlocked),
+        approveBlockReason: ocr.approveBlockReason || "",
         fuelPriceOutOfRange: Boolean(ocr.fuelPriceOutOfRange),
         dieselPumpCheck: ocr.dieselPumpCheck || null,
         creditNote: Boolean(ocr.creditNote),
@@ -1744,6 +1748,9 @@
               fuelType: ocr.fuelType || "",
               dieselLitres: ocr.dieselLitres || null,
               dieselPumpCheck: ocr.dieselPumpCheck || null,
+              approveBlocked: Boolean(ocr.approveBlocked),
+              approveBlockReason: ocr.approveBlockReason || "",
+              lowConfidence: Boolean(ocr.lowConfidence),
               lineItems: Array.isArray(ocr.lineItems) ? ocr.lineItems : [],
               vendorUnidentifiedMessage:
                 ocr.vendorUnidentifiedMessage ||
@@ -2479,6 +2486,7 @@
       if (typeof window.haulageAskFuelTaxCredit === "function") window.haulageAskFuelTaxCredit(box);
       paintScanMealNote(box);
       paintGstMismatchBanner(box);
+      paintApproveGate(box);
       paintDocumentKindLabel(box);
       ensureScanDateField(box);
       syncMissingDateApprove(box);
@@ -2511,6 +2519,7 @@
     box.appendChild(buildPanel(latest));
     paintScanMealNote(box);
     paintGstMismatchBanner(box);
+    paintApproveGate(box);
     paintDocumentKindLabel(box);
     ensureScanDateField(box);
     gateExpenseConfirmVendor(box);
@@ -2706,9 +2715,55 @@
     label.querySelector("input")?.addEventListener("change", () => syncMissingDateApprove(box));
   }
 
+  function scanApproveNeedsAck(box) {
+    const ocr = currentScanOcr();
+    if (!ocr || !ocr.approveBlocked) return false;
+    const ack = (box || document).querySelector("#enh-approve-ack");
+    if (ack && ack.checked) return false;
+    const amountEl = document.getElementById("scan-confirm-amount") || document.getElementById("income-confirm-amount");
+    const gstEl = document.getElementById("scan-confirm-gst") || document.getElementById("income-confirm-gst");
+    const amountEdited =
+      amountEl && ocr.amount != null && Math.abs(Number(amountEl.value) - Number(ocr.amount)) > 0.009;
+    const gstEdited =
+      gstEl && ocr.gstAmount != null && Math.abs(Number(gstEl.value) - Number(ocr.gstAmount ?? ocr.gst)) > 0.009;
+    return !(amountEdited || gstEdited);
+  }
+
+  function paintApproveGate(box) {
+    if (!box || !latest || latest.purpose === "income") return;
+    const ocr = currentScanOcr();
+    if (!ocr || !ocr.approveBlocked) {
+      box.querySelector("#enh-approve-gate")?.remove();
+      return;
+    }
+    if (box.querySelector("#enh-approve-gate")) {
+      syncMissingDateApprove(box);
+      return;
+    }
+    const banner = document.createElement("div");
+    banner.id = "enh-approve-gate";
+    banner.className = "enh-vendor-missing banner";
+    banner.innerHTML = `<p>${esc(ocr.approveBlockReason || "Check the total and GST before saving.")}</p>
+      <label class="checkbox"><input type="checkbox" id="enh-approve-ack" /> I have checked the total and GST</label>`;
+    const host = box.querySelector(".scan-confirm") || box;
+    host.insertAdjacentElement("afterbegin", banner);
+    banner.querySelector("#enh-approve-ack")?.addEventListener("change", () => syncMissingDateApprove(box));
+    ["scan-confirm-amount", "scan-confirm-gst"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.add("enh-needs-input");
+      el.setAttribute("aria-invalid", "true");
+      if (!el.__enhApproveGate) {
+        el.__enhApproveGate = true;
+        el.addEventListener("input", () => syncMissingDateApprove(box));
+      }
+    });
+    syncMissingDateApprove(box);
+  }
+
   function syncMissingDateApprove(box) {
     if (!box) return;
-    const missing = scanDateIsMissing() || scanTotalIsMissing();
+    const missing = scanDateIsMissing() || scanTotalIsMissing() || scanApproveNeedsAck(box);
     box.querySelectorAll("#scan-confirm-yes, #income-confirm-yes").forEach((btn) => {
       btn.disabled = missing;
       btn.setAttribute("aria-disabled", missing ? "true" : "false");
@@ -2763,6 +2818,19 @@
             ev.preventDefault();
             ev.stopImmediatePropagation();
             if (typeof toast === "function") toast(RESHOOT_NOTE);
+          }
+          return;
+        }
+        if (scanApproveNeedsAck(box) && (btn.id === "scan-confirm-yes" || btn.id === "scan-confirm-apply")) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          const ack = document.getElementById("enh-approve-ack");
+          if (ack) ack.focus();
+          if (typeof toast === "function") {
+            toast(
+              (latest && latest.approveBlockReason) ||
+                "Check the total and GST, then tick the box or edit the flagged amounts before approving."
+            );
           }
           return;
         }
@@ -14517,6 +14585,21 @@
           <label>${purpose === "income" ? "Net Pay ($)" : "Amount ($)"}<input type="number" id="enh-await-amount" step="0.01" value="${esc(
             purpose === "income" ? o.netPay ?? amount : amount
           )}" required /></label>
+          ${
+            purpose !== "income" &&
+            !document.body.classList.contains("gotax-suite") &&
+            (Number(o.dieselLitres) > 0 || /\b(diesel|distillate)\b/i.test(String(o.fuelType || o.description || "")))
+              ? `<label>Diesel litres<input type="number" id="enh-await-litres" min="0" step="0.01" value="${esc(
+                  o.dieselLitres || (o.fuelTaxCredit && o.fuelTaxCredit.litres) || ""
+                )}" /></label>
+          <label class="checkbox"><input type="radio" name="enh-await-ftc-use" value="on_road" ${
+            (o.fuelTaxCredit && o.fuelTaxCredit.use) === "off_road" ? "" : "checked"
+          } /> On public roads</label>
+          <label class="checkbox"><input type="radio" name="enh-await-ftc-use" value="off_road" ${
+            (o.fuelTaxCredit && o.fuelTaxCredit.use) === "off_road" ? "checked" : ""
+          } /> Off-road or auxiliary (higher rate)</label>`
+              : ""
+          }
           <label class="span-2">Description<input type="text" id="enh-await-desc" value="${esc(
             descValue
           )}" /></label>
@@ -14590,6 +14673,17 @@
                 gstAmount: readAwaitingGst(o),
                 description: document.getElementById("enh-await-desc")?.value || o.description || "",
                 workUsePercent: 100,
+                fuelType: o.fuelType || "",
+                dieselLitres: (() => {
+                  const typed = Number(document.getElementById("enh-await-litres")?.value);
+                  if (typed > 0) return typed;
+                  const scanned = Number(o.dieselLitres || (o.fuelTaxCredit && o.fuelTaxCredit.litres));
+                  return scanned > 0 ? scanned : undefined;
+                })(),
+                fuelTaxCreditUse:
+                  document.querySelector('input[name="enh-await-ftc-use"]:checked')?.value ||
+                  (o.fuelTaxCredit && o.fuelTaxCredit.use) ||
+                  (Number(o.dieselLitres) > 0 ? "on_road" : undefined),
               };
         try {
           const btn = modal.querySelector("[data-enh-await-save]");
@@ -18554,17 +18648,28 @@
         if (!showDetails || !chosen) payload.category = suggested;
         else payload.category = chosen;
       }
-      const litresEl = document.getElementById("enh-ftc-litres");
-      const litres = litresEl && litresEl.value !== "" ? Number(litresEl.value) : NaN;
+      const litresEl = document.getElementById("enh-ftc-litres") || document.getElementById("scan-confirm-litres");
+      let litres = litresEl && litresEl.value !== "" ? Number(litresEl.value) : Number(payload.dieselLitres);
+      if (!(litres > 0)) {
+        litres = Number(
+          ocr.dieselLitres || (ocr.fuelTaxCredit && ocr.fuelTaxCredit.litres)
+        );
+      }
       const useEl = document.querySelector('input[name="enh-ftc-use"]:checked');
+      const fuelType = String(
+        payload.fuelType || ocr.fuelType || document.getElementById("scan-confirm-fuel")?.value || ""
+      );
+      if (fuelType) payload.fuelType = fuelType;
       if (Number.isFinite(litres) && litres > 0) {
         payload.dieselLitres = litres;
-        if (useEl && useEl.value) payload.fuelTaxCreditUse = useEl.value;
-      } else {
+        payload.fuelTaxCreditUse = (useEl && useEl.value) || payload.fuelTaxCreditUse || "on_road";
+      } else if (!(Number(payload.dieselLitres) > 0)) {
         delete payload.fuelTaxCredit;
         delete payload.dieselLitres;
         delete payload.fuelTaxCreditUse;
       }
+      const ack = document.getElementById("enh-approve-ack");
+      if (ack && ack.checked) payload.acknowledgeScanCheck = true;
       return payload;
     }
     wrapped.__shownCategory = true;
@@ -19039,15 +19144,26 @@
       wrapped.__busy = true;
       try {
         await orig.apply(this, arguments);
+        document.querySelectorAll("#scan-confirm-yes, #income-confirm-yes").forEach((btn) => {
+          if (btn.getAttribute("aria-busy") === "true") {
+            btn.disabled = false;
+            btn.removeAttribute("aria-busy");
+            btn.textContent = "Yes — approve & save";
+          }
+        });
         if (confirmed) {
           const stillPending = pendingScan();
           const boxId = pending && pending.purpose === "income" ? "income-scan-result" : "scan-result";
           const box = document.getElementById(boxId);
           const cardOpen = Boolean(box && box.querySelector(".scan-confirm"));
           if (stillPending && cardOpen) {
-            const err = box.querySelector(".saving-error, .muted");
+            const err = box.querySelector(".saving-error");
             if (!err) {
-              toastMsg("Approve did not save. Check the totals and try again.");
+              const note = document.createElement("p");
+              note.className = "muted saving-error";
+              note.textContent = "Approve did not save. Check the totals and try again.";
+              box.appendChild(note);
+              toastMsg(note.textContent);
             }
           }
         }
@@ -19134,19 +19250,39 @@
   }
 
   /**
-   * First press must save. A focused amount/date field blurs on mousedown and
-   * can swallow the click; keep focus and fall back to pointerup if click never
-   * arrives. A short lock stops a double save.
+   * First press must save. PR #281 called preventDefault on pointerdown so a
+   * focused field would not swallow the click, then only recovered when
+   * pointerup landed on the same button. A slight finger drift dropped the
+   * click with no request and no error. Keep the native click, recover from
+   * pointerup even if the lift is slightly off the button, and always surface
+   * a blocked save on the approve card.
    */
   function bindReliableApprovePress() {
     if (document.documentElement.dataset.haulageApprovePress === "1") return;
     document.documentElement.dataset.haulageApprovePress = "1";
     let armed = null;
+    let armedX = 0;
+    let armedY = 0;
     let lastClickAt = 0;
     let saving = false;
 
     function approveButtons() {
       return Array.from(document.querySelectorAll(APPROVE_BUTTON_SEL));
+    }
+
+    function showApproveError(message) {
+      const box =
+        document.getElementById("scan-result") || document.getElementById("income-scan-result");
+      if (box) {
+        let err = box.querySelector(".saving-error");
+        if (!err) {
+          err = document.createElement("p");
+          err.className = "muted saving-error";
+          box.appendChild(err);
+        }
+        err.textContent = message;
+      }
+      toastMsg(message);
     }
 
     function markApproveSaving(btn) {
@@ -19169,13 +19305,33 @@
       });
     }
 
+    function liveApproveButton(btn) {
+      if (btn && document.contains(btn)) return btn;
+      const id = btn && btn.id;
+      return (id && document.getElementById(id)) || btn;
+    }
+
     document.addEventListener(
       "pointerdown",
       (event) => {
         const btn = approveButtonFromEvent(event);
-        if (!btn || btn.disabled || saving) return;
-        event.preventDefault();
+        if (!btn || btn.disabled) return;
+        if (saving) {
+          const box = btn.closest("#scan-result, #income-scan-result");
+          if (box && box.querySelector(".scan-confirm") && btn.getAttribute("aria-busy") !== "true") {
+            clearApproveSaving();
+          } else {
+            return;
+          }
+        }
         armed = btn;
+        armedX = event.clientX;
+        armedY = event.clientY;
+        try {
+          btn.focus({ preventScroll: true });
+        } catch {
+          /* focus is best-effort */
+        }
       },
       true
     );
@@ -19192,10 +19348,13 @@
           event.stopImmediatePropagation();
           return;
         }
+        if (btn.disabled) {
+          showApproveError("Approve is waiting for a required field. Check the date, total and GST, then try again.");
+          return;
+        }
         markApproveSaving(btn);
         setTimeout(() => {
-          const box = btn.closest("#scan-result, #income-scan-result");
-          if (box && box.querySelector(".scan-confirm")) clearApproveSaving();
+          clearApproveSaving();
         }, 2500);
       },
       true
@@ -19207,12 +19366,18 @@
         const btn = armed;
         armed = null;
         if (!btn || btn.disabled || saving) return;
-        const up = approveButtonFromEvent(event);
-        if (up !== btn) return;
-        queueMicrotask(() => {
-          if (saving || Date.now() - lastClickAt < 80) return;
-          btn.click();
-        });
+        const dx = event.clientX - armedX;
+        const dy = event.clientY - armedY;
+        if (dx * dx + dy * dy > 48 * 48) return;
+        setTimeout(() => {
+          if (saving || Date.now() - lastClickAt < 160) return;
+          const live = liveApproveButton(btn);
+          if (!live || live.disabled) {
+            showApproveError("Approve did not save. Check the date, total and GST, then try again.");
+            return;
+          }
+          live.click();
+        }, 40);
       },
       true
     );
