@@ -2001,6 +2001,9 @@ tr.vending-machine-row {
 .hub-eofy-audit-flags { margin: 8px 0 0; padding-left: 18px; }
 .hub-eofy-audit-flags li { margin: 4px 0; }
 .hub-eofy-audit .btn.hub-eofy-audit-jump { background: #F0A202; color: #0B1F33; border: 0; font-weight: 700; }
+.hub-eofy-audit-ftc { margin: 12px 0; padding: 12px 14px; border-radius: 12px; border: 1px solid #F0A202; background: rgba(11, 31, 51, 0.55); }
+.hub-eofy-audit-ftc h3 { margin: 0 0 8px; color: #F0A202; font-size: 1rem; }
+.hub-eofy-audit-row.is-ftc { border-color: #F0A202; }
 
 /* --- Enhancement layer: breakdown + compliance panel & lightbox --------- */
 .enh-panel { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px; display: flex; flex-direction: column; gap: 14px; }
