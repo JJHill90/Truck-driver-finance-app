@@ -369,17 +369,26 @@
         return Number.isFinite(n) && n !== 0;
       };
       const foundTotal = [opts.amount, domAmount].some(readableTotal);
+      const pending = Boolean(opts.pending) || /reading the document/i.test(String(opts.notes || ""));
       const reshoot =
         Boolean(opts.reshoot) || /too blurry\/faded to read/i.test(String(opts.notes || ""));
       if (title) {
-        title.textContent = foundTotal ? "OCR finished" : reshoot ? "Photo needs a retake" : "Check the document";
+        title.textContent = foundTotal
+          ? "OCR finished"
+          : pending
+            ? "Reading the document"
+            : reshoot
+              ? "Photo needs a retake"
+              : "Check the document";
       }
       if (phase) {
         phase.textContent = foundTotal
           ? "Totals are ready to review."
-          : reshoot
-            ? "Photo is too blurry/faded to read — please retake in good light"
-            : "The total was not read. Enter it from the document.";
+          : pending
+            ? "Reading the document…"
+            : reshoot
+              ? "Photo is too blurry/faded to read — please retake in good light"
+              : "The total was not read. Enter it from the document.";
       }
       if (elapsedEl) elapsedEl.innerHTML = `Took <strong>${formatElapsed(elapsedMs)}</strong>`;
       if (hint) hint.textContent = "";
@@ -851,6 +860,7 @@
         description: ocr.description || "",
         suggestedIncomeType: ocr.suggestedIncomeType || null,
         suggestedCategory: ocr.suggestedCategory || null,
+        suggested_ato_category: ocr.suggested_ato_category || ocr.suggestedCategory || ocr.suggestedIncomeType || null,
         suggestedCategoryLabel: ocr.suggestedCategoryLabel || "",
         vendorAbn: ocr.vendorAbn || null,
         issuer: ocr.issuer || "",
@@ -870,6 +880,8 @@
         amountNeedsCheck: Boolean(ocr.amountNeedsCheck),
         gstUnsure: Boolean(ocr.gstUnsure),
         gstTotalMismatch: Boolean(ocr.gstTotalMismatch),
+        lineItemTotalMismatch: Boolean(ocr.lineItemTotalMismatch),
+        lineItemMismatchWarning: ocr.lineItemMismatchWarning || "",
         lowConfidence: Boolean(ocr.lowConfidence),
         confidence: ocr.confidence || "",
         approveBlocked: Boolean(ocr.approveBlocked),
@@ -1808,6 +1820,7 @@
           const complianceNotes = String((scanOcr.compliance && scanOcr.compliance.summary) || "");
           stopOcrProgress({
             amount: hintedTotal,
+            pending: Boolean(data && data.ocrPending) || Boolean(scanOcr.ocrPending),
             reshoot:
               Boolean(scanOcr.reshoot) ||
               (scanOcr.ocrSource === "unreadable" &&
