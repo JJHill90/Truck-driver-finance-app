@@ -492,8 +492,22 @@
           window.__suiteLastScan = {
             gstSupplierBadge: ocr.gstSupplierBadge || null,
             gstAmount: ocr.gstAmount ?? ocr.gst ?? null,
+            vendorAbn: ocr.vendorAbn || ocr.supplierAbn || ocr.abn || "",
+            vendor: ocr.vendor || ocr.entity || "",
+            amount: ocr.amount,
+            confidence: ocr.confidence || "",
+            lowConfidence: ocr.lowConfidence === true,
+            amountNeedsCheck: ocr.amountNeedsCheck === true,
+            gstUnsure: ocr.gstUnsure === true,
+            vendorNeedsInput: ocr.vendorNeedsInput === true,
+            fieldConfidence: ocr.fieldConfidence || null,
+            lineItems: ocr.lineItems || [],
+            gstRegistered: ocr.gstRegistered,
+            abr: ocr.abr || null,
+            receiptId: (data.receipt && data.receipt.id) || "",
           };
           setTimeout(paintGstSupplierBadge, 0);
+          setTimeout(paintConfidenceGate, 0);
         }
       } catch {
         /* not a scan payload */
@@ -601,6 +615,7 @@
       ${renderConfidenceGroup("Mixed-GST / GST-split review", data.mixedGst)}
       ${renderConfidenceGroup("Possible duplicates", data.duplicates)}
       ${renderConfidenceGroup("ABN / GST-registration anomalies", data.abnAnomalies)}
+      ${renderConfidenceGroup("Unverified low-confidence scans", data.lowConfidence)}
       <p class="muted small">${escapeHtml(data.note || "")}</p>`;
   }
 
@@ -676,6 +691,185 @@
     });
   }
 
+  function scanNeedsConfidenceReview(scan) {
+    const o = scan || window.__suiteLastScan || {};
+    if (o.lowConfidence === true || String(o.confidence || "").toLowerCase() === "low") return true;
+    if (o.amountNeedsCheck === true || o.gstUnsure === true || o.vendorNeedsInput === true) return true;
+    const fields = o.fieldConfidence || {};
+    return fields.amount === "low" || fields.total === "low" || fields.gst === "low" || fields.vendor === "low";
+  }
+
+  function confidenceFieldsConfirmed() {
+    const boxes = document.querySelectorAll("[data-suite-confidence-field]");
+    if (!boxes.length) return false;
+    return Array.from(boxes).every((box) => box.checked);
+  }
+
+  function flaggedConfidenceFields(scan) {
+    const o = scan || window.__suiteLastScan || {};
+    const fields = [];
+    const fieldConfidence = o.fieldConfidence || {};
+    if (o.lowConfidence || String(o.confidence || "").toLowerCase() === "low" || o.amountNeedsCheck || fieldConfidence.amount === "low" || fieldConfidence.total === "low") {
+      fields.push("amount");
+    }
+    if (o.lowConfidence || String(o.confidence || "").toLowerCase() === "low" || o.gstUnsure || fieldConfidence.gst === "low") {
+      fields.push("gst");
+    }
+    if (o.lowConfidence || String(o.confidence || "").toLowerCase() === "low" || o.vendorNeedsInput || fieldConfidence.vendor === "low") {
+      fields.push("vendor");
+    }
+    return [...new Set(fields)];
+  }
+
+  function fieldEdited(field) {
+    const scan = window.__suiteLastScan || {};
+    if (field === "amount") {
+      const el = byId("scan-confirm-amount") || byId("enh-await-amount");
+      if (!el || el.value === "") return false;
+      return Math.abs(Number(el.value) - Number(scan.amount)) > 0.001;
+    }
+    if (field === "gst") {
+      const el = byId("scan-confirm-gst") || byId("enh-await-gst");
+      if (!el || el.value === "") return false;
+      return Math.abs(Number(el.value) - Number(scan.gstAmount)) > 0.001;
+    }
+    if (field === "vendor") {
+      const el = byId("scan-confirm-vendor") || byId("enh-await-entity");
+      if (!el) return false;
+      return String(el.value || "").trim().toLowerCase() !== String(scan.vendor || "").trim().toLowerCase();
+    }
+    return false;
+  }
+
+  function confidenceGateSatisfied() {
+    if (!paidPlan() || !scanNeedsConfidenceReview()) return true;
+    const fields = flaggedConfidenceFields();
+    if (confidenceFieldsConfirmed()) return true;
+    return fields.length > 0 && fields.every((field) => fieldEdited(field));
+  }
+
+  function paintConfidenceGate() {
+    const hosts = [byId("scan-result"), byId("enh-awaiting-modal")].filter(Boolean);
+    hosts.forEach((host) => {
+      const existing = host.querySelector(".suite-confidence-gate");
+      if (!paidPlan() || !scanNeedsConfidenceReview()) {
+        if (existing) existing.remove();
+        host.querySelectorAll("#scan-confirm-apply, #scan-confirm-yes, [data-enh-await-save]").forEach((btn) => {
+          if (btn.dataset.suiteConfidenceGated === "1") {
+            btn.disabled = false;
+            delete btn.dataset.suiteConfidenceGated;
+          }
+        });
+        return;
+      }
+      const fields = flaggedConfidenceFields();
+      if (!existing) {
+        const gate = document.createElement("div");
+        gate.className = "suite-confidence-gate";
+        gate.innerHTML = `<p class="suite-confidence-gate-title">Low-confidence scan — confirm these fields before Approve &amp; save</p>
+          ${fields
+            .map(
+              (field) =>
+                `<label class="checkbox"><input type="checkbox" data-suite-confidence-field="${field}" /> I checked the ${
+                  field === "amount" ? "total" : field === "gst" ? "GST" : "vendor"
+                } against the receipt</label>`
+            )
+            .join("")}`;
+        const panel = host.querySelector(".scan-confirm") || host.querySelector(".enh-dup-card") || host;
+        panel.appendChild(gate);
+        gate.addEventListener("change", () => paintConfidenceGate());
+      }
+      const ready = confidenceGateSatisfied();
+      host.querySelectorAll("#scan-confirm-apply, #scan-confirm-yes, [data-enh-await-save]").forEach((btn) => {
+        btn.disabled = !ready;
+        btn.dataset.suiteConfidenceGated = "1";
+        btn.title = ready ? "" : "Confirm the flagged total, GST and vendor before saving.";
+      });
+    });
+  }
+
+  function watchConfidenceGate() {
+    ["scan-result", "income-scan-result"].forEach((id) => {
+      const box = byId(id);
+      if (!box || box.dataset.suiteConfidenceWatch === "1") return;
+      box.dataset.suiteConfidenceWatch = "1";
+      new MutationObserver(() => paintConfidenceGate()).observe(box, { childList: true, subtree: true });
+    });
+    if (document.body.dataset.suiteConfidenceBodyWatch === "1") return;
+    document.body.dataset.suiteConfidenceBodyWatch = "1";
+    new MutationObserver(() => {
+      const modal = byId("enh-awaiting-modal");
+      if (!modal) return;
+      if (!modal.querySelector("#enh-await-abn") && modal.querySelector("#enh-await-entity") && !modal.querySelector("#enh-await-type")) {
+        const scan = window.__suiteLastScan || {};
+        const records = (typeof globalThis.state !== "undefined" && globalThis.state.records) || {};
+        const receipt = ((records.receipts || []).find((row) => row && row.awaitingConfirm) || {});
+        const ocr = receipt.ocrResult || {};
+        const abn = scan.vendorAbn || ocr.vendorAbn || ocr.supplierAbn || "";
+        const label = document.createElement("label");
+        label.innerHTML = `ABN<input type="text" id="enh-await-abn" value="${String(abn).replace(/"/g, "&quot;")}" placeholder="12 345 678 901" />`;
+        const vendorLabel = modal.querySelector("#enh-await-entity") && modal.querySelector("#enh-await-entity").closest("label");
+        if (vendorLabel) vendorLabel.insertAdjacentElement("afterend", label);
+      }
+      paintConfidenceGate();
+    }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener(
+      "click",
+      (event) => {
+        const btn = event.target && event.target.closest && event.target.closest("#scan-confirm-apply, #scan-confirm-yes, [data-enh-await-save]");
+        if (!btn) return;
+        if (!paidPlan() || !scanNeedsConfidenceReview()) return;
+        if (confidenceGateSatisfied()) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        paintConfidenceGate();
+        if (window.toast) window.toast("Confirm the flagged total, GST and vendor before Approve & save.");
+      },
+      true
+    );
+  }
+
+  function wrapSuiteConfirmFetch() {
+    if (window.__suiteConfirmFetchWrapped) return;
+    window.__suiteConfirmFetchWrapped = true;
+    const orig = window.fetch;
+    window.fetch = async function suiteConfirmFetch(input, init) {
+      try {
+        const url = typeof input === "string" ? input : input && input.url;
+        const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+        if (method === "POST" && url && /\/api\/(?:suite|haulage)\/receipts\/[^/]+\/confirm/.test(String(url).split("?")[0])) {
+          const nextInit = init ? { ...init } : {};
+          let body = nextInit.body;
+          if (typeof body === "string") {
+            const payload = JSON.parse(body);
+            const scan = window.__suiteLastScan || {};
+            const abnField = byId("scan-confirm-abn") || byId("enh-await-abn") || byId("income-confirm-abn");
+            const abn = (abnField && abnField.value) || payload.vendorAbn || payload.supplierAbn || scan.vendorAbn || "";
+            if (abn) {
+              payload.vendorAbn = abn;
+              payload.supplierAbn = abn;
+            }
+            if (scan.lineItems && scan.lineItems.length && !payload.lineItems) payload.lineItems = scan.lineItems;
+            if (scan.gstRegistered === false || (scan.abr && scan.abr.gstRegistered === false) || (scan.gstSupplierBadge && scan.gstSupplierBadge.status === "not_registered")) {
+              payload.supplierGstRegistered = false;
+            }
+            if (paidPlan() && scanNeedsConfidenceReview(scan)) {
+              payload.confidenceVerified = confidenceGateSatisfied();
+              payload.confidenceVerifiedFields = flaggedConfidenceFields(scan);
+              payload.scanConfidence = "low";
+              payload.lowConfidence = true;
+            }
+            nextInit.body = JSON.stringify(payload);
+            return orig.call(this, input, nextInit);
+          }
+        }
+      } catch {
+        /* fall through to the original fetch */
+      }
+      return orig.apply(this, arguments);
+    };
+  }
+
   function start() {
     watchOvernight();
     relabelScanCopy(document);
@@ -685,7 +879,9 @@
     wrapExpenseInvoiceToIncome();
     watchIncomeApproveCard();
     captureSuiteScanPayload();
+    wrapSuiteConfirmFetch();
     watchScanBadge();
+    watchConfidenceGate();
     wireDepreciationExport();
     wireEofyConfidence();
     void refreshSuiteEntitlements();
@@ -693,6 +889,7 @@
     setTimeout(wrapIncomeUploadFocus, 400);
     setTimeout(wrapExpenseInvoiceToIncome, 400);
     setTimeout(watchIncomeApproveCard, 400);
+    setTimeout(watchConfidenceGate, 400);
     setTimeout(wireDepreciationExport, 800);
     setTimeout(wireEofyConfidence, 800);
     byId("driver-type")?.addEventListener("change", syncEntityFields);

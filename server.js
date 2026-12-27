@@ -483,6 +483,7 @@ function handleRecurringExpenseCreate(req, records, body) {
   if (productOf(req) === "suite") suite.extraEntity.stampActiveEntity(records, body);
   const entry = addExpenseWithGst(records, body);
   stampManualExpenseFlags(entry, body);
+  if (productOf(req) === "suite") suite.stampSuiteExpenseFromScan(entry, body, {});
   if (productOf(req) === "suite" && body.category === "home_office_hours") {
     const hours = Number(body.hours || body.homeOfficeHours || 0);
     if (hours > 0) entry.hours = hours;
@@ -552,10 +553,17 @@ function addExpenseWithGst(records, payload) {
   if (payload && Array.isArray(payload.lineItems) && payload.lineItems.length) {
     entry.lineItems = payload.lineItems
       .filter((row) => row && (row.description || row.label) && Number(row.amount))
-      .map((row) => ({
-        description: String(row.description || row.label || "").trim(),
-        amount: Number(row.amount),
-      }));
+      .map((row) => {
+        const next = {
+          description: String(row.description || row.label || "").trim(),
+          amount: Number(row.amount),
+        };
+        if (row.gstAmount != null && row.gstAmount !== "" && Number.isFinite(Number(row.gstAmount))) {
+          next.gstAmount = Math.round(Number(row.gstAmount) * 100) / 100;
+        }
+        if (row.gstFree === true) next.gstFree = true;
+        return next;
+      });
   }
   if (payload && payload.paymentMethod) entry.paymentMethod = payload.paymentMethod;
   if (payload && payload.receiptNumber) entry.receiptNumber = payload.receiptNumber;
@@ -3075,6 +3083,7 @@ api.post("/expenses", (req, res) => {
   }
   const entry = addExpenseWithGst(records, body);
   stampManualExpenseFlags(entry, body);
+  if (productOf(req) === "suite") suite.stampSuiteExpenseFromScan(entry, body, {});
   if (productOf(req) !== "suite" && (body.dieselLitres != null || body.fuelTaxCreditUse)) {
     const litres = Number(body.dieselLitres);
     if (entry.category === "fuel" && litres > 0) {
@@ -3137,6 +3146,7 @@ api.put("/expenses/:id", (req, res) => {
   const body = normalizePayloadDate({ ...(req.body || {}) });
   if (body.category) body.category = normalizeExpenseCategoryId(body.category);
   const entry = updateExpense(records, req.params.id, body);
+  if (productOf(req) === "suite" && entry) suite.stampSuiteExpenseFromScan(entry, { ...entry, ...body }, {});
   if (productOf(req) === "suite" && entry && (body.hours != null || body.homeOfficeHours != null)) {
     entry.hours = Number(body.hours || body.homeOfficeHours || 0);
   }
@@ -4463,6 +4473,23 @@ api.post("/receipts/:id/confirm", (req, res) => {
   applyActiveCarWorkUse(records, expensePayload);
   delete expensePayload.workUseFromCarProfile;
   if (productOf(req) === "suite") suite.extraEntity.stampActiveEntity(records, expensePayload);
+  if (productOf(req) === "suite") {
+    suite.applySuiteConfirmAbn(expensePayload, receipt && receipt.ocrResult);
+    const paid = proFeatureOpen(resolveReqEntitlements(req), req.user);
+    const gate = suite.assessConfidenceGate({
+      ocr: (receipt && receipt.ocrResult) || {},
+      payload: expensePayload,
+      paid,
+    });
+    if (gate.required && !gate.satisfied) {
+      res.status(409).json({
+        error: "This scan was read with low confidence. Confirm the total, GST and vendor before saving.",
+        code: "CONFIDENCE_REVIEW_REQUIRED",
+        fields: gate.fields,
+      });
+      return;
+    }
+  }
   if (blockDuplicateLedger(res, records, "expense", expensePayload, receipt && receipt.id)) return;
   const confirmedGst = gstFromConfirm(expensePayload, receipt && receipt.ocrResult);
   if (confirmedGst != null) expensePayload.gstAmount = confirmedGst;
@@ -4484,6 +4511,9 @@ api.post("/receipts/:id/confirm", (req, res) => {
     }
   }
   const entry = addExpenseWithGst(records, expensePayload);
+  if (productOf(req) === "suite") {
+    suite.stampSuiteExpenseFromScan(entry, expensePayload, receipt && receipt.ocrResult);
+  }
   if (expensePayload.fuelTaxCredit) entry.fuelTaxCredit = expensePayload.fuelTaxCredit;
   rememberVendor(records, {
     name: expensePayload.vendor || entry.vendor,
@@ -5467,4 +5497,5 @@ module.exports = {
   app,
   legacyHubRedirect,
   legacyHubRedirectEnabled,
+  clearRecordsCache,
 };
