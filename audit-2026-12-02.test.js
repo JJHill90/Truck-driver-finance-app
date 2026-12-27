@@ -25,7 +25,7 @@ describe("2 Dec audit — income invoices", () => {
     expect(parsed.issuer).toBe("Harbour Street Consulting");
     expect(parsed.date).toBe("2026-11-01");
     expect(parsed.dueDate).toBe("2026-11-15");
-    expect(parsed.lineItems.join(" ")).toMatch(/Accounting services/);
+    expect(parsed.lineItems.map((row) => row.description || row).join(" ")).toMatch(/Accounting services/);
     expect(parsed.description.match(/HSC-1047/g)).toHaveLength(1);
   });
 
@@ -38,7 +38,7 @@ describe("2 Dec audit — income invoices", () => {
     expect(parsed.issuer).toBe("Western Rim Transport");
     expect(parsed.billTo).toMatch(/Atlas Freight/);
     expect(parsed.description.match(/WRT-2261/g)).toHaveLength(1);
-    expect(parsed.lineItems.join(" ")).toMatch(/freight/i);
+    expect(parsed.lineItems.map((row) => row.description || row).join(" ")).toMatch(/freight/i);
   });
 });
 
