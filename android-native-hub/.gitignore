@@ -1,0 +1,37 @@
+*.iml
+.gradle
+.gradle/
+/local.properties
+local.properties
+/.idea
+.idea/
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/build/
+build/
+/captures
+.externalNativeBuild
+.cxx
+app/build/
+app/release/
+
+# Signing credentials and keystores — never commit
+keystore.properties
+keystore.properties.txt
+*.jks
+*.keystore
+*.p12
+*.p8
+
+# Local backups and build outputs
+_backup-*/
+*.bak*
+*.aab
+*.apk
+mapping.txt
