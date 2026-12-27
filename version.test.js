@@ -104,8 +104,8 @@ describe("formatVersionLabel", () => {
     expect(formatVersionLabel(243)).toBe("Version 4.39");
   });
 
-  it("maps the current PR constant (this PR is #293 → Version 5.35)", () => {
-    expect(HAULAGE_PR_NUMBER).toBe(293);
+  it("maps the current PR constant (this PR is #294 → Version 5.36)", () => {
+    expect(HAULAGE_PR_NUMBER).toBe(294);
     expect(formatVersionLabel(250)).toBe("Version 4.46");
     expect(formatVersionLabel(251)).toBe("Version 4.47");
     expect(formatVersionLabel(252)).toBe("Version 4.48");
@@ -146,5 +146,6 @@ describe("formatVersionLabel", () => {
     expect(formatVersionLabel(291)).toBe("Version 5.33");
     expect(formatVersionLabel(292)).toBe("Version 5.34");
     expect(formatVersionLabel(293)).toBe("Version 5.35");
+    expect(formatVersionLabel(294)).toBe("Version 5.36");
   });
 });

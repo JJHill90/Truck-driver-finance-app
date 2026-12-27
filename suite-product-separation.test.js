@@ -34,12 +34,20 @@ describe("Render product separation", () => {
     delete process.env.SUITE_PUBLIC_URL;
     expect(isStandaloneSuite()).toBe(true);
     expect(productOf({ headers: {} })).toBe("suite");
-    expect(siblingPublicUrl()).toBe("https://driverhub.example.com");
+    expect(siblingPublicUrl()).toBe("https://driverhub.example.com/haulage/");
     expect(driverHubEntryUrl()).toBe("https://driverhub.example.com/haulage/");
     const meta = productMeta({ headers: {} });
     expect(meta.standalone).toBe(true);
     expect(meta.productName).toBe("Go Taxation Suite");
     expect(meta.siblingProductName).toBe("GoTaxation Hub");
+  });
+
+  it("rewrites the retired Render Hub host to the official Hub app URL", () => {
+    process.env.APP_PRODUCT = "suite";
+    process.env.DRIVERHUB_PUBLIC_URL = "https://haulage-finance.onrender.com/haulage"; // pragma: allowlist secret
+    expect(siblingPublicUrl()).toBe("https://gotaxationhub.com/haulage/");
+    expect(driverHubEntryUrl()).toBe("https://gotaxationhub.com/haulage/");
+    expect(productMeta({ headers: {} }).siblingUrl).toBe("https://gotaxationhub.com/haulage/");
   });
 
   it("keeps local same-host paths when sibling URLs are unset", () => {
