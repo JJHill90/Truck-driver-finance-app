@@ -47,13 +47,13 @@ describe("live reload", () => {
   });
 
   it("ships the same build number in the app pages and the version constant", () => {
-    expect(HAULAGE_PR_NUMBER).toBe(286);
+    expect(HAULAGE_PR_NUMBER).toBe(288);
     for (const file of ["public/index.html", "public/suite/index.html"]) {
       const html = fs.readFileSync(path.join(__dirname, file), "utf8");
-      expect(html).toMatch(/name="haulage-build" content="286"/);
-      expect(html).toMatch(/live-reload\.js\?v=286/);
-      expect(html.indexOf("live-reload.js?v=286")).toBeLessThan(html.indexOf("enhancements.js?v=286"));
-      expect(html).toMatch(/Version 5\.28/);
+      expect(html).toMatch(/name="haulage-build" content="288"/);
+      expect(html).toMatch(/live-reload\.js\?v=288/);
+      expect(html.indexOf("live-reload.js?v=288")).toBeLessThan(html.indexOf("enhancements.js?v=288"));
+      expect(html).toMatch(/Version 5\.30/);
       expect(html).not.toMatch(/Version 4\.4[0-7]/);
     }
     const client = fs.readFileSync(path.join(__dirname, "public/enhancements.js"), "utf8");
