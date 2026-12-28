@@ -233,6 +233,7 @@
       if (!res.ok) return;
       const data = await res.json();
       window.__suiteEntitlements = data.entitlements || data;
+      paintConfidenceGate();
     } catch {
       /* guest or offline */
     }
@@ -339,6 +340,20 @@
     };
     wrapSave("afterExpenseSaved");
     wrapSave("afterIncomeSaved");
+    ["income-form", "manual-receipt-form", "expense-form"].forEach((id) => {
+      const form = byId(id);
+      if (!form || form.dataset.suiteAlertRefresh === "1") return;
+      form.dataset.suiteAlertRefresh = "1";
+      form.addEventListener(
+        "submit",
+        () => {
+          window.setTimeout(() => {
+            void refreshSuiteLedgerSurfaces();
+          }, 80);
+        },
+        true
+      );
+    });
 
     if (!window.__suiteDeleteRefreshBound) {
       window.__suiteDeleteRefreshBound = true;
@@ -638,7 +653,31 @@
       ${renderConfidenceGroup("Possible duplicates", data.duplicates)}
       ${renderConfidenceGroup("ABN / GST-registration anomalies", data.abnAnomalies)}
       ${renderConfidenceGroup("Unverified low-confidence scans", data.lowConfidence)}
+      ${renderAbrCrossCheckGroup(data.abrCrossCheck)}
       <p class="muted small">${escapeHtml(data.note || "")}</p>`;
+  }
+
+  function renderAbrCrossCheckGroup(check) {
+    const rows = (check && check.findings) || [];
+    if (!rows.length) {
+      return `<div class="eofy-confidence-group" id="suite-abr-cross-check"><h3>Live ABR ABN &amp; GST-registration cross-check</h3><p class="muted small">${escapeHtml(
+        (check && check.note) || "None flagged."
+      )}</p></div>`;
+    }
+    const items = rows
+      .map(
+        (row) => `<div class="eofy-confidence-item">
+          <div>
+            <strong>${escapeHtml(row.title)}</strong>
+            <p>${escapeHtml(row.detail)}</p>
+          </div>
+          <button type="button" class="btn secondary small" data-abr-review="${escapeHtml(row.entryId)}">Mark reviewed</button>
+        </div>`
+      )
+      .join("");
+    return `<div class="eofy-confidence-group" id="suite-abr-cross-check"><h3>Live ABR ABN &amp; GST-registration cross-check</h3>${items}<p class="muted small">${escapeHtml(
+      (check && check.note) || ""
+    )}</p></div>`;
   }
 
   async function jumpToLedgerItem(ledgerType, entryId) {
@@ -673,6 +712,28 @@
     if (!panel || !runBtn || runBtn.dataset.wired === "1") return;
     runBtn.dataset.wired = "1";
     panel.addEventListener("click", (event) => {
+      const review = event.target.closest("[data-abr-review]");
+      if (review) {
+        const id = review.getAttribute("data-abr-review");
+        review.disabled = true;
+        void fetch(`${suiteApiRoot()}/abr-cross-check/${encodeURIComponent(id)}/review`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        })
+          .then(async (res) => {
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || "Could not mark that flag reviewed.");
+            review.textContent = "Reviewed";
+            if (window.toast) window.toast("ABR flag marked reviewed.");
+          })
+          .catch((err) => {
+            review.disabled = false;
+            if (window.toast) window.toast(err.message || "Could not mark that flag reviewed.");
+          });
+        return;
+      }
       const jump = event.target.closest("[data-eofy-jump]");
       if (!jump) return;
       void jumpToLedgerItem(jump.getAttribute("data-eofy-jump"), jump.getAttribute("data-eofy-id"));
@@ -704,6 +765,14 @@
           return;
         }
         if (!res.ok) throw new Error(data.error || "Could not run the EOFY check.");
+        try {
+          const abrRes = await fetch(`${suiteApiRoot()}/abr-cross-check${qs}`, { credentials: "same-origin" });
+          const abr = await abrRes.json().catch(() => ({}));
+          if (abrRes.ok) data.abrCrossCheck = abr;
+          else data.abrCrossCheck = { findings: [], note: abr.error || "ABR cross-check is included with Pro." };
+        } catch {
+          data.abrCrossCheck = { findings: [], note: "ABR lookup is unavailable. Saving is not blocked." };
+        }
         renderConfidenceResult(data);
       } catch (err) {
         if (result) result.textContent = err.message || "EOFY check failed.";
@@ -722,7 +791,9 @@
   }
 
   function confidenceBoxes() {
-    return Array.from(document.querySelectorAll("[data-suite-confidence-field]"));
+    const modal = byId("enh-awaiting-modal");
+    const root = modal || byId("scan-result") || document;
+    return Array.from(root.querySelectorAll("[data-suite-confidence-field]"));
   }
 
   function uncheckedConfidenceLabels() {
@@ -762,24 +833,27 @@
   }
 
   function paintConfidenceGate() {
-    const hosts = [byId("scan-result"), byId("enh-awaiting-modal")].filter(Boolean);
-    hosts.forEach((host) => {
-      const existing = host.querySelector(".suite-confidence-gate");
-      if (!paidPlan() || !scanNeedsConfidenceReview()) {
-        if (existing) existing.remove();
-        host.querySelectorAll("#scan-confirm-apply, #scan-confirm-yes, [data-enh-await-save]").forEach((btn) => {
-          if (btn.dataset.suiteConfidenceGated === "1") {
-            btn.disabled = false;
-            delete btn.dataset.suiteConfidenceGated;
-          }
-        });
-        return;
-      }
-      const fields = flaggedConfidenceFields();
-      if (!existing) {
-        const gate = document.createElement("div");
-        gate.className = "suite-confidence-gate";
-        gate.innerHTML = `<p class="suite-confidence-gate-title">Low-confidence scan — confirm these fields before Approve &amp; save</p>
+    if (window.__suiteConfidencePainting) return;
+    window.__suiteConfidencePainting = true;
+    try {
+      const hosts = [byId("scan-result"), byId("enh-awaiting-modal")].filter(Boolean);
+      hosts.forEach((host) => {
+        const existing = host.querySelector(".suite-confidence-gate");
+        if (!paidPlan() || !scanNeedsConfidenceReview()) {
+          if (existing) existing.remove();
+          host.querySelectorAll("#scan-confirm-apply, #scan-confirm-yes, [data-enh-await-save]").forEach((btn) => {
+            if (btn.dataset.suiteConfidenceGated === "1") {
+              btn.disabled = false;
+              delete btn.dataset.suiteConfidenceGated;
+            }
+          });
+          return;
+        }
+        const fields = flaggedConfidenceFields();
+        if (!existing) {
+          const gate = document.createElement("div");
+          gate.className = "suite-confidence-gate";
+          gate.innerHTML = `<p class="suite-confidence-gate-title">Low-confidence scan — confirm these fields before Approve &amp; save</p>
           ${fields
             .map(
               (field) =>
@@ -788,32 +862,173 @@
                 } against the receipt</label>`
             )
             .join("")}`;
-        const panel = host.querySelector(".scan-confirm") || host.querySelector(".enh-dup-card") || host;
-        panel.appendChild(gate);
-        gate.addEventListener("change", () => paintConfidenceGate());
-      }
-      const ready = confidenceGateSatisfied();
-      const missing = uncheckedConfidenceLabels();
-      let hint = host.querySelector(".suite-confidence-gate-missing");
-      if (!ready) {
-        if (!hint) {
-          hint = document.createElement("p");
-          hint.className = "suite-confidence-gate-missing";
-          const gate = host.querySelector(".suite-confidence-gate");
-          if (gate) gate.appendChild(hint);
+          const panel = host.querySelector(".scan-confirm") || host.querySelector(".enh-dup-card") || host;
+          panel.appendChild(gate);
+          gate.addEventListener("change", () => paintConfidenceGate());
         }
-        hint.textContent = missing.length
-          ? `Approve stays off until you tick: ${missing.join(", ")}.`
-          : "Tick every confirmation box before Approve & save.";
-      } else if (hint) {
-        hint.remove();
-      }
-      host.querySelectorAll("#scan-confirm-apply, #scan-confirm-yes, [data-enh-await-save]").forEach((btn) => {
-        btn.disabled = !ready;
-        btn.dataset.suiteConfidenceGated = "1";
-        btn.title = ready ? "" : "Confirm the flagged total, GST and vendor before saving.";
+        const ready = confidenceGateSatisfied();
+        const missing = uncheckedConfidenceLabels();
+        let hint = host.querySelector(".suite-confidence-gate-missing");
+        if (!ready) {
+          if (!hint) {
+            hint = document.createElement("p");
+            hint.className = "suite-confidence-gate-missing";
+            const gate = host.querySelector(".suite-confidence-gate");
+            if (gate) gate.appendChild(hint);
+          }
+          const nextHint = missing.length
+            ? `Approve stays off until you tick: ${missing.join(", ")}.`
+            : "Tick every confirmation box before Approve & save.";
+          if (hint.textContent !== nextHint) hint.textContent = nextHint;
+        } else if (hint) {
+          hint.remove();
+        }
+        host.querySelectorAll("#scan-confirm-apply, #scan-confirm-yes, [data-enh-await-save]").forEach((btn) => {
+          if (btn.disabled !== !ready) btn.disabled = !ready;
+          btn.dataset.suiteConfidenceGated = "1";
+          btn.title = ready ? "" : "Confirm the flagged total, GST and vendor before saving.";
+        });
       });
-    });
+    } finally {
+      window.__suiteConfidencePainting = false;
+    }
+  }
+
+  function pendingAwaitingReceipt(modal) {
+    const current = suiteState();
+    const records = (current && current.records) || {};
+    const receipts = records.receipts || [];
+    const named = modal && modal.querySelector("strong");
+    const filename = named ? String(named.textContent || "").trim() : "";
+    return (
+      receipts.find((row) => row && row.awaitingConfirm && filename && row.filename === filename) ||
+      receipts.find((row) => row && row.awaitingConfirm) ||
+      null
+    );
+  }
+
+  function hydrateAwaitingScan(modal) {
+    const receipt = pendingAwaitingReceipt(modal);
+    if (!receipt) return;
+    const ocr = receipt.ocrResult || {};
+    window.__suiteLastScan = {
+      ...(window.__suiteLastScan || {}),
+      gstSupplierBadge: ocr.gstSupplierBadge || (window.__suiteLastScan && window.__suiteLastScan.gstSupplierBadge) || null,
+      gstAmount: ocr.gstAmount ?? ocr.gst ?? null,
+      vendorAbn: ocr.vendorAbn || ocr.supplierAbn || ocr.abn || "",
+      vendor: ocr.vendor || ocr.entity || "",
+      amount: ocr.amount,
+      confidence: ocr.confidence || "",
+      lowConfidence: ocr.lowConfidence === true,
+      amountNeedsCheck: ocr.amountNeedsCheck === true,
+      gstUnsure: ocr.gstUnsure === true,
+      vendorNeedsInput: ocr.vendorNeedsInput === true,
+      fieldConfidence: ocr.fieldConfidence || null,
+      lineItems: ocr.lineItems || [],
+      gstRegistered: ocr.gstRegistered,
+      abr: ocr.abr || null,
+      receiptId: receipt.id || "",
+      paymentMethod: ocr.paymentMethod || "",
+      receiptNumber: ocr.receiptNumber || "",
+      documentKind: ocr.documentKind || "",
+    };
+    modal.dataset.receiptId = receipt.id || "";
+  }
+
+  function suiteCategoryLabel(id) {
+    const wanted = String(id || "");
+    try {
+      const cats =
+        (typeof globalThis.state !== "undefined" && globalThis.state.standards && globalThis.state.standards.categories) ||
+        [];
+      const found = cats.find((row) => row && row.id === wanted);
+      if (found && found.label) return found.label;
+      const special =
+        (typeof globalThis.state !== "undefined" &&
+          globalThis.state.standards &&
+          globalThis.state.standards.specialClaimCategories) ||
+        [];
+      const car = special.find((row) => row && row.id === wanted);
+      if (car && car.label) return car.label;
+    } catch {
+      /* fall through */
+    }
+    const fallback = {
+      repairs_maintenance: "Repairs & servicing (work car)",
+      tyres: "Tyres & wheel services (work car)",
+      registration_insurance: "Registration & insurance (work portion)",
+      vehicle_car: "Car — cents per km or logbook (ATO D1)",
+    };
+    return fallback[wanted] || wanted.replace(/_/g, " ");
+  }
+
+  function enhanceAwaitingModal(modal) {
+    if (!modal || modal.dataset.suiteAwaitEnhanced === "1") {
+      const select = modal && modal.querySelector("#enh-await-category");
+      if (select) {
+        Array.from(select.options).forEach((opt) => {
+          const label = suiteCategoryLabel(opt.value);
+          if (label && opt.textContent !== label) opt.textContent = label;
+        });
+      }
+      return;
+    }
+    const scan = window.__suiteLastScan || {};
+    const receipt = pendingAwaitingReceipt(modal);
+    const ocr = (receipt && receipt.ocrResult) || {};
+    if (!modal.querySelector("#enh-await-abn") && modal.querySelector("#enh-await-entity") && !modal.querySelector("#enh-await-type")) {
+      const abn = scan.vendorAbn || ocr.vendorAbn || ocr.supplierAbn || "";
+      const label = document.createElement("label");
+      label.innerHTML = `ABN<input type="text" id="enh-await-abn" value="${String(abn).replace(/"/g, "&quot;")}" placeholder="12 345 678 901" />`;
+      const vendorLabel = modal.querySelector("#enh-await-entity") && modal.querySelector("#enh-await-entity").closest("label");
+      if (vendorLabel) vendorLabel.insertAdjacentElement("afterend", label);
+    }
+    const grid = modal.querySelector(".scan-confirm-form") || modal.querySelector(".form-grid");
+    if (grid && !modal.querySelector("#enh-await-pay") && !modal.querySelector("#enh-await-type")) {
+      const extra = document.createElement("div");
+      extra.className = "suite-await-extra";
+      extra.innerHTML = `
+        <label>Payment<input type="text" id="enh-await-pay" value="${escapeHtml(ocr.paymentMethod || scan.paymentMethod || "")}" placeholder="Visa / EFTPOS / cash" /></label>
+        <label>Receipt no.<input type="text" id="enh-await-receipt" value="${escapeHtml(ocr.receiptNumber || scan.receiptNumber || "")}" /></label>
+        <label>Document kind
+          <select id="enh-await-kind">
+            <option value="expense_receipt">Expense receipt</option>
+            <option value="tax_invoice">Tax invoice</option>
+            <option value="invoice">Invoice</option>
+            <option value="credit_note">Credit note</option>
+          </select>
+        </label>
+        <label class="checkbox span-2"><input type="checkbox" id="enh-await-gst-reg" ${
+          ocr.gstRegistered || scan.gstRegistered ? "checked" : ""
+        } /> GST registered</label>`;
+      grid.appendChild(extra);
+      const kind = modal.querySelector("#enh-await-kind");
+      if (kind) kind.value = ocr.documentKind || scan.documentKind || "expense_receipt";
+    }
+    const select = modal.querySelector("#enh-await-category");
+    if (select) {
+      const current = select.value;
+      const special =
+        (typeof globalThis.state !== "undefined" &&
+          globalThis.state.standards &&
+          globalThis.state.standards.specialClaimCategories) ||
+        [];
+      special.forEach((row) => {
+        if (!row || !row.id) return;
+        if (![...select.options].some((opt) => opt.value === row.id)) {
+          const opt = document.createElement("option");
+          opt.value = row.id;
+          opt.textContent = row.label || suiteCategoryLabel(row.id);
+          select.appendChild(opt);
+        }
+      });
+      if (current) select.value = current;
+      Array.from(select.options).forEach((opt) => {
+        const label = suiteCategoryLabel(opt.value);
+        if (label) opt.textContent = label;
+      });
+    }
+    modal.dataset.suiteAwaitEnhanced = "1";
   }
 
   function watchConfidenceGate() {
@@ -821,30 +1036,54 @@
       const box = byId(id);
       if (!box || box.dataset.suiteConfidenceWatch === "1") return;
       box.dataset.suiteConfidenceWatch = "1";
-      new MutationObserver(() => paintConfidenceGate()).observe(box, {
+      new MutationObserver(() => {
+        if (window.__suiteConfidencePainting) return;
+        paintConfidenceGate();
+      }).observe(box, {
         childList: true,
         subtree: true,
-        attributes: true,
-        attributeFilter: ["disabled"],
       });
     });
     if (document.body.dataset.suiteConfidenceBodyWatch === "1") return;
     document.body.dataset.suiteConfidenceBodyWatch = "1";
     new MutationObserver(() => {
+      if (window.__suiteAwaitingPainting) return;
       const modal = byId("enh-awaiting-modal");
       if (!modal) return;
-      if (!modal.querySelector("#enh-await-abn") && modal.querySelector("#enh-await-entity") && !modal.querySelector("#enh-await-type")) {
-        const scan = window.__suiteLastScan || {};
-        const records = (typeof globalThis.state !== "undefined" && globalThis.state.records) || {};
-        const receipt = ((records.receipts || []).find((row) => row && row.awaitingConfirm) || {});
-        const ocr = receipt.ocrResult || {};
-        const abn = scan.vendorAbn || ocr.vendorAbn || ocr.supplierAbn || "";
-        const label = document.createElement("label");
-        label.innerHTML = `ABN<input type="text" id="enh-await-abn" value="${String(abn).replace(/"/g, "&quot;")}" placeholder="12 345 678 901" />`;
-        const vendorLabel = modal.querySelector("#enh-await-entity") && modal.querySelector("#enh-await-entity").closest("label");
-        if (vendorLabel) vendorLabel.insertAdjacentElement("afterend", label);
+      window.__suiteAwaitingPainting = true;
+      try {
+        hydrateAwaitingScan(modal);
+        enhanceAwaitingModal(modal);
+        if (!window.__suiteLastScan || !window.__suiteLastScan.receiptId) {
+          const pending = pendingAwaitingReceipt(modal);
+          if (pending && pending.id) {
+            void fetch(`${suiteApiRoot()}/receipts/${encodeURIComponent(pending.id)}`, { credentials: "same-origin" })
+              .then((res) => res.json())
+              .then((data) => {
+                const ocr = (data && data.ocrResult) || {};
+                window.__suiteLastScan = {
+                  ...(window.__suiteLastScan || {}),
+                  lowConfidence: ocr.lowConfidence === true,
+                  confidence: ocr.confidence || "",
+                  amount: ocr.amount,
+                  gstAmount: ocr.gstAmount ?? ocr.gst ?? null,
+                  vendor: ocr.vendor || ocr.entity || "",
+                  vendorAbn: ocr.vendorAbn || "",
+                  amountNeedsCheck: ocr.amountNeedsCheck === true,
+                  gstUnsure: ocr.gstUnsure === true,
+                  vendorNeedsInput: ocr.vendorNeedsInput === true,
+                  fieldConfidence: ocr.fieldConfidence || null,
+                  receiptId: pending.id,
+                };
+                paintConfidenceGate();
+              })
+              .catch(() => {});
+          }
+        }
+        paintConfidenceGate();
+      } finally {
+        window.__suiteAwaitingPainting = false;
       }
-      paintConfidenceGate();
     }).observe(document.body, { childList: true, subtree: true });
     document.addEventListener(
       "click",
@@ -890,11 +1129,28 @@
               payload.supplierAbn = abn;
             }
             if (scan.lineItems && scan.lineItems.length && !payload.lineItems) payload.lineItems = scan.lineItems;
-            if (scan.gstRegistered === false || (scan.abr && scan.abr.gstRegistered === false) || (scan.gstSupplierBadge && scan.gstSupplierBadge.status === "not_registered")) {
+            const payField = byId("enh-await-pay") || byId("scan-confirm-pay");
+            const receiptField = byId("enh-await-receipt") || byId("scan-confirm-receipt");
+            const kindField = byId("enh-await-kind") || byId("scan-confirm-kind");
+            const gstRegField = byId("enh-await-gst-reg") || byId("scan-confirm-gst-reg");
+            if (payField && payField.value) payload.paymentMethod = payField.value;
+            if (receiptField && receiptField.value) payload.receiptNumber = receiptField.value;
+            if (kindField && kindField.value) payload.documentKind = kindField.value;
+            if (gstRegField) payload.gstRegistered = Boolean(gstRegField.checked);
+            if (
+              scan.gstRegistered === false ||
+              (gstRegField && !gstRegField.checked) ||
+              (scan.abr && scan.abr.gstRegistered === false) ||
+              (scan.gstSupplierBadge && scan.gstSupplierBadge.status === "not_registered")
+            ) {
               payload.supplierGstRegistered = false;
             }
             if (paidPlan() && scanNeedsConfidenceReview(scan)) {
-              payload.confidenceVerified = confidenceGateSatisfied();
+              const edited =
+                (payload.amount != null && scan.amount != null && Math.abs(Number(payload.amount) - Number(scan.amount)) > 0.009) ||
+                (payload.gstAmount != null && scan.gstAmount != null && Math.abs(Number(payload.gstAmount) - Number(scan.gstAmount)) > 0.009) ||
+                (payload.vendor && scan.vendor && String(payload.vendor).trim().toLowerCase() !== String(scan.vendor).trim().toLowerCase());
+              payload.confidenceVerified = confidenceGateSatisfied() || Boolean(edited);
               payload.confidenceVerifiedFields = flaggedConfidenceFields(scan);
               payload.scanConfidence = "low";
               payload.lowConfidence = true;
@@ -948,7 +1204,7 @@
     const mark = (row) => {
       if (!row || !row.receiptId) return;
       const receipt = receipts.find((item) => item && String(item.id) === String(row.receiptId));
-      if (receipt) {
+      if (receipt && (receipt.hasImage || receipt.imagePath || receipt.fileAvailable) && !row.noReceipt) {
         receipt.hasImage = true;
         receipt.awaitingConfirm = false;
       }
@@ -966,7 +1222,7 @@
       const row = list.find((item) => item && String(item.id) === String(id));
       if (!row || !row.receiptId) return;
       const receipt = receipts.find((item) => item && String(item.id) === String(row.receiptId));
-      if (!receipt || !(receipt.hasImage || receipt.imagePath || row.receiptId)) return;
+      if (!receipt || row.noReceipt || !(receipt.hasImage || receipt.imagePath || receipt.fileAvailable)) return;
       const actions = tr.querySelector(".row-actions");
       if (!actions) return;
       actions.querySelectorAll("[data-attach-expense], [data-attach-income]").forEach((btn) => btn.remove());
@@ -1042,6 +1298,14 @@
         .toLowerCase()
     );
     const items = Array.isArray(scan.lineItems) ? scan.lineItems : [];
+    const restored = new Set(
+      Array.from(table.querySelectorAll("tr.suite-gst-free-line")).map((tr) =>
+        String((tr.children[0] && tr.children[0].textContent) || "")
+          .replace(/\s*GST-free\s*$/i, "")
+          .trim()
+          .toLowerCase()
+      )
+    );
     items.forEach((item) => {
       const label = String((item && (item.description || item.label)) || "").trim();
       const amount = Number(item && item.amount);
@@ -1051,7 +1315,9 @@
         item.gstAmount === 0 ||
         /\bgst[\s-]*free\b|\*\s*$/i.test(label);
       if (!gstFree) return;
+      if (restored.has(label.toLowerCase())) return;
       if (existing.some((row) => row.includes(label.toLowerCase()))) return;
+      restored.add(label.toLowerCase());
       const tr = document.createElement("tr");
       tr.className = "suite-gst-free-line";
       tr.innerHTML = `<td>${label.replace(/</g, "&lt;")} <span class="enh-badge">GST-free</span></td><td class="enh-amt">${amount.toFixed(2)}</td>`;
@@ -1099,7 +1365,11 @@
     const html = `<p class="suite-line-gst-reconciler-title">Line-Item &amp; GST-Split Reconciler</p>
       <p>${bits.join(" ") || "Check the line items against the receipt total and GST split."}</p>
       <p class="muted small">Pro checks mixed-GST and fuel dockets before EOFY export. Confirm the split against the photo.</p>`;
-    if (card.innerHTML !== html) card.innerHTML = html;
+    const sig = `${mismatch ? 1 : 0}|${missingFree ? 1 : 0}|${sum}|${total}|${bits.join(" ")}`;
+    if (card.dataset.suiteGstSig !== sig) {
+      card.dataset.suiteGstSig = sig;
+      card.innerHTML = html;
+    }
   }
 
   function wrapSuiteApproveRetry() {
@@ -1251,6 +1521,56 @@
     guardExport("export-report");
   }
 
+  async function repairIncomePdfPreview() {
+    if (window.__suitePdfRepairing) return;
+    window.__suitePdfRepairing = true;
+    try {
+      await repairIncomePdfPreviewNow();
+    } finally {
+      window.__suitePdfRepairing = false;
+    }
+  }
+
+  async function repairIncomePdfPreviewNow() {
+    const preview = byId("income-preview");
+    const gallery = byId("income-gallery");
+    const ids = [];
+    if (preview) {
+      const img = preview.querySelector("img");
+      const src = img && img.getAttribute("src");
+      if (src && /\/receipts\/[^/]+\/file/.test(src) && !/^data:image\//i.test(src)) {
+        const match = src.match(/\/receipts\/([^/?#]+)/);
+        if (match) ids.push({ id: decodeURIComponent(match[1]), img });
+      }
+    }
+    if (gallery) {
+      gallery.querySelectorAll("[data-receipt-thumb], img[data-receipt-thumb]").forEach((img) => {
+        const id = img.getAttribute("data-receipt-thumb");
+        if (id) ids.push({ id, img });
+      });
+    }
+    for (const row of ids) {
+      try {
+        const res = await fetch(`${suiteApiRoot()}/receipts/${encodeURIComponent(row.id)}/image`, {
+          credentials: "same-origin",
+        });
+        if (res.status === 404) {
+          const file = await fetch(`${suiteApiRoot()}/receipts/${encodeURIComponent(row.id)}/file`, {
+            credentials: "same-origin",
+          });
+          if (!file.ok) continue;
+        }
+        if (!res.ok) continue;
+        const data = await res.json().catch(() => ({}));
+        if (data && data.dataUrl && /^data:image\//i.test(String(data.dataUrl)) && row.img) {
+          row.img.src = data.dataUrl;
+        }
+      } catch {
+        /* preview can retry on the next gallery paint */
+      }
+    }
+  }
+
   function watchSuiteLedgerChrome() {
     ["expense-list", "income-list", "scan-result"].forEach((id) => {
       const el = byId(id);
@@ -1264,6 +1584,7 @@
           paintSuiteLedgerChrome();
           restoreGstFreeBreakdownRows();
           paintLineGstReconciler();
+          void repairIncomePdfPreview();
         } finally {
           window.__suiteChromePainting = false;
         }
