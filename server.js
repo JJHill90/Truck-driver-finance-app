@@ -39,6 +39,7 @@ const { applyHubCreditNoteLines } = require("./lib/hub-credit-note-lines");
 const { applyHubStationeryScanLabel } = require("./lib/hub-stationery-category");
 const { applyDieselPumpBand } = require("./lib/diesel-pump-band");
 const { buildHubEofyAudit } = require("./lib/hub-eofy-audit");
+const { buildHubTollDedup, markTollDedupReviewed } = require("./lib/hub-toll-dedup");
 const { guessPrintedExtras } = require("./lib/local-receipt-ocr");
 const { cleanPartyName, isWeakVendor, looksLikeDocumentHeading, isGarbageVendorName } = require("./lib/ocr-keywords");
 const { bakeExifOrientation } = require("./lib/scan-orient");
@@ -2777,7 +2778,53 @@ api.get("/eofy-audit", (req, res) => {
   if (!assertProFeature(req, res, "eofy_audit")) return;
   const records = getActiveRecords(req);
   const fy = req.query.financialYear || (records.profile && records.profile.financialYear);
-  res.json(buildHubEofyAudit(records, { financialYear: fy, quarter: req.query.quarter }));
+  const audit = buildHubEofyAudit(records, { financialYear: fy, quarter: req.query.quarter });
+  audit.tollDedup = buildHubTollDedup(records, { financialYear: fy });
+  res.json(audit);
+});
+
+api.get("/toll-dedup", (req, res) => {
+  if (productOf(req) === "suite") {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (!req.user) {
+    res.status(401).json({
+      error: "Log in to your profile to run the toll and road-charge deduplicator.",
+    });
+    return;
+  }
+  if (!assertProFeature(req, res, "toll_dedup")) return;
+  const records = getActiveRecords(req);
+  const fy = req.query.financialYear || (records.profile && records.profile.financialYear);
+  res.json(buildHubTollDedup(records, { financialYear: fy }));
+});
+
+api.post("/toll-dedup/review", (req, res) => {
+  if (productOf(req) === "suite") {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (!req.user) {
+    res.status(401).json({ error: "Log in to mark a toll flag as reviewed." });
+    return;
+  }
+  if (!assertProFeature(req, res, "toll_dedup")) return;
+  const flagId = String((req.body && req.body.flagId) || "").trim();
+  if (!flagId) {
+    res.status(400).json({ error: "flagId is required." });
+    return;
+  }
+  const records = getRecords(req);
+  const fy = (req.body && req.body.financialYear) || (records.profile && records.profile.financialYear);
+  const before = buildHubTollDedup(records, { financialYear: fy });
+  if (!before.flags.some((flag) => flag.id === flagId)) {
+    res.status(404).json({ error: "That toll flag is not on this year's ledger." });
+    return;
+  }
+  markTollDedupReviewed(records, flagId, req.user);
+  persist(req, { reason: "toll-dedup-review", actor: req.user });
+  res.json(buildHubTollDedup(records, { financialYear: fy }));
 });
 
 // Accountant-ready EOFY ledger as a downloadable PDF (Pro).
@@ -3727,6 +3774,10 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
       if (extras && extras.receiptNumber && !ocrResult.receiptNumber) {
         ocrResult.receiptNumber = extras.receiptNumber;
       }
+    }
+    {
+      const { repairScanFields } = require("./lib/scan-field-repair");
+      repairScanFields(ocrResult);
     }
     if (!ocrResult.invoiceNumber && ocrResult.receiptNumber && /\binvoice\b/i.test(ocrResult.rawText || "")) {
       ocrResult.invoiceNumber = ocrResult.receiptNumber;
