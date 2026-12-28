@@ -5525,11 +5525,15 @@
       const id = pack.identity || {};
       const period = pack.period || {};
       const boxes = Array.isArray(pack.boxes) ? pack.boxes : [];
+      const notGstRegistered = pack.gstRegistered !== true;
       const boxRows = boxes
-        .map(
-          (b) =>
-            `<tr class="${b.id === "9" ? "bas-box-9" : ""}"><td>${esc(b.atoBox || b.id)}</td><td>${esc(b.label)}</td><td>${esc(moneyAud(b.amount))}</td></tr>`
-        )
+        .map((b) => {
+          const oneBNote =
+            b.id === "1B" && notGstRegistered
+              ? `<div class="muted small bas-1b-not-registered">This profile is not marked GST registered. 1B can still show GST from stored purchase receipts; that is a worksheet figure, not a lodged refund. Confirm registration before claiming a GST credit.</div>`
+              : "";
+          return `<tr class="${b.id === "9" ? "bas-box-9" : ""}"><td>${esc(b.atoBox || b.id)}</td><td>${esc(b.label)}${oneBNote}</td><td>${esc(moneyAud(b.amount))}</td></tr>`;
+        })
         .join("");
       const qRows = Array.isArray(pack.quarterly)
         ? pack.quarterly
@@ -8279,7 +8283,7 @@
 
   function getStoredWeek(key) {
     try {
-      // null = never chosen (default to this week). Persist "all" so All weeks sticks.
+      // null = never chosen (default to All weeks so older photos stay visible).
       return localStorage.getItem(weekStorageKey(key));
     } catch {
       return null;
@@ -8486,6 +8490,19 @@
       note.className = "muted gallery-fy-empty hidden";
       container.insertAdjacentElement("afterend", note);
     }
+    // Drop leftover car-gallery filters that were cloned onto another panel.
+    if (cfg.key !== "car-expense") {
+      document.querySelectorAll("#gallery-fy-car-expense, #gallery-week-car-expense").forEach((el) => {
+        const host = el.closest(".panel");
+        const carHost = document.getElementById("car-receipt-gallery");
+        const carPanel = carHost && carHost.closest(".panel");
+        if (host && carPanel && host !== carPanel) {
+          const picker = el.closest(".gallery-fy-picker, .gallery-week-picker");
+          if (picker) picker.remove();
+          else el.remove();
+        }
+      });
+    }
     return {
       fySelect: picker.querySelector("select"),
       weekSelect: actions.querySelector(".gallery-week-select"),
@@ -8539,8 +8556,8 @@
     const todayStart = weekStartMonday(toIsoLocal(new Date()));
     let chosen = stored;
     if (chosen == null) {
-      // Default: this week when it has (or will have) a slot, else all weeks.
-      chosen = weeks.some((w) => w.start === todayStart) ? todayStart : "all";
+      // Default: All weeks. A current-week default hid older receipt photos.
+      chosen = "all";
     }
     if (chosen !== "all" && !weeks.some((w) => w.start === chosen)) {
       chosen = weeks.some((w) => w.start === todayStart) ? todayStart : "all";
@@ -8614,19 +8631,22 @@
     const panel = container.closest(".panel");
     const note = panel && panel.querySelector(".gallery-fy-empty");
     if (note) {
+      const kind =
+        cfg.purpose === "income"
+          ? "income documents"
+          : cfg.categoryScope === "car"
+            ? "car receipt photos"
+            : "expense receipts";
+      let where = active === "all" ? "any financial year" : `FY ${active.replace("-", "–")}`;
+      if (week !== "all") {
+        const end = weekEndSunday(week);
+        where += `, week ${weekLabel(week, end)}`;
+      }
       if (total > 0 && shown === 0) {
-        const kind =
-          cfg.purpose === "income"
-            ? "income documents"
-            : cfg.categoryScope === "car"
-              ? "car receipt photos"
-              : "expense receipts";
-        let where = active === "all" ? "any financial year" : `FY ${active.replace("-", "–")}`;
-        if (week !== "all") {
-          const end = weekEndSunday(week);
-          where += `, week ${weekLabel(week, end)}`;
-        }
         note.textContent = `No ${kind} for ${where}. Switch the week or financial year above to see others.`;
+        note.classList.remove("hidden");
+      } else if (total > 0 && (week !== "all" || active !== "all")) {
+        note.textContent = `Showing ${shown} of ${total} ${kind} for ${where}. Choose “All weeks” to see older photos.`;
         note.classList.remove("hidden");
       } else {
         note.classList.add("hidden");
@@ -8759,13 +8779,14 @@
       }, 400);
     }
 
-    // Monday rollover: jump expense gallery to the new week entry.
-    window.addEventListener("haulage:new-week", (ev) => {
-      const startIso = ev.detail && ev.detail.weekStart;
-      if (!startIso) return;
-      chosenWeek.expense = startIso;
-      setStoredWeek("expense", startIso);
+    // Monday rollover: keep the photo gallery on All weeks so older slips stay visible.
+    window.addEventListener("haulage:new-week", () => {
+      chosenWeek.expense = "all";
+      chosenWeek["car-expense"] = "all";
+      setStoredWeek("expense", "all");
+      setStoredWeek("car-expense", "all");
       applyFilter(GALLERIES[0]);
+      applyFilter(GALLERIES[1]);
     });
   }
 
@@ -8922,7 +8943,7 @@
 
   function getWeekFilter(cfgOrKey) {
     try {
-      // null = never chosen (default to this week). Persist "all" so All weeks sticks
+      // null = never chosen (default to All weeks). Persist "all" so All weeks sticks
       // across re-renders — previously removing the key made sync snap back to this week.
       return localStorage.getItem(weekLedgerStorageKey(cfgOrKey));
     } catch {
@@ -11020,7 +11041,8 @@
 
     try {
       localStorage.setItem("haulage-ledger-week-expense", thisMon);
-      localStorage.setItem("haulage-gallery-week-expense", thisMon);
+      // Keep the photo gallery on All weeks so older receipts stay visible.
+      localStorage.setItem("haulage-gallery-week-expense", "all");
     } catch {
       /* ignore */
     }
@@ -12191,11 +12213,15 @@
       .filter(Boolean)
       .join(" ");
     const dedRows = (brief.deductionLabels || [])
-      .map(
-        (r) =>
-          `<tr><td>${esc(r.label)}</td><td class="amount">${money(r.deductible)}</td><td>${r.count}</td></tr>`
-      )
-      .join("");
+        .map(
+          (r) =>
+            `<tr><td>${esc(r.label)}${
+              (r.categories || []).length
+                ? `<div class="muted small">${esc((r.categories || []).join(" · "))}</div>`
+                : ""
+            }</td><td class="amount">${money(r.deductible)}</td><td>${r.count}</td></tr>`
+        )
+        .join("");
     const points = ((brief.entitySpecific && brief.entitySpecific.points) || [])
       .concat(brief.extraEntities || [])
       .map((p) => `<li>${esc(p)}</li>`)
@@ -12248,6 +12274,18 @@
           ? `<h3>Suggested deduction labels</h3>
       <table class="data"><thead><tr><th>Schedule</th><th>Deductible</th><th>Items</th></tr></thead>
       <tbody>${dedRows}</tbody></table>
+      ${
+        (brief.deductionCategories || []).length
+          ? `<table class="data"><thead><tr><th>Category</th><th>Return label</th><th>Deductible</th></tr></thead><tbody>${(
+              brief.deductionCategories || []
+            )
+              .map(
+                (r) =>
+                  `<tr><td>${esc(r.label)}</td><td>${esc(r.returnLabel)}</td><td class="amount">${money(r.deductible)}</td></tr>`
+              )
+              .join("")}</tbody></table>`
+          : ""
+      }
       ${basisNote ? `<p class="muted">${esc(basisNote)}</p>` : ""}`
           : ""
       }
@@ -19169,6 +19207,9 @@
           const boxId = pending && pending.purpose === "income" ? "income-scan-result" : "scan-result";
           const box = document.getElementById(boxId);
           const cardOpen = Boolean(box && box.querySelector(".scan-confirm"));
+          if (!stillPending || !cardOpen) {
+            document.querySelectorAll(".saving-error").forEach((el) => el.remove());
+          }
           if (stillPending && cardOpen) {
             const err = box.querySelector(".saving-error");
             if (!err) {
@@ -19283,6 +19324,10 @@
       return Array.from(document.querySelectorAll(APPROVE_BUTTON_SEL));
     }
 
+    function clearApproveErrors() {
+      document.querySelectorAll(".saving-error").forEach((el) => el.remove());
+    }
+
     function showApproveError(message) {
       const box =
         document.getElementById("scan-result") || document.getElementById("income-scan-result");
@@ -19365,6 +19410,7 @@
           showApproveError("Approve is waiting for a required field. Check the date, total and GST, then try again.");
           return;
         }
+        clearApproveErrors();
         markApproveSaving(btn);
         setTimeout(() => {
           clearApproveSaving();
@@ -19391,6 +19437,34 @@
           }
           live.click();
         }, 40);
+      },
+      true
+    );
+  }
+
+  function bindClearStaleApproveErrors() {
+    if (document.documentElement.dataset.haulageClearApproveError === "1") return;
+    document.documentElement.dataset.haulageClearApproveError = "1";
+    const clear = () => {
+      document.querySelectorAll(".saving-error").forEach((el) => el.remove());
+    };
+    document.addEventListener(
+      "click",
+      (event) => {
+        const edit =
+          event.target &&
+          event.target.closest &&
+          event.target.closest("#scan-confirm-edit, #income-confirm-edit");
+        if (edit) clear();
+      },
+      true
+    );
+    document.addEventListener(
+      "input",
+      (event) => {
+        const field = event.target;
+        if (!field || !field.closest) return;
+        if (field.closest("#scan-result, #income-scan-result, #scan-confirm-details")) clear();
       },
       true
     );
@@ -19433,6 +19507,7 @@
     wrapAfterIncomeSaved();
     wrapAfterExpenseSavedReliable();
     bindReliableApprovePress();
+    bindClearStaleApproveErrors();
     bindDisabledApproveHint();
   }
 
@@ -19727,7 +19802,7 @@
         <h2>Pre-Lodgement Receipt Audit</h2>
         <span class="muted" id="hub-eofy-audit-tier">Pro</span>
       </div>
-      <p class="muted">Read-only check of this year’s saved expenses before 30 June and the accountant pack. Flags claims over $300 without a stored receipt, scan mismatches, possible duplicates, and diesel rows that would drop BAS 7D fuel tax credit. The quarter-close check also matches each diesel receipt to the ATO rate table and litres × unit price. Nothing is changed until you edit a row.</p>
+      <p class="muted">Read-only check of this year’s saved expenses before 30 June and the accountant pack. Flags claims over $300 without a stored receipt, scan mismatches, possible duplicates, diesel rows that would drop BAS 7D fuel tax credit, and possible heavy-vehicle toll double-claims. The quarter-close check also matches each diesel receipt to the ATO rate table and litres × unit price. Nothing is changed until you edit a row. Toll flags are never deleted automatically.</p>
       <div class="form-actions">
         <select id="hub-eofy-audit-quarter" aria-label="BAS quarter for fuel tax credit close">
           <option value="q1">Q1 Jul–Sep</option>
@@ -19752,7 +19827,7 @@
     if (upgrade) upgrade.classList.remove("hidden");
     if (result && result.dataset.ran !== "1") {
       result.innerHTML =
-        `<p>Pro unlocks the EOFY Pre-Lodgement Receipt Audit: claims over $300 missing a receipt, scan mismatches, duplicate expenses, diesel litres / road-use for BAS 7D, a Fuel Tax Credit quarter-close check, and a readiness score before you export the accountant pack.</p>`;
+        `<p>Pro unlocks the EOFY Pre-Lodgement Receipt Audit: claims over $300 missing a receipt, scan mismatches, duplicate expenses, diesel litres / road-use for BAS 7D, a Fuel Tax Credit quarter-close check, a Heavy-Vehicle Toll &amp; Road-Charge Deduplicator, and a readiness score before you export the accountant pack.</p>`;
     }
   }
 
@@ -19859,6 +19934,26 @@
     const quarterRows = Array.isArray(quarterClose.rows) ? quarterClose.rows : [];
     const quarterReady = Boolean(quarterClose.ready);
     const quarterHtml = quarterRows.map(paintQuarterCloseRow).join("");
+    const tollDedup = data.tollDedup || {};
+    const tollFlags = Array.isArray(tollDedup.flags) ? tollDedup.flags : [];
+    const tollOpen = tollFlags.filter((flag) => !flag.reviewed);
+    const tollHtml = tollFlags
+      .map((flag) => {
+        const reviewed = Boolean(flag.reviewed);
+        return `<article class="hub-eofy-audit-row${reviewed ? "" : " is-flagged"}" data-toll-flag="${esc(flag.id)}">
+          <header>
+            <strong>${esc(flag.message)}</strong>
+            <span>${reviewed ? "Reviewed" : "Needs review"}</span>
+          </header>
+          <p class="muted small">${esc(flag.date || "—")}${flag.amount != null ? ` · ${esc(money(flag.amount))}` : ""}${flag.gantry ? ` · ${esc(flag.gantry)}` : ""}</p>
+          ${
+            reviewed
+              ? ""
+              : `<div class="form-actions"><button type="button" class="btn secondary hub-toll-dedup-review" data-toll-review="${esc(flag.id)}">Mark reviewed</button></div>`
+          }
+        </article>`;
+      })
+      .join("");
     result.innerHTML = `
       <div class="hub-eofy-audit-score">
         <div class="hub-eofy-audit-meter">
@@ -19881,6 +19976,12 @@
         <p class="${quarterReady ? "hub-eofy-audit-ready" : "hub-eofy-audit-review"}">${esc(quarterClose.note || "Select a BAS quarter and run the audit to close BAS 7D.")}</p>
         <p class="muted small">${esc(quarterClose.quarterLabel || "Full financial year")} · FY ${esc(data.financialYear || "")} · ${esc(String(quarterClose.dieselRowCount || 0))} diesel receipt${Number(quarterClose.dieselRowCount) === 1 ? "" : "s"} · estimated 7D ${esc(money(quarterClose.estimatedCredit || 0))} from ${esc(String(quarterClose.estimatedLitres || 0))} L. Accuracy first — this is not a lodged claim.</p>
         ${quarterRows.length ? `<div class="hub-eofy-audit-list">${quarterHtml}</div>` : ""}
+      </section>
+      <section class="hub-eofy-audit-ftc hub-eofy-audit-toll" aria-label="Heavy-Vehicle Toll and Road-Charge Deduplicator">
+        <h3>Heavy-Vehicle Toll &amp; Road-Charge Deduplicator</h3>
+        <p class="${tollOpen.length ? "hub-eofy-audit-review" : "hub-eofy-audit-ready"}">${esc(tollDedup.note || "Run the audit to cross-check toll statements against standalone receipts.")}</p>
+        <p class="muted small">${esc(String(tollDedup.statementCount || 0))} statement${Number(tollDedup.statementCount) === 1 ? "" : "s"} · ${esc(String(tollDedup.tripCount || 0))} parsed trip${Number(tollDedup.tripCount) === 1 ? "" : "s"} · ${esc(String(tollDedup.standaloneCount || 0))} standalone toll receipt${Number(tollDedup.standaloneCount) === 1 ? "" : "s"}. Accuracy first — flags are never deleted automatically.</p>
+        ${tollFlags.length ? `<div class="hub-eofy-audit-list">${tollHtml}</div>` : ""}
       </section>
       ${
         otherFlagged.length
@@ -19909,6 +20010,24 @@
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
     if (window.toast) window.toast("Open Expenses and tap Edit on the flagged row.");
+  }
+
+  async function markTollFlagReviewed(flagId) {
+    if (!flagId) return;
+    try {
+      const res = await fetch(`${API}/toll-dedup/review`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ flagId, financialYear: selectedFy() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not mark that toll flag as reviewed.");
+      const result = document.getElementById("hub-eofy-audit-result");
+      if (result && result.dataset.ran === "1") await runAudit();
+    } catch (err) {
+      if (window.toast) window.toast(err.message || "Could not mark that toll flag as reviewed.");
+    }
   }
 
   async function runAudit() {
@@ -19969,6 +20088,12 @@
         });
       }
       panel.addEventListener("click", (event) => {
+        const reviewBtn = event.target.closest("[data-toll-review]");
+        if (reviewBtn) {
+          event.preventDefault();
+          void markTollFlagReviewed(reviewBtn.getAttribute("data-toll-review"));
+          return;
+        }
         const btn = event.target.closest("[data-audit-jump]");
         if (!btn) return;
         event.preventDefault();
