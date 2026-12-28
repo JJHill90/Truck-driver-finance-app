@@ -2005,6 +2005,8 @@ tr.vending-machine-row {
 .hub-eofy-audit-ftc h3 { margin: 0 0 8px; color: #F0A202; font-size: 1rem; }
 .hub-eofy-audit-row.is-ftc { border-color: #F0A202; }
 .hub-eofy-audit-quarter { border-color: #F0A202; }
+.hub-eofy-audit-toll { border-color: #F0A202; }
+.bas-1b-not-registered { margin-top: 6px; color: #F0A202; }
 .hub-eofy-audit .form-actions select { min-width: 140px; }
 .hub-eofy-audit-other { margin-top: 12px; }
 .hub-eofy-audit-other h3 { margin: 0 0 8px; color: #F0A202; font-size: 1rem; }
