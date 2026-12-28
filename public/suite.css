@@ -797,6 +797,10 @@ body.gotax-suite .suite-line-gst-reconciler-title {
   margin: 0 0 0.35rem;
   font-weight: 600;
 }
+body.gotax-suite .suite-await-extra {
+  display: contents;
+}
+body.gotax-suite #suite-abr-cross-check .eofy-confidence-item,
 body.gotax-suite #suite-line-gst-panel .eofy-confidence-item {
   display: flex;
   justify-content: space-between;

@@ -33,9 +33,10 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(295);
-    expect(notes[0].label).toBe("Version 5.37");
-    expect(notes[0].bullets.join("\n")).toMatch(/Toll|EOFY|All weeks|receipt number/i);
+    expect(notes[0].prNumber).toBe(296);
+    expect(notes[0].label).toBe("Version 5.38");
+    expect(notes[0].bullets.join("\n")).toMatch(/does not change GoTaxation Hub/);
+    expect(notes.find((note) => note.prNumber === 295).bullets.join("\n")).toMatch(/Toll|EOFY|All weeks|receipt number/i);
     expect(notes.find((note) => note.prNumber === 293).bullets.join("\n")).toMatch(/Fuel Tax Credit Quarter-Close|Stationery, logbook/i);
     expect(notes.find((note) => note.prNumber === 292).bullets.join("\n")).toMatch(/Not registered for GST|line items|Income invoice/i);
     expect(notes.find((note) => note.prNumber === 290).bullets.join("\n")).toMatch(/does not change GoTaxation Hub/);

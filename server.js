@@ -3541,6 +3541,9 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     productOf(req) === "suite"
       ? suite.analyzeScan(ocrResult, scanPurpose, records.profile)
       : analyzeScan(ocrResult, scanPurpose, records.profile);
+  if (productOf(req) === "suite" && scanPurpose !== "income") {
+    suite.keepExGstLineItems(ocrResult);
+  }
   let componentBreakdown = analyzed.componentBreakdown;
   const breakdownKind = analyzed.breakdownKind;
   const payPeriod = analyzed.payPeriod;
@@ -4626,6 +4629,9 @@ api.post("/receipts/:id/confirm", (req, res) => {
   const entry = addExpenseWithGst(records, expensePayload);
   if (productOf(req) === "suite") {
     suite.stampSuiteExpenseFromScan(entry, expensePayload, receipt && receipt.ocrResult);
+    if (expensePayload.documentKind) entry.documentKind = expensePayload.documentKind;
+    if (expensePayload.gstRegistered != null) entry.gstRegistered = Boolean(expensePayload.gstRegistered);
+    if (expensePayload.supplierGstRegistered === false) entry.supplierGstRegistered = false;
   }
   stampFuelCreditOnEntry(entry, expensePayload);
   rememberVendor(records, {
@@ -5003,6 +5009,43 @@ api.get("/line-gst-reconcile", (req, res) => {
   const records = scopedSuiteRecords(raw);
   const fy = req.query.financialYear || records.profile.financialYear;
   res.json(suite.buildLineGstReconcileCheck(records, fy));
+});
+
+api.get("/abr-cross-check", async (req, res) => {
+  if (productOf(req) !== "suite") {
+    res.status(404).json({ error: "Live ABR ABN & GST-Registration Cross-Check is a Go Taxation Suite feature." });
+    return;
+  }
+  if (!assertProFeature(req, res, "abr_cross_check")) return;
+  try {
+    const raw = getActiveRecords(req);
+    const records = scopedSuiteRecords(raw);
+    const fy = req.query.financialYear || records.profile.financialYear;
+    const result = await suite.buildAbrCrossCheck(records, fy);
+    res.json(result);
+  } catch (_err) {
+    res.status(500).json({ error: "Could not run the ABR cross-check." });
+  }
+});
+
+api.post("/abr-cross-check/:id/review", (req, res) => {
+  if (productOf(req) !== "suite") {
+    res.status(404).json({ error: "Live ABR ABN & GST-Registration Cross-Check is a Go Taxation Suite feature." });
+    return;
+  }
+  if (!assertProFeature(req, res, "abr_cross_check")) return;
+  if (!req.user) {
+    res.status(401).json({ error: "Log in to mark this ABR flag reviewed." });
+    return;
+  }
+  const records = getRecords(req);
+  const entry = suite.confirmAbrCrossCheck(records, req.params.id, req.user);
+  if (!entry) {
+    res.status(404).json({ error: "Expense not found." });
+    return;
+  }
+  persist(req);
+  res.json({ entry, reviewed: true });
 });
 
 api.post("/line-gst-reconcile/:id/confirm", (req, res) => {
