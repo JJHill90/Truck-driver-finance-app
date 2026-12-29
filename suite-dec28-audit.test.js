@@ -33,7 +33,7 @@ describe("Suite 28 Dec client hooks", () => {
     expect(suiteJs).toMatch(/wrapSuiteApproveRetry/);
     expect(suiteJs).toMatch(/confidenceFieldsConfirmed\(\)/);
     expect(suiteJs).not.toMatch(/fields\.every\(\(field\) => fieldEdited\(field\)\)/);
-    expect(suiteHtml).toMatch(/suite\.js\?v=298/);
+    expect(suiteHtml).toMatch(/suite\.js\?v=299/);
     expect(hubHtml).not.toMatch(/suite-line-gst-panel/);
   });
 
