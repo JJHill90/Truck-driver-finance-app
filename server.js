@@ -40,6 +40,8 @@ const { applyHubStationeryScanLabel } = require("./lib/hub-stationery-category")
 const { applyDieselPumpBand } = require("./lib/diesel-pump-band");
 const { buildHubEofyAudit } = require("./lib/hub-eofy-audit");
 const { buildHubTollDedup, markTollDedupReviewed } = require("./lib/hub-toll-dedup");
+const { hubCompression, applyHubStaticCacheHeaders, applyKeepAlive } = require("./lib/hub-http");
+const { mergeCropIntoOcr } = require("./lib/hub-rescan-coach");
 const { guessPrintedExtras } = require("./lib/local-receipt-ocr");
 const { cleanPartyName, isWeakVendor, looksLikeDocumentHeading, isGarbageVendorName } = require("./lib/ocr-keywords");
 const { bakeExifOrientation } = require("./lib/scan-orient");
@@ -1031,6 +1033,7 @@ function legacyHubRedirect(req, res, next) {
 }
 
 const app = express();
+app.use(hubCompression);
 // Legacy Hub hosts → gotaxationhub.com, before www→apex so
 // www.godriverhub.com lands on the new origin in a single hop.
 app.use(legacyHubRedirect);
@@ -4368,6 +4371,52 @@ api.post("/receipts/manual", (req, res) => {
   res.json({ entry: expense, analysis: expenseAnalysis(req, expense) });
 });
 
+api.post("/receipts/:id/coach-crop", optionalScanMultipart, async (req, res) => {
+  if (productOf(req) === "suite") {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (!req.user) {
+    res.status(401).json({ error: "Log in to rescan this receipt." });
+    return;
+  }
+  if (!assertProFeature(req, res, "rescan_coach")) return;
+  const records = getRecords(req);
+  const receipt = (records.receipts || []).find((r) => r && r.id === req.params.id);
+  if (!receipt) {
+    res.status(404).json({ error: "Receipt not found." });
+    return;
+  }
+  const upload = normalizeScanUpload(req);
+  if (!upload.imageBase64) {
+    res.status(400).json({ error: "Missing crop image." });
+    return;
+  }
+  try {
+    const vision = visionForScan(req);
+    const cropOcr = await extractForScan(vision.client, upload.imageBase64, upload.mimeType, upload.filename, {
+      purpose: receipt.purpose === "income" ? "income" : "expense",
+      product: "haulage",
+      visionMode: vision.mode,
+    });
+    const merged = mergeCropIntoOcr(receipt.ocrResult || {}, cropOcr || {});
+    receipt.ocrResult = merged;
+    receipt.coachCropAt = new Date().toISOString();
+    persist(req);
+    const analyzed = analyzeScan(merged, receipt.purpose === "income" ? "income" : "expense", records.profile);
+    res.json({
+      ok: true,
+      receipt: { id: receipt.id, filename: receipt.filename, purpose: receipt.purpose },
+      ocrResult: merged,
+      cropOcr,
+      compliance: analyzed.compliance,
+      originalKept: true,
+    });
+  } catch (err) {
+    res.status(500).json({ error: (err && err.message) || "Could not read the crop." });
+  }
+});
+
 api.post("/receipts/:id/confirm", (req, res) => {
   if (!req.user) {
     res.status(401).json({
@@ -4812,6 +4861,12 @@ function buildReqAccountantPack(req) {
   const fy = req.query.financialYear || req.query.fy || records.profile.financialYear;
   const profile = profileFor(records, fy);
   const summary = summariseFor(req, records, profile);
+  if (productOf(req) !== "suite") {
+    applyAtoReturnLabels(summary, {
+      product: "haulage",
+      entity: entityFromProfile(profile, "haulage", summary),
+    });
+  }
   return buildAccountantPack(records, profile, {
     product: productOf(req),
     financialYear: fy,
@@ -4946,6 +5001,7 @@ function basProductName(req) {
 
 api.get("/bas", (req, res) => {
   if (!assertProPlusFeature(req, res, "bas")) return;
+  res.setHeader("Cache-Control", "no-store");
   res.json(buildReqBasPack(req));
 });
 
@@ -5554,9 +5610,13 @@ app.get(["/suite/share/:token", "/haulage/share/:token", "/share/:token"], (_req
   res.sendFile(path.join(PUBLIC_DIR, "share.html"));
 });
 
-function appShellStatic(root) {
+function appShellStatic(root, opts = {}) {
   return express.static(root, {
     setHeaders(res, filePath) {
+      if (opts.hubCache) {
+        applyHubStaticCacheHeaders(res, filePath);
+        return;
+      }
       if (/\.(?:html|js|css)$/i.test(filePath)) {
         res.setHeader("Cache-Control", "no-store");
       }
@@ -5590,7 +5650,7 @@ if (suite.isStandaloneSuite()) {
   app.get(["/haulage/fuelhub", "/haulage/fuelhub/"], (_req, res) => {
     res.redirect(302, "/haulage/");
   });
-  app.use("/haulage", appShellStatic(PUBLIC_DIR));
+  app.use("/haulage", appShellStatic(PUBLIC_DIR, { hubCache: true }));
   app.get("/haulage", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.sendFile(path.join(PUBLIC_DIR, "index.html"));
@@ -5650,7 +5710,7 @@ function bootListen() {
   const reviewer = suite.isStandaloneSuite()
     ? reviewerDemo.ensureReviewerDemo()
     : reviewerDemo.ensureHubReviewerDemo();
-  app.listen(PORT, "0.0.0.0", () => {
+  const server = app.listen(PORT, "0.0.0.0", () => {
     if (suite.isStandaloneSuite()) {
       console.log(`Go Taxation Suite overview at http://localhost:${PORT}/`);
       console.log(`Go Taxation Suite (standalone) running at http://localhost:${PORT}/suite/`);
@@ -5679,6 +5739,7 @@ function bootListen() {
     });
     startRecurringCatchupScheduler();
   });
+  if (!suite.isStandaloneSuite()) applyKeepAlive(server);
 }
 
 module.exports = {

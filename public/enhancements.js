@@ -5603,6 +5603,7 @@
     async function loadBasWorksheet() {
       const seq = ++basRequestSeq;
       const quarterAtRequest = (byId("bas-quarter") || {}).value || "";
+      const fresh = `${basQueryString()}${basQueryString() ? "&" : "?"}fresh=${Date.now()}`;
       if (basAbort) {
         try {
           basAbort.abort();
@@ -5613,9 +5614,10 @@
       basAbort = new AbortController();
       const signal = basAbort.signal;
       try {
-        const res = await fetch(`${API}/bas${basQueryString()}`, {
+        const res = await fetch(`${API}/bas${fresh}`, {
           credentials: "same-origin",
           cache: "no-store",
+          headers: { "Cache-Control": "no-store" },
           signal,
         });
         const pack = await res.json().catch(() => ({}));
@@ -7583,10 +7585,7 @@
     const grossIncome = Number(s.income && s.income.assessableTotal) || 0;
     const deductible = Number(s.expenses && s.expenses.deductibleTotal) || 0;
     const grossSpend = Number(s.expenses && s.expenses.grossTotal) || 0;
-    const netTaxable =
-      s.taxEstimate && s.taxEstimate.taxableIncome != null
-        ? Number(s.taxEstimate.taxableIncome) || 0
-        : Math.max(0, grossIncome - deductible);
+    const netTaxable = grossIncome - deductible;
     const netIncome = grossIncome;
     return { grossIncome, deductible, grossSpend, netTaxable, netIncome };
   }
@@ -7608,7 +7607,7 @@
   }
 
   function spendOfIncomePct(spend, income) {
-    if (!(income > 0)) return income === 0 && spend > 0 ? 100 : null;
+    if (!(income > 0)) return null;
     return Math.round((spend / income) * 1000) / 10;
   }
 
@@ -7635,11 +7634,25 @@
     const pct = spendOfIncomePct(nums.grossSpend, nums.netIncome);
     const card = cards[3];
     card.className = "stat-card tax enh-spend-vs-income-stat";
+    const emptyIncome = !(nums.netIncome > 0) && nums.grossSpend > 0;
     card.innerHTML = `
       <div class="label">Total Spend vs Net Income</div>
-      <div class="value">${pct == null ? "—" : fmtPct(pct)}</div>
-      <div class="sub">Spend ${fmt(nums.grossSpend)} · Net income ${fmt(nums.netIncome)}</div>`;
+      <div class="value">${emptyIncome ? "No income yet" : pct == null ? "—" : fmtPct(pct)}</div>
+      <div class="sub">${
+        emptyIncome
+          ? `Spend ${fmt(nums.grossSpend)} · add income to compare`
+          : `Spend ${fmt(nums.grossSpend)} · Net income ${fmt(nums.netIncome)}`
+      }</div>`;
     relabelIncomeStatCards();
+    const taxableCard = [...cards].find((cardEl) =>
+      /net taxable income minus expenses/i.test((cardEl.querySelector(".label") || {}).textContent || "")
+    );
+    if (taxableCard && !(nums.grossIncome > 0) && nums.deductible > 0) {
+      const value = taxableCard.querySelector(".value");
+      if (value) value.textContent = fmt(nums.netTaxable);
+      const sub = taxableCard.querySelector(".sub");
+      if (sub) sub.textContent = "No income recorded yet — expenses still count";
+    }
   }
 
   function renderSnapshot(nums, host, extras) {
@@ -7711,7 +7724,11 @@
           </div>
           <div class="enh-pie-side">
             <ul class="enh-pie-legend">${legend}</ul>
-            <p class="muted">Log income and spending to compare.</p>
+            <p class="muted">${
+              spend > 0 && !(income > 0)
+                ? `Spend ${fmt(spend)} with no income recorded yet.`
+                : "Log income and spending to compare."
+            }</p>
           </div>
         </div>`;
     } else {
@@ -8694,6 +8711,14 @@
             method: "DELETE",
             credentials: "same-origin",
           });
+          if (typeof window.haulageDropReceipt === "function") {
+            window.haulageDropReceipt(btn.dataset.delReceipt);
+          }
+          if (typeof renderReceiptGallery === "function") renderReceiptGallery();
+          if (typeof renderIncomeGallery === "function") renderIncomeGallery();
+          document.querySelectorAll(".gallery-week-select, .gallery-fy-select").forEach((el) => {
+            el.dispatchEvent(new Event("change"));
+          });
           if (typeof refreshAll === "function") await refreshAll();
         } catch (err) {
           if (typeof toast === "function") toast(err.message || "Delete failed");
@@ -8721,13 +8746,10 @@
     const keys = purpose === "income" ? ["income"] : ["expense", "car-expense"];
     if (date) {
       const fy = fyForDate(date);
-      const week = weekStartMonday(date);
       for (const key of keys) {
         if (fy) chosenFy[key] = fy;
-        if (week && key !== "income") {
-          chosenWeek[key] = week;
-          setStoredWeek(key, week);
-        }
+        // Keep the driver's gallery week (default All weeks). Jumping to the
+        // scanned receipt's week hid older photos and persisted after reload.
       }
     }
     for (const cfg of GALLERIES) applyFilter(cfg);
@@ -10885,6 +10907,27 @@
       window.__haulageQuietUntil = 0;
       window.__haulageForceLiveRefresh = true;
       window.__haulageLiveRecords = true;
+      if (typeof renderExpenseList === "function") {
+        try {
+          renderExpenseList();
+        } catch {
+          /* full refresh still runs */
+        }
+      }
+      if (typeof renderIncomeList === "function") {
+        try {
+          renderIncomeList();
+        } catch {
+          /* full refresh still runs */
+        }
+      }
+      if (typeof renderReceiptGallery === "function") {
+        try {
+          renderReceiptGallery();
+        } catch {
+          /* gallery counts refresh with records */
+        }
+      }
       if (typeof refreshAll === "function") await refreshAll();
       else if (typeof window.refreshAll === "function") await window.refreshAll();
     }
@@ -15110,6 +15153,13 @@
       function awaitingAwareSetView(name) {
         const result = prev.apply(this, arguments);
         if (name === "income" || name === "expenses" || name === "receipts") {
+          if (name === "income" && typeof renderIncomeList === "function") {
+            try {
+              renderIncomeList();
+            } catch {
+              /* list paints again after refresh */
+            }
+          }
           requestAnimationFrame(scheduleRefreshUi);
         }
         return result;
@@ -20129,4 +20179,203 @@
     }
   }, 250);
 })();
+
+/* GoTaxation Hub — 30 Dec audit: approve-card category sync, BAS refresh, rescan coach. */
+(function haulageHubDec30Audit() {
+  "use strict";
+
+  function isSuite() {
+    return Boolean(document.body && document.body.classList.contains("gotax-suite"));
+  }
+
+  function paid() {
+    return typeof window.haulageHubPaidTier === "function" && window.haulageHubPaidTier();
+  }
+
+  function pending() {
+    try {
+      return typeof pendingReceiptConfirm !== "undefined" ? pendingReceiptConfirm : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function categoryText(id) {
+    if (!id) return "";
+    if (typeof globalThis.categoryLabel === "function") return globalThis.categoryLabel(id);
+    return String(id).replace(/_/g, " ");
+  }
+
+  function syncApproveSummary() {
+    if (isSuite()) return;
+    const box = document.getElementById("scan-result");
+    if (!box) return;
+    const select = document.getElementById("scan-confirm-category");
+    const chosen = (select && select.value) || "";
+    if (!chosen) return;
+    const meta = box.querySelector(".scan-confirm-meta");
+    if (!meta) return;
+    const spans = [...meta.querySelectorAll("span")];
+    const catSpan = spans.find((el) => /category:/i.test(el.textContent || ""));
+    const label = categoryText(chosen);
+    if (catSpan) catSpan.innerHTML = `<strong>Category:</strong> ${label}`;
+    else meta.insertAdjacentHTML("beforeend", `<span><strong>Category:</strong> ${label}</span>`);
+    const pendingCard = pending();
+    if (pendingCard && pendingCard.ocrResult) pendingCard.ocrResult.suggestedCategory = chosen;
+  }
+
+  function coachNeeded(ocr) {
+    if (!ocr) return false;
+    if (ocr.reshoot || ocr.lowConfidence || ocr.approveBlocked) return true;
+    if (String(ocr.confidence || "").toLowerCase() === "low") return true;
+    if (ocr.ocrSource === "unreadable" || ocr.ocrSource === "fallback") return true;
+    const amount = Number(ocr.amount);
+    return !Number.isFinite(amount) || amount === 0;
+  }
+
+  function tipsFor(ocr) {
+    const blob = `${ocr.notes || ""} ${ocr.ocrError || ""} ${ocr.rawText || ""}`.toLowerCase();
+    const tips = [];
+    if (/dark|shadow|dim/.test(blob)) tips.push("Too dark — move into brighter, even light.");
+    if (/glare|flash|reflect/.test(blob)) tips.push("Glare on the slip — tilt it and leave the flash off.");
+    if (/blur|soft|focus/.test(blob)) tips.push("Blurry — hold still and fill the amber frame.");
+    if (/fad|thermal|blank/.test(blob)) tips.push("Faded thermal paper — dark background, no flash.");
+    const amount = Number(ocr.amount);
+    if (!Number.isFinite(amount) || amount === 0 || ocr.amountNeedsCheck) {
+      tips.push("Total or GST looks cropped — capture just that area as a second photo.");
+    }
+    if (ocr.dateNeedsInput || ocr.dateUnsure) tips.push("Include the top of the slip so the date can be read.");
+    if (!tips.length) tips.push("Retake in even light with the whole receipt in the frame.");
+    return tips;
+  }
+
+  function paintCoach() {
+    if (isSuite()) return;
+    const box = document.getElementById("scan-result");
+    if (!box || !box.querySelector(".scan-confirm")) return;
+    const card = pending();
+    const ocr = (card && card.ocrResult) || {};
+    const existing = box.querySelector("[data-rescan-coach]");
+    if (!coachNeeded(ocr)) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing) return;
+    const panel = document.createElement("div");
+    panel.className = "enh-section hub-rescan-coach";
+    panel.setAttribute("data-rescan-coach", "1");
+    if (!paid()) {
+      panel.innerHTML = `<h4>Photo is hard to read</h4><p>This photo is hard to read. Retake in good light, or upgrade to Pro for a guided rescan.</p>`;
+    } else {
+      const tips = tipsFor(ocr).map((tip) => `<li>${tip}</li>`).join("");
+      panel.innerHTML = `<h4>Faded-receipt rescan coach</h4>
+        <p class="muted">Accuracy first — Approve stays off until you confirm the figures. The original photo stays as substantiation.</p>
+        <ul>${tips}</ul>
+        <div class="scan-confirm-actions">
+          <button type="button" class="btn secondary" data-coach-retake>Retake photo (1080p)</button>
+          <button type="button" class="btn secondary" data-coach-crop>Capture total / GST area</button>
+        </div>
+        <input type="file" accept="image/*" capture="environment" hidden data-coach-crop-file />`;
+    }
+    const actions = box.querySelector(".scan-confirm-actions");
+    if (actions) actions.insertAdjacentElement("beforebegin", panel);
+    else box.appendChild(panel);
+  }
+
+  async function fileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Could not read the crop."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function mergeCrop(file) {
+    const card = pending();
+    const receiptId = card && (card.receiptId || (card.receipt && card.receipt.id));
+    if (!receiptId || !file) return;
+    const dataUrl = await fileToDataUrl(file);
+    const res = await fetch(`${window.location.origin}/api/haulage/receipts/${encodeURIComponent(receiptId)}/coach-crop`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ imageBase64: dataUrl, mimeType: file.type || "image/jpeg", filename: file.name || "crop.jpg" }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Could not merge the crop.");
+    if (card && data.ocrResult) card.ocrResult = data.ocrResult;
+    const amount = document.getElementById("scan-confirm-amount");
+    if (amount && data.ocrResult && data.ocrResult.amount != null) amount.value = data.ocrResult.amount;
+    const gst = document.getElementById("scan-confirm-gst");
+    if (gst && data.ocrResult && data.ocrResult.gstAmount != null) gst.value = data.ocrResult.gstAmount;
+    if (typeof toast === "function") toast("Crop merged into this pending receipt. Original photo kept.");
+    const coach = document.querySelector("[data-rescan-coach]");
+    if (coach) coach.remove();
+    paintCoach();
+  }
+
+  function refreshBasIfOpen() {
+    if (isSuite()) return;
+    const shown = document.getElementById("bas-pack-result");
+    const load = document.getElementById("bas-pack-load");
+    if (shown && shown.querySelector(".bas-worksheet") && load) load.click();
+  }
+
+  function start() {
+    if (isSuite()) return;
+    document.addEventListener(
+      "change",
+      (event) => {
+        if (event.target && event.target.id === "scan-confirm-category") syncApproveSummary();
+        if (event.target && event.target.matches && event.target.matches("[data-coach-crop-file]")) {
+          const file = event.target.files && event.target.files[0];
+          if (file) void mergeCrop(file).catch((err) => toast && toast(err.message));
+        }
+      },
+      true
+    );
+    document.addEventListener(
+      "click",
+      (event) => {
+        const retake = event.target && event.target.closest && event.target.closest("[data-coach-retake]");
+        if (retake) {
+          event.preventDefault();
+          document.getElementById("pick-receipt-camera")?.click();
+        }
+        const crop = event.target && event.target.closest && event.target.closest("[data-coach-crop]");
+        if (crop) {
+          event.preventDefault();
+          const input = document.querySelector("[data-coach-crop-file]");
+          if (input) input.click();
+        }
+      },
+      true
+    );
+    const box = document.getElementById("scan-result");
+    if (box && !box.dataset.hubDec30Watch) {
+      box.dataset.hubDec30Watch = "1";
+      new MutationObserver(() => {
+        paintCoach();
+        syncApproveSummary();
+      }).observe(box, { childList: true, subtree: true });
+    }
+    const origRefresh = window.refreshAll;
+    if (typeof origRefresh === "function" && !origRefresh.__hubDec30Bas) {
+      async function wrapped() {
+        const result = await origRefresh.apply(this, arguments);
+        refreshBasIfOpen();
+        return result;
+      }
+      wrapped.__hubDec30Bas = true;
+      window.refreshAll = wrapped;
+    }
+    paintCoach();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+  setTimeout(start, 600);
+})();
+
 
