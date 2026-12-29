@@ -578,7 +578,27 @@ function addExpenseWithGst(records, payload) {
 }
 
 function finaliseSummary(summary, records, profile, product) {
-  return alignLedgerSummary(summary, records, profile || (records && records.profile) || {}, product);
+  const aligned = alignLedgerSummary(summary, records, profile || (records && records.profile) || {}, product);
+  if (
+    product === "suite" &&
+    aligned &&
+    aligned.expenses &&
+    aligned.expenses.workSnapshot &&
+    aligned.expenses.deductibleTotal != null
+  ) {
+    aligned.expenses.workSnapshot.deductibleTotal = aligned.expenses.deductibleTotal;
+  }
+  if (
+    product === "suite" &&
+    aligned &&
+    aligned.allowances &&
+    aligned.allowances.workSnapshot &&
+    aligned.expenses &&
+    aligned.expenses.deductibleTotal != null
+  ) {
+    aligned.allowances.workSnapshot.deductibleTotal = aligned.expenses.deductibleTotal;
+  }
+  return aligned;
 }
 
 function expenseAnalysis(req, entry) {
@@ -2903,7 +2923,8 @@ api.get("/forecast", (req, res) => {
 
 /** LAFHA / Travel allowance days claimed vs FY length (planning snapshot). */
 api.get("/overnight-days", (req, res) => {
-  const records = getActiveRecords(req);
+  const raw = getActiveRecords(req);
+  const records = productOf(req) === "suite" ? scopedSuiteRecords(raw) : raw;
   const fy =
     (req.query.fy && String(req.query.fy)) ||
     (req.query.financialYear && String(req.query.financialYear)) ||
@@ -3545,7 +3566,7 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
       ? suite.analyzeScan(ocrResult, scanPurpose, records.profile)
       : analyzeScan(ocrResult, scanPurpose, records.profile);
   if (productOf(req) === "suite" && scanPurpose !== "income") {
-    suite.keepExGstLineItems(ocrResult);
+    suite.polishSuiteExpenseScan(ocrResult, { unknownGst: false });
   }
   let componentBreakdown = analyzed.componentBreakdown;
   const breakdownKind = analyzed.breakdownKind;
@@ -3694,6 +3715,7 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
       ocrResult.gstAmount = reconciledGst;
       ocrResult.gst = reconciledGst;
     }
+    if (product === "suite") suite.leaveUnknownGstWhenUnread(ocrResult);
     if (ocrResult.suggestedCategory) {
       ocrResult.suggestedCategory = canonicalCategoryId(
         normalizeExpenseCategoryId(ocrResult.suggestedCategory)
@@ -4115,9 +4137,11 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
           console.warn("ABR lookup skipped:", err.message);
         }
         if (productOf(req) === "suite" && ocrPurpose !== "income") {
+          suite.polishSuiteExpenseScan(enriched.ocrResult);
           const ent = resolveReqEntitlements(req);
           if (ent && (ent.isPro || ent.isProPlus || ent.isAdmin)) {
             enriched.ocrResult.gstSupplierBadge = suite.buildGstSupplierBadge(enriched.ocrResult);
+            enriched.mixedGstSplit = suite.splitMixedGstScan(enriched.ocrResult);
           }
         }
         const {
@@ -4158,6 +4182,7 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
           duplicateMatches,
           wantsRaster,
           forceDuplicate,
+          mixedGstSplit: enriched.mixedGstSplit || null,
         };
       },
       {
@@ -4271,6 +4296,8 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
           productOf(req) === "suite" && payload.scanPurpose === "expense"
             ? suite.inspectLineGstScan(payload.ocrResult, payload.primaryTotal && payload.primaryTotal.amount)
             : null,
+        mixedGstSplit:
+          productOf(req) === "suite" && payload.scanPurpose === "expense" ? payload.mixedGstSplit || null : null,
       })
     );
   } catch (err) {
@@ -4681,6 +4708,22 @@ api.post("/receipts/:id/confirm", (req, res) => {
     if (expensePayload.documentKind) entry.documentKind = expensePayload.documentKind;
     if (expensePayload.gstRegistered != null) entry.gstRegistered = Boolean(expensePayload.gstRegistered);
     if (expensePayload.supplierGstRegistered === false) entry.supplierGstRegistered = false;
+    const paidSplit = proFeatureOpen(resolveReqEntitlements(req), req.user);
+    if (paidSplit) {
+      const split =
+        expensePayload.mixedGstSplit ||
+        suite.splitMixedGstScan({
+          ...(receipt && receipt.ocrResult),
+          amount: entry.amount,
+          gstAmount: entry.gstAmount,
+          lineItems: entry.lineItems || (receipt && receipt.ocrResult && receipt.ocrResult.lineItems),
+          suggestedCategory: entry.category,
+          vendor: entry.vendor,
+        });
+      if (split) {
+        suite.applyMixedGstSplit(entry, split, expensePayload.privateLineItems || expensePayload.privateLines || []);
+      }
+    }
   }
   stampFuelCreditOnEntry(entry, expensePayload);
   rememberVendor(records, {
@@ -4748,10 +4791,11 @@ api.get("/receipts/:id", (req, res) => {
   }
   const purpose = receipt.purpose === "income" ? "income" : "expense";
   const ocr = { ...(receipt.ocrResult || {}) };
-  if (productOf(req) === "suite" && purpose !== "income" && !ocr.gstSupplierBadge) {
+  if (productOf(req) === "suite" && purpose !== "income") {
+    suite.polishSuiteExpenseScan(ocr);
     const ent = resolveReqEntitlements(req);
     if (ent && (ent.isPro || ent.isProPlus || ent.isAdmin)) {
-      ocr.gstSupplierBadge = suite.buildGstSupplierBadge(ocr);
+      if (!ocr.gstSupplierBadge) ocr.gstSupplierBadge = suite.buildGstSupplierBadge(ocr);
     }
   }
   res.json(
@@ -5102,6 +5146,48 @@ api.post("/abr-cross-check/:id/review", (req, res) => {
   }
   persist(req);
   res.json({ entry, reviewed: true });
+});
+
+api.get("/mixed-gst-split", (req, res) => {
+  if (productOf(req) !== "suite") {
+    res.status(404).json({ error: "Mixed-GST Shop Splitter is a Go Taxation Suite feature." });
+    return;
+  }
+  if (!assertProFeature(req, res, "mixed_gst_splitter")) return;
+  const raw = getActiveRecords(req);
+  const records = scopedSuiteRecords(raw);
+  const fy = req.query.financialYear || records.profile.financialYear;
+  res.json(suite.buildMixedGstSplitCheck(records, fy));
+});
+
+api.post("/mixed-gst-split/:id", (req, res) => {
+  if (productOf(req) !== "suite") {
+    res.status(404).json({ error: "Mixed-GST Shop Splitter is a Go Taxation Suite feature." });
+    return;
+  }
+  if (!assertProFeature(req, res, "mixed_gst_splitter")) return;
+  if (!req.user) {
+    res.status(401).json({ error: "Log in to update this GST split." });
+    return;
+  }
+  const records = getRecords(req);
+  const entry = ((records && records.expenses) || []).find((row) => row && row.id === req.params.id && !row.deletedAt);
+  if (!entry) {
+    res.status(404).json({ error: "Expense not found." });
+    return;
+  }
+  const receipt = (records.receipts || []).find((row) => row && row.id === entry.receiptId);
+  const split = suite.splitMixedGstScan({
+    ...(receipt && receipt.ocrResult),
+    amount: entry.amount,
+    gstAmount: entry.gstAmount,
+    lineItems: entry.lineItems || (receipt && receipt.ocrResult && receipt.ocrResult.lineItems),
+    suggestedCategory: entry.category,
+    vendor: entry.vendor,
+  });
+  if (split) suite.applyMixedGstSplit(entry, split, (req.body && (req.body.privateLineItems || req.body.privateLines)) || []);
+  persist(req);
+  res.json({ entry, split: entry.mixedGstSplit || split });
 });
 
 api.post("/line-gst-reconcile/:id/confirm", (req, res) => {

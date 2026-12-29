@@ -333,6 +333,7 @@
           void refreshSuiteLedgerSurfaces();
         }, 0);
         revealSavedExpensePeriod(entry);
+        keepSuiteGalleryFilter();
         return result;
       }
       wrapped.__suiteLedgerRefresh = true;
@@ -540,6 +541,9 @@
             componentBreakdown: data.componentBreakdown || ocr.componentBreakdown || [],
             lineGstReconcile: data.lineGstReconcile || null,
             gstRegistered: ocr.gstRegistered,
+            gstRegistrationUnknown: ocr.gstRegistrationUnknown === true || ocr.gstRegistered == null,
+            gstUnknown: ocr.gstUnknown === true,
+            mixedGstSplit: data.mixedGstSplit || ocr.mixedGstSplit || null,
             abr: ocr.abr || null,
             receiptId: (data.receipt && data.receipt.id) || "",
           };
@@ -958,6 +962,14 @@
       tyres: "Tyres & wheel services (work car)",
       registration_insurance: "Registration & insurance (work portion)",
       vehicle_car: "Car — cents per km or logbook (ATO D1)",
+      other_work: "Other work-related expense",
+      parking_tolls: "Parking, tolls & road charges (work)",
+      tools_equipment: "Tools & equipment",
+      clothing_protective: "Protective clothing & uniforms",
+      office_admin: "Office & admin",
+      business_supplies: "Business supplies",
+      tax_affairs: "Cost of managing tax affairs",
+      fuel: "Fuel (work car — logbook / actual)",
     };
     return fallback[wanted] || wanted.replace(/_/g, " ");
   }
@@ -1136,14 +1148,31 @@
             if (payField && payField.value) payload.paymentMethod = payField.value;
             if (receiptField && receiptField.value) payload.receiptNumber = receiptField.value;
             if (kindField && kindField.value) payload.documentKind = kindField.value;
-            if (gstRegField) payload.gstRegistered = Boolean(gstRegField.checked);
-            if (
+            const vendorField = byId("scan-confirm-vendor") || byId("enh-await-entity");
+            if (vendorField && String(vendorField.value || "").trim()) payload.vendor = String(vendorField.value).trim();
+            if (gstRegField) {
+              if ((scan.gstRegistrationUnknown || scan.gstRegistered == null) && !gstRegField.checked) {
+                delete payload.gstRegistered;
+              } else {
+                payload.gstRegistered = Boolean(gstRegField.checked);
+              }
+            }
+            if (scan.gstRegistrationUnknown || scan.gstRegistered == null) {
+              payload.gstRegistrationUnknown = true;
+              if (payload.gstAmount === 0 && (scan.gstUnknown || scan.gstAmount == null)) {
+                payload.gstAmount = null;
+              }
+            } else if (
               scan.gstRegistered === false ||
-              (gstRegField && !gstRegField.checked) ||
               (scan.abr && scan.abr.gstRegistered === false) ||
               (scan.gstSupplierBadge && scan.gstSupplierBadge.status === "not_registered")
             ) {
               payload.supplierGstRegistered = false;
+            }
+            if (scan.mixedGstSplit) payload.mixedGstSplit = scan.mixedGstSplit;
+            const privateBoxes = document.querySelectorAll("[data-suite-private-line]:checked");
+            if (privateBoxes.length) {
+              payload.privateLineItems = Array.from(privateBoxes).map((box) => box.getAttribute("data-suite-private-line"));
             }
             if (paidPlan() && scanNeedsConfidenceReview(scan)) {
               const edited =
@@ -1222,7 +1251,8 @@
       const row = list.find((item) => item && String(item.id) === String(id));
       if (!row || !row.receiptId) return;
       const receipt = receipts.find((item) => item && String(item.id) === String(row.receiptId));
-      if (!receipt || row.noReceipt || !(receipt.hasImage || receipt.imagePath || receipt.fileAvailable)) return;
+      if (!receipt || row.noReceipt) return;
+      if (!(receipt.hasImage || receipt.imagePath || receipt.fileAvailable || row.receiptId)) return;
       const actions = tr.querySelector(".row-actions");
       if (!actions) return;
       actions.querySelectorAll("[data-attach-expense], [data-attach-income]").forEach((btn) => btn.remove());
@@ -1320,7 +1350,7 @@
       restored.add(label.toLowerCase());
       const tr = document.createElement("tr");
       tr.className = "suite-gst-free-line";
-      tr.innerHTML = `<td>${label.replace(/</g, "&lt;")} <span class="enh-badge">GST-free</span></td><td class="enh-amt">${amount.toFixed(2)}</td>`;
+      tr.innerHTML = `<td>${label.replace(/</g, "&lt;")} <span class="enh-badge">GST-free</span></td><td class="enh-amt">$${amount.toFixed(2)}</td>`;
       const gstRow = Array.from(table.querySelectorAll("tr")).find((row) =>
         /^gst$/i.test(String((row.children[0] && row.children[0].textContent) || "").trim())
       );
@@ -1583,13 +1613,249 @@
           paintOptimisticReceiptStatus();
           paintSuiteLedgerChrome();
           restoreGstFreeBreakdownRows();
+          restoreMissingBreakdownLines();
           paintLineGstReconciler();
+          paintMixedGstSplitter();
+          paintUnknownGstFields();
+          paintVendorApproveGate();
           void repairIncomePdfPreview();
         } finally {
           window.__suiteChromePainting = false;
         }
       }).observe(el, { childList: true, subtree: true });
     });
+  }
+
+  function moneyAud(n) {
+    const v = Number(n);
+    return Number.isFinite(v) ? `$${v.toFixed(2)}` : "";
+  }
+
+  function restoreMissingBreakdownLines() {
+    const scan = window.__suiteLastScan || {};
+    const host = byId("enh-panel") || byId("scan-result");
+    const table = host && host.querySelector(".enh-breakdown tbody");
+    if (!table) return;
+    const existing = Array.from(table.querySelectorAll("tr")).map((tr) =>
+      String((tr.children[0] && tr.children[0].textContent) || "")
+        .trim()
+        .toLowerCase()
+    );
+    (scan.lineItems || []).forEach((item) => {
+      const label = String((item && (item.description || item.label)) || "").trim();
+      const amount = Number(item && item.amount);
+      if (!label || !Number.isFinite(amount) || amount === 0) return;
+      if (/^(total|gst|subtotal|credit total)$/i.test(label)) return;
+      if (existing.some((row) => row.includes(label.toLowerCase()))) return;
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${label.replace(/</g, "&lt;")}</td><td class="enh-amt">${moneyAud(amount)}</td>`;
+      const gstRow = Array.from(table.querySelectorAll("tr")).find((row) =>
+        /^gst$/i.test(String((row.children[0] && row.children[0].textContent) || "").trim())
+      );
+      if (gstRow) table.insertBefore(tr, gstRow);
+      else table.appendChild(tr);
+    });
+  }
+
+  function paintUnknownGstFields() {
+    const scan = window.__suiteLastScan || {};
+    if (!scan.gstRegistrationUnknown && scan.gstRegistered != null && !scan.gstUnknown) return;
+    const gstEl = byId("scan-confirm-gst") || byId("enh-await-gst");
+    if (gstEl && (scan.gstUnknown || scan.gstAmount == null) && !gstEl.dataset.suiteGstUnknown) {
+      if (gstEl.value === "0" || gstEl.value === "0.00") gstEl.value = "";
+      gstEl.placeholder = "GST not read";
+      gstEl.dataset.suiteGstUnknown = "1";
+    }
+    const reg = byId("scan-confirm-gst-reg") || byId("enh-await-gst-reg");
+    if (reg && (scan.gstRegistrationUnknown || scan.gstRegistered == null)) {
+      reg.checked = false;
+      reg.indeterminate = true;
+      const label = reg.closest("label");
+      if (label && !label.querySelector(".suite-gst-unknown")) {
+        const note = document.createElement("span");
+        note.className = "suite-gst-unknown muted small";
+        note.textContent = " GST registration unknown — check the receipt";
+        note.dataset.suiteGstUnknownNote = "1";
+        label.appendChild(note);
+      }
+    }
+  }
+
+  function currentApproveVendor() {
+    const field =
+      byId("scan-confirm-vendor") ||
+      byId("enh-await-entity") ||
+      document.querySelector("#manual-receipt-form [name='vendor']");
+    if (field && String(field.value || "").trim()) return String(field.value).trim();
+    const scan = window.__suiteLastScan || {};
+    return String(scan.vendor || "").trim();
+  }
+
+  function paintVendorApproveGate() {
+    const box = byId("scan-result");
+    if (!box || !box.querySelector(".scan-confirm")) return;
+    let vendorField = byId("scan-confirm-vendor");
+    if (!vendorField) {
+      const grid = box.querySelector(".scan-confirm-form");
+      if (grid) {
+        const label = document.createElement("label");
+        label.innerHTML = `Vendor<input type="text" id="scan-confirm-vendor" value="${String(
+          (window.__suiteLastScan && window.__suiteLastScan.vendor) || ""
+        ).replace(/"/g, "&quot;")}" placeholder="Shop or supplier" />`;
+        grid.appendChild(label);
+        vendorField = byId("scan-confirm-vendor");
+        vendorField.addEventListener("input", () => paintVendorApproveGate());
+      }
+    }
+    const missing = !currentApproveVendor();
+    let hint = box.querySelector(".suite-vendor-missing");
+    if (missing) {
+      if (!hint) {
+        hint = document.createElement("p");
+        hint.className = "suite-vendor-missing banner";
+        const host = box.querySelector(".scan-confirm") || box;
+        host.insertAdjacentElement("afterbegin", hint);
+      }
+      const nextHint = "Vendor was not read. Enter the shop or supplier before Approve & save.";
+      if (hint.textContent !== nextHint) hint.textContent = nextHint;
+    } else if (hint) {
+      hint.remove();
+    }
+    box.querySelectorAll("#scan-confirm-yes, #scan-confirm-apply").forEach((btn) => {
+      if (btn.dataset.suiteConfidenceGated === "1" && btn.disabled) return;
+      if (missing) {
+        btn.disabled = true;
+        btn.dataset.suiteVendorGated = "1";
+        btn.title = "Enter the vendor before Approve & save.";
+      } else if (btn.dataset.suiteVendorGated === "1") {
+        btn.disabled = false;
+        delete btn.dataset.suiteVendorGated;
+        btn.title = "";
+      }
+    });
+  }
+
+  function paintMixedGstSplitter() {
+    if (!paidPlan()) return;
+    const scan = window.__suiteLastScan || {};
+    const split = scan.mixedGstSplit;
+    const box = byId("scan-result");
+    if (!box || !box.querySelector(".scan-confirm") || !split || !split.mixed) return;
+    let card = box.querySelector(".suite-mixed-gst-splitter");
+    if (!card) {
+      card = document.createElement("div");
+      card.className = "suite-mixed-gst-splitter";
+      const panel = box.querySelector("#enh-panel") || box.querySelector(".scan-confirm");
+      if (panel) panel.insertAdjacentElement("afterend", card);
+      else box.appendChild(card);
+    }
+    const rows = (split.lines || [])
+      .map(
+        (row) => `<label class="checkbox"><input type="checkbox" data-suite-private-line="${String(row.description || "")
+          .replace(/"/g, "&quot;")}" ${row.private ? "checked" : ""} /> ${String(row.description || "Item").replace(
+          /</g,
+          "&lt;"
+        )} · ${moneyAud(row.amount)} · ${row.gstFree ? "GST-free" : "Taxable"} — mark private</label>`
+      )
+      .join("");
+    const html = `<p class="suite-mixed-gst-splitter-title">Mixed-GST Shop Splitter</p>
+      <p>GST-free ${moneyAud(split.gstFreeAmount)} · Taxable ${moneyAud(split.taxableAmount)} · GST credit ${moneyAud(
+        split.gstCredit
+      )} · Business portion ${moneyAud(split.businessAmount)}</p>
+      <div class="suite-mixed-gst-lines">${rows}</div>
+      <p class="muted small">Pro splits mixed shop dockets. Private lines stay off the claim. Saving is never blocked.</p>`;
+    if (card.dataset.suiteSplitSig !== html) {
+      card.dataset.suiteSplitSig = html;
+      card.innerHTML = html;
+    }
+  }
+
+  function keepSuiteGalleryFilter() {
+    try {
+      const chosen = localStorage.getItem("haulage-gallery-week-expense");
+      if (!chosen) localStorage.setItem("haulage-gallery-week-expense", "all");
+      const select = byId("gallery-week-expense");
+      const wanted = localStorage.getItem("haulage-gallery-week-expense") || "all";
+      if (select && select.value !== wanted) {
+        select.value = wanted;
+        select.dispatchEvent(new Event("change"));
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function showScanSurfaceMessage(message) {
+    const box = byId("scan-result");
+    if (!box) return;
+    box.classList.remove("hidden");
+    if (!box.querySelector(".scan-confirm") && !box.querySelector(".suite-scan-error")) {
+      box.innerHTML = `<p class="suite-scan-error muted">${String(message || "Scan did not open. Try the upload again.")}</p>`;
+    }
+    if (window.toast) window.toast(message);
+  }
+
+  function wrapSuiteScanReliability() {
+    const pick = byId("pick-receipt");
+    const fileInput = byId("receipt-file");
+    if (pick && fileInput && pick.dataset.suiteScanReset !== "1") {
+      pick.dataset.suiteScanReset = "1";
+      pick.addEventListener(
+        "click",
+        () => {
+          try {
+            fileInput.value = "";
+          } catch {
+            /* ignore */
+          }
+        },
+        true
+      );
+    }
+    const orig = window.uploadReceiptFile;
+    if (typeof orig !== "function" || orig.__suiteScanReliable) return;
+    async function wrapped(file) {
+      void file;
+      if (window.__haulageScanBusy) {
+        showScanSurfaceMessage("A scan is still running. Wait for it to finish, then upload again.");
+        return;
+      }
+      const galleryBefore = (() => {
+        try {
+          return localStorage.getItem("haulage-gallery-week-expense") || "all";
+        } catch {
+          return "all";
+        }
+      })();
+      try {
+        const result = await orig.apply(this, arguments);
+        const pending = pendingScan();
+        const box = byId("scan-result");
+        const hasCard = Boolean(box && box.querySelector(".scan-confirm"));
+        const hasError = Boolean(box && /could not upload|scan did not|still running/i.test(box.textContent || ""));
+        const records = suiteState() && suiteState().records;
+        const awaiting = ((records && records.receipts) || []).some((row) => row && row.awaitingConfirm);
+        if (!hasCard && !pending && !hasError && !awaiting) {
+          showScanSurfaceMessage("The scan finished without an approve card. Upload the receipt again or enter it manually.");
+        }
+        try {
+          localStorage.setItem("haulage-gallery-week-expense", galleryBefore || "all");
+        } catch {
+          /* ignore */
+        }
+        keepSuiteGalleryFilter();
+        paintUnknownGstFields();
+        paintVendorApproveGate();
+        paintMixedGstSplitter();
+        return result;
+      } catch (err) {
+        showScanSurfaceMessage((err && err.message) || "Could not upload that receipt.");
+        throw err;
+      }
+    }
+    wrapped.__suiteScanReliable = true;
+    wrapped.__suiteIncomeOffer = orig.__suiteIncomeOffer;
+    window.uploadReceiptFile = wrapped;
   }
 
   function start() {
@@ -1599,6 +1865,7 @@
     wrapSuiteLedgerRefresh();
     wrapIncomeUploadFocus();
     wrapExpenseInvoiceToIncome();
+    wrapSuiteScanReliability();
     watchIncomeApproveCard();
     captureSuiteScanPayload();
     wrapSuiteConfirmFetch();
@@ -1613,10 +1880,12 @@
     setTimeout(wrapSuiteLedgerRefresh, 400);
     setTimeout(wrapIncomeUploadFocus, 400);
     setTimeout(wrapExpenseInvoiceToIncome, 400);
+    setTimeout(wrapSuiteScanReliability, 450);
     setTimeout(watchIncomeApproveCard, 400);
     setTimeout(watchConfidenceGate, 400);
     setTimeout(wrapSuiteApproveRetry, 400);
     setTimeout(watchSuiteLedgerChrome, 400);
+    keepSuiteGalleryFilter();
     setTimeout(wireDepreciationExport, 800);
     setTimeout(wireEofyConfidence, 800);
     setTimeout(wireLineGstReconcilePanel, 800);

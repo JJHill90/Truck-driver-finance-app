@@ -800,6 +800,27 @@ body.gotax-suite .suite-line-gst-reconciler-title {
 body.gotax-suite .suite-await-extra {
   display: contents;
 }
+body.gotax-suite .suite-vendor-missing,
+body.gotax-suite .suite-scan-error {
+  margin: 0.45rem 0;
+}
+body.gotax-suite .suite-mixed-gst-splitter {
+  margin: 0.75rem 0 0.35rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid #1e4d3a;
+  background: #10261c;
+  color: #c8ebd8;
+}
+body.gotax-suite .suite-mixed-gst-splitter-title {
+  margin: 0 0 0.35rem;
+  font-weight: 600;
+}
+body.gotax-suite .suite-mixed-gst-lines {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.4rem 0;
+}
 body.gotax-suite #suite-abr-cross-check .eofy-confidence-item,
 body.gotax-suite #suite-line-gst-panel .eofy-confidence-item {
   display: flex;
