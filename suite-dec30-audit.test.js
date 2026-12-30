@@ -70,7 +70,7 @@ describe("Suite 30 Dec client guards", () => {
     expect(suiteJs).toMatch(/Mixed-GST Shop Splitter/);
     expect(suiteJs).toMatch(/Other work-related expense/);
     expect(suiteJs).toMatch(/\$\{amount\.toFixed\(2\)\}/);
-    expect(suiteHtml).toMatch(/suite\.js\?v=303/);
+    expect(suiteHtml).toMatch(/suite\.js\?v=305/);
     expect(hubHtml).not.toMatch(/suite-mixed-gst-splitter/);
     expect(hubHtml).not.toMatch(/Mixed-GST Shop Splitter/);
   });

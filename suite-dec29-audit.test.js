@@ -40,7 +40,7 @@ describe("Suite 29 Dec client freeze guards", () => {
     expect(suiteJs).toMatch(/enh-await-pay/);
     expect(suiteJs).toMatch(/Repairs & servicing \(work car\)/);
     expect(suiteJs).toMatch(/\/abr-cross-check/);
-    expect(suiteHtml).toMatch(/suite\.js\?v=303/);
+    expect(suiteHtml).toMatch(/suite\.js\?v=305/);
     expect(hubHtml).not.toMatch(/suite-confidence-gate/);
     expect(hubHtml).not.toMatch(/abr-cross-check/);
   });

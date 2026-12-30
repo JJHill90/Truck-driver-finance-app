@@ -33,8 +33,8 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(303);
-    expect(notes[0].label).toBe("Version 5.45");
+    expect(notes[0].prNumber).toBe(305);
+    expect(notes[0].label).toBe("Version 5.47");
     expect(notes[0].bullets.join("\n")).toMatch(/does not change GoTaxation Hub/);
     expect(notes.find((note) => note.prNumber === 301).bullets.join("\n")).toMatch(/Pro\+|89\.99/);
     expect(notes.find((note) => note.prNumber === 298).bullets.join("\n")).toMatch(/Rescan Coach|ATO label|All weeks/i);
