@@ -90,15 +90,28 @@ describe("Go Taxation Suite store / launcher icon", () => {
       "utf8"
     );
     const bg = fs.readFileSync(path.join(ANDROID_RES, "values", "ic_launcher_background.xml"), "utf8");
+    const bgDrawable = fs.readFileSync(
+      path.join(ANDROID_RES, "drawable", "ic_launcher_background.xml"),
+      "utf8"
+    );
     const html = fs.readFileSync(path.join(ROOT, "public", "suite", "index.html"), "utf8");
 
+    expect(launcher).toMatch(/@drawable\/ic_launcher_background/);
+    expect(round).toMatch(/@drawable\/ic_launcher_background/);
     expect(launcher).toMatch(/@drawable\/ic_launcher_foreground/);
     expect(round).toMatch(/@drawable\/ic_launcher_foreground/);
     expect(bg).toMatch(/#FFFFFF/i);
+    expect(bgDrawable).toMatch(/#FFFFFF/i);
+    expect(bgDrawable).toMatch(/M0,0h108v108h-108z/);
     expect(fg).toMatch(/#080A0E/);
     expect(fg).toMatch(/#38BDF8/);
     expect(fg).toMatch(/#F0A202/);
     expect(fg).toMatch(/#FFFFFF/);
+    // Page bounds 27–81 × 24–84, centre (54, 54) on the 108 canvas.
+    expect(fg).toMatch(/M39,24 h32/);
+    expect(fg).toMatch(/M65,24 L81,40 H65 Z/);
+    expect(fg).not.toMatch(/M34,28/);
+    expect(fgV24).toMatch(/M39,24 h32/);
     expect(fgV24).toMatch(/#38BDF8/);
     expect(fg).not.toMatch(/capacitor/i);
     expect(html).toMatch(/rel="apple-touch-icon"[^>]+href="\/suite\/icon-512\.png"/);
