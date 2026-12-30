@@ -3681,6 +3681,9 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     }
   }
 
+  if (productOf(req) === "suite" && scanPurpose !== "income") {
+    suite.repairSuiteScanLines(ocrResult);
+  }
   const analyzed =
     productOf(req) === "suite"
       ? suite.analyzeScan(ocrResult, scanPurpose, records.profile)
@@ -3961,10 +3964,14 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
   } else if (scanPurpose === "expense") {
     polishBreakdown(componentBreakdown, ocrResult);
     if (productOf(req) === "suite") {
+      suite.repairSuiteScanLines(ocrResult);
       componentBreakdown = suite.mergeCleanLineItems(
         suite.filterSuiteBreakdown(componentBreakdown),
         ocrResult
       );
+      ocrResult.componentBreakdown = componentBreakdown;
+      suite.syncSuiteBreakdownLines(ocrResult);
+      componentBreakdown = ocrResult.componentBreakdown;
     }
     ocrResult.componentBreakdown = componentBreakdown;
   }
@@ -4258,6 +4265,8 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
         }
         if (productOf(req) === "suite" && ocrPurpose !== "income") {
           suite.polishSuiteExpenseScan(enriched.ocrResult);
+          suite.syncSuiteBreakdownLines(enriched.ocrResult);
+          enriched.componentBreakdown = enriched.ocrResult.componentBreakdown || enriched.componentBreakdown;
           const ent = resolveReqEntitlements(req);
           if (ent && (ent.isPro || ent.isProPlus || ent.isAdmin)) {
             enriched.ocrResult.gstSupplierBadge = suite.buildGstSupplierBadge(enriched.ocrResult);
@@ -4913,6 +4922,7 @@ api.get("/receipts/:id", (req, res) => {
   const ocr = { ...(receipt.ocrResult || {}) };
   if (productOf(req) === "suite" && purpose !== "income") {
     suite.polishSuiteExpenseScan(ocr);
+    suite.syncSuiteBreakdownLines(ocr);
     const ent = resolveReqEntitlements(req);
     if (ent && (ent.isPro || ent.isProPlus || ent.isAdmin)) {
       if (!ocr.gstSupplierBadge) ocr.gstSupplierBadge = suite.buildGstSupplierBadge(ocr);
@@ -5308,6 +5318,45 @@ api.post("/mixed-gst-split/:id", (req, res) => {
   if (split) suite.applyMixedGstSplit(entry, split, (req.body && (req.body.privateLineItems || req.body.privateLines)) || []);
   persist(req);
   res.json({ entry, split: entry.mixedGstSplit || split });
+});
+
+api.get("/instant-asset-sort", (req, res) => {
+  if (productOf(req) !== "suite") {
+    res.status(404).json({ error: "Instant Asset Sorter is a Go Taxation Suite feature." });
+    return;
+  }
+  if (!assertProPlusFeature(req, res, "instant_asset_sorter")) return;
+  const raw = getActiveRecords(req);
+  const records = scopedSuiteRecords(raw);
+  const fy = req.query.financialYear || records.profile.financialYear;
+  res.json(suite.buildInstantAssetSort(records, records.profile || {}, fy));
+});
+
+api.post("/instant-asset-sort/:id", (req, res) => {
+  if (productOf(req) !== "suite") {
+    res.status(404).json({ error: "Instant Asset Sorter is a Go Taxation Suite feature." });
+    return;
+  }
+  if (!assertProPlusFeature(req, res, "instant_asset_sorter")) return;
+  if (!req.user) {
+    res.status(401).json({ error: "Log in to override this asset treatment." });
+    return;
+  }
+  const records = getRecords(req);
+  const entry = ((records && records.expenses) || []).find((row) => row && row.id === req.params.id && !row.deletedAt);
+  if (!entry) {
+    res.status(404).json({ error: "Expense not found." });
+    return;
+  }
+  try {
+    suite.applyInstantAssetOverride(entry, req.body || {});
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message || "Could not override that line." });
+    return;
+  }
+  persist(req);
+  const fy = (records.profile && records.profile.financialYear) || "";
+  res.json({ entry, finding: suite.inspectInstantAssetExpense(entry, records.profile || {}, fy) });
 });
 
 api.post("/line-gst-reconcile/:id/confirm", (req, res) => {
