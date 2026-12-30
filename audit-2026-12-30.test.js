@@ -185,7 +185,7 @@ describe("30 Dec — gallery week, toll trips, dashboard empty state, coach", ()
     expect(enhSrc).toMatch(/No income yet/);
     expect(enhSrc).toMatch(/data-rescan-coach/);
     expect(enhSrc).toMatch(/height: \{ ideal: 1080 \}/);
-    expect(hubHtml).toMatch(/enhancements\.js\?v=301/);
+    expect(hubHtml).toMatch(/enhancements\.js\?v=302/);
     expect(hubHtml).toMatch(/defer/);
   });
 
@@ -242,7 +242,7 @@ describe("30 Dec — Hub compression and cache headers", () => {
     const decoded = zlib.gunzipSync(html.body).toString("utf8");
     expect(decoded).toMatch(/GoTaxation Hub/);
 
-    const js = await request(server, "/haulage/enhancements.js?v=301", { "Accept-Encoding": "gzip" });
+    const js = await request(server, "/haulage/enhancements.js?v=302", { "Accept-Encoding": "gzip" });
     expect(js.status).toBe(200);
     expect(js.headers["cache-control"]).toMatch(/immutable/);
     expect(js.headers["content-encoding"]).toBe("gzip");
