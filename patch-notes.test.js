@@ -33,9 +33,10 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(301);
-    expect(notes[0].label).toBe("Version 5.43");
-    expect(notes[0].bullets.join("\n")).toMatch(/Pro\+|89\.99/);
+    expect(notes[0].prNumber).toBe(302);
+    expect(notes[0].label).toBe("Version 5.44");
+    expect(notes[0].bullets.join("\n")).toMatch(/Edit details first|Fuel Docket Rebuilder|travel day/i);
+    expect(notes.find((note) => note.prNumber === 301).bullets.join("\n")).toMatch(/Pro\+|89\.99/);
     expect(notes.find((note) => note.prNumber === 298).bullets.join("\n")).toMatch(/Rescan Coach|ATO label|All weeks/i);
     expect(notes.find((note) => note.prNumber === 295).bullets.join("\n")).toMatch(/Toll|EOFY|All weeks|receipt number/i);
     expect(notes.find((note) => note.prNumber === 293).bullets.join("\n")).toMatch(/Fuel Tax Credit Quarter-Close|Stationery, logbook/i);

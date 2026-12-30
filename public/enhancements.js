@@ -1753,6 +1753,7 @@
               creditNote: Boolean(ocr.creditNote),
               documentKind: ocr.documentKind || "",
               gstRegistered: ocr.gstRegistered === true,
+              gstRegistrationUnknown: ocr.gstRegistrationUnknown === true || ocr.gstRegistered == null,
               gstSupplierBadge: ocr.gstSupplierBadge || data.gstSupplierBadge || null,
               gstAmount: ocr.gstAmount ?? ocr.gst ?? null,
               suggestedCategoryLabel: ocr.suggestedCategoryLabel || "",
@@ -2473,6 +2474,37 @@
     }
     const registered = box.querySelector("#scan-confirm-gst-reg");
     if (registered && !isScanFieldDirty(registered) && printed > 0) registered.checked = true;
+    paintGstRegistrationUnknown(box);
+  }
+
+  function paintGstRegistrationUnknown(box) {
+    if (!box || document.body.classList.contains("gotax-suite") || !latest) return;
+    const unknown = latest.gstRegistrationUnknown === true || latest.gstRegistered == null;
+    const registered = box.querySelector("#scan-confirm-gst-reg");
+    if (!registered) return;
+    const label = registered.closest("label");
+    if (!unknown) {
+      if (label && label.dataset.gstUnknown === "1") {
+        label.dataset.gstUnknown = "0";
+        const text = label.querySelector("[data-gst-reg-label]");
+        if (text) text.textContent = "GST registered";
+      }
+      return;
+    }
+    if (!isScanFieldDirty(registered)) registered.checked = false;
+    registered.indeterminate = true;
+    if (label) {
+      label.dataset.gstUnknown = "1";
+      let text = label.querySelector("[data-gst-reg-label]");
+      if (!text) {
+        const leftover = [...label.childNodes].find((node) => node.nodeType === 3 && /GST registered/i.test(node.textContent || ""));
+        if (leftover) leftover.textContent = "";
+        text = document.createElement("span");
+        text.setAttribute("data-gst-reg-label", "1");
+        label.appendChild(text);
+      }
+      text.textContent = "GST registration unknown — tick only if the receipt shows the supplier is registered";
+    }
   }
 
   function paintDocumentKindLabel(box) {
@@ -2501,6 +2533,7 @@
       paintGstMismatchBanner(box);
       paintApproveGate(box);
       paintDocumentKindLabel(box);
+      paintGstRegistrationUnknown(box);
       ensureScanDateField(box);
       syncMissingDateApprove(box);
       return;
@@ -2534,6 +2567,7 @@
     paintGstMismatchBanner(box);
     paintApproveGate(box);
     paintDocumentKindLabel(box);
+    paintGstRegistrationUnknown(box);
     ensureScanDateField(box);
     gateExpenseConfirmVendor(box);
     gateMissingScanDate(box);
@@ -3823,7 +3857,17 @@
       if (!data || !data.receipt) {
         throw new Error((data && data.error) || "Scan failed");
       }
-      stopOcrProgress();
+      const incomeOcr = (data && data.ocrResult) || {};
+      const incomeTotals = (data && data.detectedTotals) || [];
+      const incomePrimary = (incomeTotals.find((row) => row && row.primary) || incomeTotals[0] || {}).amount;
+      const incomeHint = [incomePrimary, incomeOcr.amount, incomeOcr.grossTotal, incomeOcr.netPay].find((value) => {
+        const n = Number(value);
+        return Number.isFinite(n) && n !== 0;
+      });
+      stopOcrProgress({
+        amount: incomeHint,
+        pending: Boolean(data && data.ocrPending) || Boolean(incomeOcr.ocrPending),
+      });
       latest = null;
       await yieldToUi();
       await new Promise((resolve) => setTimeout(resolve, 80));
@@ -13773,17 +13817,6 @@
         /* ignore */
       }
     }
-    const paid =
-      typeof window.haulageHubPaidTier === "function" ? window.haulageHubPaidTier() : false;
-    if (paid && start && todayStart && start !== todayStart) {
-      try {
-        const chosen = localStorage.getItem("haulage-ledger-week-expense");
-        const visible = chosen || todayStart;
-        if (visible && visible !== "all" && visible !== start) return;
-      } catch {
-        /* fall through to the free reveal */
-      }
-    }
     revealWeek("haulage-ledger-week-expense");
     revealWeek("haulage-gallery-week-expense");
   }
@@ -14623,6 +14656,49 @@
     return receipts().filter((r) => isMissingLink(r, purpose));
   }
 
+  function awaitingFuelNeeded(category, ocr) {
+    if (document.body.classList.contains("gotax-suite")) return false;
+    if (category === "fuel" || category === "adblue_fluids") return true;
+    return Number(ocr && ocr.dieselLitres) > 0 || /\b(diesel|distillate)\b/i.test(String((ocr && (ocr.fuelType || ocr.description)) || ""));
+  }
+
+  function bindAwaitingFuelFields(modal, ocr, purpose) {
+    if (!modal || purpose === "income" || document.body.classList.contains("gotax-suite")) return;
+    const select = modal.querySelector("#enh-await-category");
+    const sync = () => {
+      const category = (select && select.value) || (ocr && ocr.suggestedCategory) || "";
+      const needed = awaitingFuelNeeded(category, ocr);
+      let litres = modal.querySelector("#enh-await-litres");
+      if (!needed) {
+        modal.querySelectorAll("[data-await-fuel]").forEach((el) => el.remove());
+        return;
+      }
+      if (litres) return;
+      const grid = modal.querySelector(".scan-confirm-form");
+      if (!grid) return;
+      const wrap = document.createElement("div");
+      wrap.setAttribute("data-await-fuel", "1");
+      wrap.className = "span-2";
+      wrap.innerHTML = `<label>Diesel litres<input type="number" id="enh-await-litres" min="0" step="0.01" value="${esc(
+        (ocr && (ocr.dieselLitres || (ocr.fuelTaxCredit && ocr.fuelTaxCredit.litres))) || ""
+      )}" /></label>
+        <label class="checkbox"><input type="radio" name="enh-await-ftc-use" value="on_road" ${
+          ocr && ocr.fuelTaxCredit && ocr.fuelTaxCredit.use === "off_road" ? "" : "checked"
+        } /> On public roads</label>
+        <label class="checkbox"><input type="radio" name="enh-await-ftc-use" value="off_road" ${
+          ocr && ocr.fuelTaxCredit && ocr.fuelTaxCredit.use === "off_road" ? "checked" : ""
+        } /> Off-road or auxiliary (higher rate)</label>`;
+      const desc = modal.querySelector("#enh-await-desc");
+      if (desc && desc.closest("label")) desc.closest("label").insertAdjacentElement("beforebegin", wrap);
+      else grid.appendChild(wrap);
+    };
+    if (select && !select.dataset.awaitFuelWatch) {
+      select.dataset.awaitFuelWatch = "1";
+      select.addEventListener("change", sync);
+    }
+    sync();
+  }
+
   function ensureBanner(viewId, bannerId) {
     const view = document.getElementById(viewId);
     if (!view) return null;
@@ -14879,6 +14955,7 @@
         </div>
       </div>`;
     document.body.appendChild(modal);
+    bindAwaitingFuelFields(modal, o, purpose);
 
     const close = () => modal.remove();
     modal.querySelectorAll("[data-enh-await-cancel]").forEach((el) => {
@@ -14974,6 +15051,18 @@
           }
           if (typeof refreshAll === "function") await refreshAll();
           else scheduleRefreshUi();
+          if (typeof window.haulageRefreshAlerts === "function") {
+            try {
+              await window.haulageRefreshAlerts();
+            } catch {
+              /* banner can wait */
+            }
+          }
+          if (saved && saved.entry && saved.entry.receiptId && typeof window.haulageRevealReceiptPhoto === "function") {
+            window.haulageRevealReceiptPhoto(saved.entry.receiptId);
+          } else if (typeof globalThis.renderReceiptGallery === "function") {
+            globalThis.renderReceiptGallery();
+          }
         } catch (err) {
           notify(err.message || "Save failed");
           const btn = modal.querySelector("[data-enh-await-save]");
@@ -18945,6 +19034,15 @@
       }
       const ack = document.getElementById("enh-approve-ack");
       if (ack && ack.checked) payload.acknowledgeScanCheck = true;
+      const gstReg = document.getElementById("scan-confirm-gst-reg");
+      if (
+        !document.body.classList.contains("gotax-suite") &&
+        (ocr.gstRegistrationUnknown || ocr.gstRegistered == null) &&
+        gstReg &&
+        !gstReg.checked
+      ) {
+        payload.gstRegistered = null;
+      }
       return payload;
     }
     wrapped.__shownCategory = true;
@@ -19361,8 +19459,19 @@
       if (idx >= 0) state.records.expenses[idx] = { ...state.records.expenses[idx], ...entry };
       else state.records.expenses.unshift(entry);
     }
-    const receipt = (state.records.receipts || []).find((row) => row && String(row.id) === String(id));
+    state.records.receipts = state.records.receipts || [];
+    let receipt = state.records.receipts.find((row) => row && String(row.id) === String(id));
+    if (!receipt && id) {
+      receipt = {
+        id,
+        hasImage: true,
+        purpose: purpose === "income" ? "income" : "expense",
+        filename: (entry && (entry.filename || entry.vendor || entry.entity)) || "Receipt",
+      };
+      state.records.receipts.unshift(receipt);
+    }
     if (receipt) {
+      receipt.hasImage = receipt.hasImage || Boolean(receipt.imagePath) || true;
       if (purpose === "income") receipt.linkedIncomeId = (entry && entry.id) || receipt.linkedIncomeId;
       else receipt.linkedExpenseId = (entry && entry.id) || receipt.linkedExpenseId;
       receipt.awaitingConfirm = false;
@@ -19374,6 +19483,11 @@
     } else {
       if (typeof globalThis.renderExpenseList === "function") globalThis.renderExpenseList();
       if (typeof globalThis.renderExpenseTotals === "function") globalThis.renderExpenseTotals();
+    }
+    if (purpose === "income") {
+      if (typeof globalThis.renderIncomeGallery === "function") globalThis.renderIncomeGallery();
+    } else if (typeof globalThis.renderReceiptGallery === "function") {
+      globalThis.renderReceiptGallery();
     }
   }
   window.haulageApplyConfirmedReceipt = applyConfirmedReceipt;
@@ -20391,9 +20505,15 @@
     if (!meta) return;
     const spans = [...meta.querySelectorAll("span")];
     const catSpan = spans.find((el) => /category:/i.test(el.textContent || ""));
-    const label = categoryText(chosen);
-    if (catSpan) catSpan.innerHTML = `<strong>Category:</strong> ${label}`;
-    else meta.insertAdjacentHTML("beforeend", `<span><strong>Category:</strong> ${label}</span>`);
+    const label = String(categoryText(chosen) || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;");
+    const next = `<strong>Category:</strong> ${label}`;
+    if (catSpan) {
+      if (catSpan.innerHTML !== next) catSpan.innerHTML = next;
+    } else {
+      meta.insertAdjacentHTML("beforeend", `<span>${next}</span>`);
+    }
     const pendingCard = pending();
     if (pendingCard && pendingCard.ocrResult) pendingCard.ocrResult.suggestedCategory = chosen;
   }
@@ -20550,6 +20670,158 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
   setTimeout(start, 600);
+})();
+
+/* GoTaxation Hub — Pro Fuel Docket Rebuilder for faded diesel receipts. */
+(function haulageHubFuelDocketRebuilder() {
+  "use strict";
+
+  function isSuite() {
+    return Boolean(document.body && document.body.classList.contains("gotax-suite"));
+  }
+
+  function paid() {
+    return typeof window.haulageHubPaidTier === "function" && window.haulageHubPaidTier();
+  }
+
+  function pending() {
+    try {
+      return typeof pendingReceiptConfirm !== "undefined" ? pendingReceiptConfirm : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function looksLikeFuel(ocr) {
+    if (!ocr) return false;
+    if (ocr.fuelDocketRebuilt) return false;
+    const fuelish =
+      ocr.suggestedCategory === "fuel" ||
+      /\b(diesel|distillate)\b/i.test(String(ocr.fuelType || ocr.description || ocr.vendor || ""));
+    const unread =
+      ocr.reshoot ||
+      String(ocr.confidence || "").toLowerCase() === "low" ||
+      ocr.ocrSource === "unreadable" ||
+      ocr.ocrSource === "fallback" ||
+      !(Number(ocr.amount) > 0);
+    if (fuelish && (unread || !(Number(ocr.dieselLitres) > 0))) return true;
+    if (ocr.suggestedCategory === "meals") return false;
+    return Boolean(ocr.reshoot || ocr.ocrSource === "unreadable");
+  }
+
+  function fieldValue(id) {
+    const el = document.getElementById(id);
+    return el ? String(el.value || "").trim() : "";
+  }
+
+  function paintRebuilder() {
+    if (isSuite()) return;
+    const box = document.getElementById("scan-result");
+    if (!box || !box.querySelector(".scan-confirm")) return;
+    const card = pending();
+    const ocr = (card && card.ocrResult) || {};
+    if (!looksLikeFuel(ocr)) {
+      const existing = box.querySelector("[data-fuel-docket]");
+      if (existing) existing.remove();
+      return;
+    }
+    if (box.querySelector("[data-fuel-docket]")) return;
+    const panel = document.createElement("div");
+    panel.className = "enh-section hub-fuel-docket";
+    panel.setAttribute("data-fuel-docket", "1");
+    if (!paid()) {
+      panel.innerHTML = `<h4>Fuel Docket Rebuilder</h4><p>This fuel receipt is hard to read. Upgrade to Pro to rebuild servo, date, litres, road use, total and GST so BAS 7D still has substantiation.</p>`;
+    } else {
+      panel.innerHTML = `<h4>Fuel Docket Rebuilder</h4>
+        <p class="muted">Accuracy first. Type the figures from the docket. The original photo stays as substantiation. Approve stays a separate step.</p>
+        <div class="form-grid scan-confirm-form">
+          <label>Servo / supplier<input type="text" id="hub-fuel-servo" value="${String(ocr.vendor || "").replace(/"/g, "&quot;")}" /></label>
+          <label>Date<input type="date" id="hub-fuel-date" value="${ocr.date || ""}" /></label>
+          <label>Litres<input type="number" id="hub-fuel-litres" min="0" step="0.01" value="${ocr.dieselLitres || ""}" /></label>
+          <label>Total ($)<input type="number" id="hub-fuel-total" min="0" step="0.01" value="${ocr.amount || ""}" /></label>
+          <label>GST ($)<input type="number" id="hub-fuel-gst" min="0" step="0.01" value="${ocr.gstAmount ?? ocr.gst ?? ""}" /></label>
+          <label class="checkbox"><input type="radio" name="hub-fuel-use" value="on_road" checked /> On public roads</label>
+          <label class="checkbox"><input type="radio" name="hub-fuel-use" value="off_road" /> Off-road or auxiliary</label>
+        </div>
+        <p class="muted" data-fuel-docket-error></p>
+        <button type="button" class="btn secondary" data-fuel-docket-apply>Use rebuilt docket figures</button>`;
+    }
+    const actions = box.querySelector(".scan-confirm-actions");
+    if (actions) actions.insertAdjacentElement("beforebegin", panel);
+    else box.appendChild(panel);
+  }
+
+  async function applyRebuilt() {
+    const card = pending();
+    const receiptId = card && (card.receiptId || (card.receipt && card.receipt.id));
+    const errorEl = document.querySelector("[data-fuel-docket-error]");
+    const useEl = document.querySelector('input[name="hub-fuel-use"]:checked');
+    const body = {
+      servo: fieldValue("hub-fuel-servo"),
+      date: fieldValue("hub-fuel-date"),
+      litres: fieldValue("hub-fuel-litres"),
+      total: fieldValue("hub-fuel-total"),
+      gst: fieldValue("hub-fuel-gst"),
+      use: (useEl && useEl.value) || "",
+      fuelType: "diesel",
+    };
+    if (!receiptId) return;
+    const res = await fetch(`${window.location.origin}/api/haulage/receipts/${encodeURIComponent(receiptId)}/fuel-docket`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const message = data.error || "Check the rebuilt figures.";
+      if (errorEl) errorEl.textContent = message;
+      if (typeof toast === "function") toast(message);
+      return;
+    }
+    if (card && data.ocrResult) card.ocrResult = data.ocrResult;
+    const set = (id, value) => {
+      const el = document.getElementById(id);
+      if (el && value != null && value !== "") el.value = value;
+    };
+    set("scan-confirm-amount", data.ocrResult && data.ocrResult.amount);
+    set("scan-confirm-gst", data.ocrResult && data.ocrResult.gstAmount);
+    set("scan-confirm-litres", data.ocrResult && data.ocrResult.dieselLitres);
+    set("enh-ftc-litres", data.ocrResult && data.ocrResult.dieselLitres);
+    set("scan-confirm-fuel", "diesel");
+    set("scan-confirm-date", data.ocrResult && data.ocrResult.date);
+    set("scan-confirm-vendor", data.ocrResult && data.ocrResult.vendor);
+    const cat = document.getElementById("scan-confirm-category");
+    if (cat) cat.value = "fuel";
+    if (typeof window.haulageAskFuelTaxCredit === "function") {
+      window.haulageAskFuelTaxCredit(document.getElementById("scan-result"));
+    }
+    if (typeof toast === "function") toast("Rebuilt figures filled in. Check them, then approve.");
+  }
+
+  function start() {
+    if (isSuite()) return;
+    document.addEventListener(
+      "click",
+      (event) => {
+        const btn = event.target && event.target.closest && event.target.closest("[data-fuel-docket-apply]");
+        if (!btn) return;
+        event.preventDefault();
+        void applyRebuilt();
+      },
+      true
+    );
+    const box = document.getElementById("scan-result");
+    if (box && !box.dataset.hubFuelDocketWatch) {
+      box.dataset.hubFuelDocketWatch = "1";
+      new MutationObserver(() => paintRebuilder()).observe(box, { childList: true, subtree: true });
+    }
+    paintRebuilder();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+  setTimeout(start, 700);
 })();
 
 
