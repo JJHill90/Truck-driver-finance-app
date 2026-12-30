@@ -1,6 +1,7 @@
 import AVFoundation
 import Capacitor
 import LocalAuthentication
+import StoreKit
 import UIKit
 import UserNotifications
 import VisionKit
@@ -207,6 +208,12 @@ public class SuiteShellPlugin: CAPPlugin, CAPBridgedPlugin, VNDocumentCameraView
         CAPPluginMethod(name: "pendingPushScreen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "biometricStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setBiometricUnlock", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "iapAvailable", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "listProducts", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "purchaseProduct", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "restorePurchases", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "manageSubscriptions", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "currentEntitlements", returnType: CAPPluginReturnPromise),
     ]
 
     private var scanCall: CAPPluginCall?
@@ -425,6 +432,124 @@ public class SuiteShellPlugin: CAPPlugin, CAPBridgedPlugin, VNDocumentCameraView
             return "touchID"
         default:
             return "none"
+        }
+    }
+
+    @objc func iapAvailable(_ call: CAPPluginCall) {
+        call.resolve(["available": true, "platform": "apple"])
+    }
+
+    @objc func listProducts(_ call: CAPPluginCall) {
+        let ids = (call.getArray("productIds", String.self) ?? []).filter { !$0.isEmpty }
+        Task {
+            do {
+                let products = try await Product.products(for: Set(ids))
+                let rows: [[String: Any]] = products.map { product in
+                    [
+                        "productId": product.id,
+                        "displayName": product.displayName,
+                        "description": product.description,
+                        "displayPrice": product.displayPrice,
+                        "price": NSDecimalNumber(decimal: product.price).stringValue,
+                    ]
+                }
+                call.resolve(["products": rows])
+            } catch {
+                call.reject(error.localizedDescription, "products")
+            }
+        }
+    }
+
+    @objc func purchaseProduct(_ call: CAPPluginCall) {
+        let productId = call.getString("productId") ?? ""
+        let token = call.getString("appAccountToken") ?? ""
+        Task {
+            do {
+                let products = try await Product.products(for: [productId])
+                guard let product = products.first else {
+                    call.reject("That App Store product is not available.", "unavailable")
+                    return
+                }
+                var options: Set<Product.PurchaseOption> = []
+                if let uuid = UUID(uuidString: token) {
+                    options.insert(.appAccountToken(uuid))
+                }
+                let result = try await product.purchase(options: options)
+                switch result {
+                case .success(let verification):
+                    let transaction = try Self.checked(verification)
+                    let jws = verification.jwsRepresentation
+                    await transaction.finish()
+                    call.resolve([
+                        "signedTransaction": jws,
+                        "productId": transaction.productID,
+                        "originalTransactionId": String(transaction.originalID),
+                    ])
+                case .userCancelled:
+                    call.reject("cancelled", "cancelled")
+                case .pending:
+                    call.reject("Purchase is pending approval.", "pending")
+                @unknown default:
+                    call.reject("Purchase did not complete.", "failed")
+                }
+            } catch {
+                call.reject(error.localizedDescription, "purchase")
+            }
+        }
+    }
+
+    @objc func restorePurchases(_ call: CAPPluginCall) {
+        Task {
+            do {
+                try await AppStore.sync()
+                var signed: [String] = []
+                for await entitlement in Transaction.currentEntitlements {
+                    signed.append(entitlement.jwsRepresentation)
+                    if case .verified(let transaction) = entitlement {
+                        await transaction.finish()
+                    }
+                }
+                call.resolve(["signedTransactions": signed])
+            } catch {
+                call.reject(error.localizedDescription, "restore")
+            }
+        }
+    }
+
+    @objc func currentEntitlements(_ call: CAPPluginCall) {
+        Task {
+            var signed: [String] = []
+            for await entitlement in Transaction.currentEntitlements {
+                signed.append(entitlement.jwsRepresentation)
+            }
+            call.resolve(["signedTransactions": signed])
+        }
+    }
+
+    @objc func manageSubscriptions(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let scene = self.bridge?.viewController?.view.window?.windowScene
+                    ?? UIApplication.shared.connectedScenes.first as? UIWindowScene else {
+                call.reject("Could not open Apple subscription settings.", "unavailable")
+                return
+            }
+            Task {
+                do {
+                    try await AppStore.showManageSubscriptions(in: scene)
+                    call.resolve(["opened": true])
+                } catch {
+                    call.reject(error.localizedDescription, "manage")
+                }
+            }
+        }
+    }
+
+    private static func checked(_ result: VerificationResult<Transaction>) throws -> Transaction {
+        switch result {
+        case .unverified(_, let error):
+            throw error
+        case .verified(let transaction):
+            return transaction
         }
     }
 }

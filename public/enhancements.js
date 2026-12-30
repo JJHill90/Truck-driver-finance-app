@@ -4710,8 +4710,17 @@
     setPlanBadgeEl(byId("title-hub-plan-badge"), ent);
   }
 
+  function nativeIapReady() {
+    return Boolean(window.haulageNativeIap && window.haulageNativeIap.isNativeIap());
+  }
+
+  function nativeIapPlatform() {
+    return nativeIapReady() ? window.haulageNativeIap.platform() : null;
+  }
+
   function hasCancelablePaidSub(ent) {
     if (!ent || ent.isAdmin) return false;
+    if (nativeIapReady()) return false;
     if (!ent.hasStripeSubscription && !ent.hasStripeCustomer) return false;
     const st = String(ent.subscriptionStatus || "").toLowerCase();
     if (!["active", "trialing", "past_due"].includes(st)) return false;
@@ -4722,6 +4731,7 @@
 
   function hasScheduledCancel(ent) {
     if (!ent || ent.isAdmin) return false;
+    if (nativeIapReady()) return false;
     return Boolean(ent.cancelAtPeriodEnd && ent.hasStripeSubscription);
   }
 
@@ -4792,10 +4802,18 @@
     const plusPrice = ent.plusPriceLabel;
     const plusYearly = ent.plusPriceYearlyLabel;
     const iosShell = isIosShell();
+    const nativeIap = nativeIapReady();
+    if (nativeIap) document.documentElement.classList.add("native-iap");
     if (priceHint) {
-      if (iosShell) {
+      if (iosShell && !nativeIap) {
         priceHint.textContent = "";
         priceHint.classList.add("hidden");
+      } else if (nativeIap) {
+        priceHint.textContent =
+          nativeIapPlatform() === "apple"
+            ? "Prices come from the App Store. Restore purchases if you already subscribed on this Apple ID."
+            : "Prices come from Google Play. Restore purchases if you already subscribed on this Google account.";
+        priceHint.classList.remove("hidden");
       } else {
         priceHint.textContent = plusPrice
           ? `Pro is ${price} or ${yearly}. Pro+ is ${plusPrice} or ${plusYearly} and adds accountant share, extra entity, partnership seat, BAS/GST pack, cloud OCR and priority support.`
@@ -4810,7 +4828,13 @@
     const nativeShell = isNativeShell();
     const storeNote = byId("billing-store-note");
     if (storeNote) {
-      if (iosShell) {
+      if (nativeIap) {
+        storeNote.textContent =
+          nativeIapPlatform() === "apple"
+            ? "Subscriptions in this app are billed by Apple. Stripe checkout stays on the website."
+            : "Subscriptions in this app are billed by Google Play. Stripe checkout stays on the website.";
+        storeNote.classList.remove("hidden");
+      } else if (iosShell) {
         storeNote.textContent = "";
         storeNote.classList.add("hidden");
       } else {
@@ -4819,13 +4843,23 @@
     }
 
     const paidLive =
-      ent.hasStripeSubscription &&
+      (ent.hasStripeSubscription || ent.hasAppleSubscription || ent.hasGoogleSubscription) &&
       ["active", "trialing", "past_due"].includes(String(ent.subscriptionStatus || ""));
+    const otherProviderLock =
+      nativeIap &&
+      paidLive &&
+      ent.billingProvider &&
+      ent.billingProvider !== (nativeIapPlatform() === "apple" ? "apple" : "google");
     if (upgradeBtn) {
-      // Paid Pro checkout — website only. Native shells must not start Stripe
-      // (Apple 3.1.1 / Play Billing). Subscribe from a browser.
+      // Paid Pro checkout — website uses Stripe. Native IAP shells sell through
+      // Apple or Google. Older shells without the store bridge still hide upgrade.
       const hideUpgrade =
-        iosShell || nativeShell || ent.isAdmin || ent.planGrant === "pro_plus" || ent.isProPlus || paidLive;
+        (!nativeIap && (iosShell || nativeShell)) ||
+        ent.isAdmin ||
+        ent.planGrant === "pro_plus" ||
+        ent.isProPlus ||
+        paidLive ||
+        otherProviderLock;
       if (hideUpgrade) {
         upgradeBtn.classList.add("hidden");
       } else {
@@ -4835,10 +4869,17 @@
     }
     const plusBtn = byId("billing-upgrade-plus");
     if (plusBtn) {
-      const canBuyPlus = Boolean(plusPrice) && !ent.isAdmin && !ent.isProPlus && !nativeShell && !iosShell;
+      const canBuyPlus =
+        Boolean(plusPrice) &&
+        !ent.isAdmin &&
+        !ent.isProPlus &&
+        (nativeIap || (!nativeShell && !iosShell)) &&
+        !otherProviderLock;
       plusBtn.classList.toggle("hidden", !canBuyPlus);
       plusBtn.textContent = paidLive ? "Upgrade to Pro+" : "Start Pro+";
     }
+    const restoreBtn = byId("billing-restore");
+    if (restoreBtn) restoreBtn.classList.toggle("hidden", !nativeIap);
 
     if (cancelBtn) {
       cancelBtn.classList.toggle("hidden", !hasCancelablePaidSub(ent));
@@ -4857,7 +4898,9 @@
       const likelyCustomer =
         ent.hasStripeCustomer ||
         ["active", "past_due", "canceled", "trialing"].includes(String(ent.subscriptionStatus || ""));
-      if (iosShell) manageBtn.classList.add("hidden");
+      if (nativeIap && (ent.hasAppleSubscription || ent.hasGoogleSubscription || paidLive)) {
+        manageBtn.classList.remove("hidden");
+      } else if (iosShell && !nativeIap) manageBtn.classList.add("hidden");
       else if (likelyCustomer && !ent.isAdmin && ent.hasStripeCustomer) manageBtn.classList.remove("hidden");
       else manageBtn.classList.add("hidden");
     }
@@ -4871,7 +4914,7 @@
     const pdfBtn = byId("download-report-pdf");
     const jsonBtn = byId("export-report");
     const pro = ent && ent.isPro;
-    const lockedTitle = isIosShell()
+    const lockedTitle = isIosShell() && !nativeIapReady()
       ? "Not available in this version of the app."
       : `Pro feature — upgrade for ${fallbackMonthlyPrice()} or ${fallbackYearlyPrice()}`;
     // Keep locked actions clickable so Free users get the upgrade prompt.
@@ -4889,7 +4932,7 @@
       btn.classList.toggle("billing-locked", !pro);
       btn.title = pro
         ? ""
-        : isIosShell()
+        : isIosShell() && !nativeIapReady()
           ? "Not available in this version of the app."
           : `Forecast is free to browse. Live numbers unlock with Pro (${fallbackMonthlyPrice()} or ${fallbackYearlyPrice()})`;
     });
@@ -4948,7 +4991,7 @@
 
   /** One Pro upgrade prompt per calendar month, only after halfway free uploads. */
   function maybeSoftWarnUploads(ent) {
-    if (isIosShell()) return;
+    if (isIosShell() && !nativeIapReady()) return;
     if (!ent || ent.isPro || !ent.softWarning) return;
     if (hasShownSoftWarn(ent)) return;
     markSoftWarnShown(ent);
@@ -4974,7 +5017,9 @@
         updatePlanBadges(cachedEntitlements);
       }
       const manageBtn = byId("billing-manage");
-      if (manageBtn && me.user && me.user.hasStripeCustomer && !me.user.isAdmin && !isIosShell()) {
+      if (manageBtn && me.user && !me.user.isAdmin && nativeIapReady()) {
+        manageBtn.classList.remove("hidden");
+      } else if (manageBtn && me.user && me.user.hasStripeCustomer && !me.user.isAdmin && !isIosShell()) {
         manageBtn.classList.remove("hidden");
       }
     } catch {
@@ -5017,7 +5062,7 @@
 
   function startBrowseLinger(view) {
     cancelBrowseLinger();
-    if (isIosShell()) return;
+    if (isIosShell() && !nativeIapReady()) return;
     if (window.__haulageTourActive) return;
     if (view !== "forecast" && view !== "report") return;
     if (cachedEntitlements && cachedEntitlements.isPro) return;
@@ -5103,18 +5148,53 @@
     return "pro";
   }
 
+  function storePriceLabel(plan, interval, fallback) {
+    const rows = window.__haulageStoreProducts || [];
+    const period = interval === "year" ? "year" : "month";
+    if (nativeIapPlatform() === "apple") {
+      const catalog = window.__haulageIapCatalog || {};
+      const match = (catalog.apple || []).find((item) => item.plan === plan && item.interval === period);
+      const priced = match && rows.find((row) => row.productId === match.productId);
+      return (priced && priced.displayPrice) || fallback;
+    }
+    if (nativeIapPlatform() === "google") {
+      const catalog = window.__haulageIapCatalog || {};
+      const match = (catalog.google || []).find((item) => item.plan === plan && item.interval === period);
+      const priced =
+        match &&
+        rows.find((row) => row.productId === match.productId && (!row.basePlanId || row.basePlanId === match.basePlanId));
+      return (priced && priced.displayPrice) || fallback;
+    }
+    return fallback;
+  }
+
+  async function ensureStorePrices() {
+    if (!nativeIapReady()) return;
+    try {
+      const catalog = await apiGet("/billing/iap/products");
+      window.__haulageIapCatalog = catalog;
+      window.__haulageStoreProducts = await window.haulageNativeIap.listProducts(catalog);
+    } catch {
+      /* keep fallback labels */
+    }
+  }
+
   function promptUpgrade(data) {
     if (window.__haulageTourActive) return;
     markBrowsePrompted(data && data.view);
     const existing = document.getElementById("enh-billing-modal");
     if (existing) existing.remove();
-    if (isIosShell()) {
+    if (nativeIapReady() && !window.__haulageStoreProducts) {
+      void ensureStorePrices().then(() => promptUpgrade(data));
+      return;
+    }
+    if (isIosShell() && !nativeIapReady()) {
       const msg = "This is not available in this version of the app.";
       if (window.toast) window.toast(msg);
       setBillingMessage(msg, false);
       return;
     }
-    if (isNativeShell()) {
+    if (isNativeShell() && !nativeIapReady()) {
       const msg =
         (data && data.error ? `${data.error} ` : "") +
         "Subscribe on the website (Stripe). This app listing does not sell in-app purchases.";
@@ -5123,11 +5203,15 @@
       return;
     }
     const ent = (data && data.entitlements) || cachedEntitlements || {};
-    const price = ent.priceLabel || fallbackMonthlyPrice();
-    const yearly = ent.priceYearlyLabel || fallbackYearlyPrice();
+    const price = storePriceLabel("pro", "month", ent.priceLabel || fallbackMonthlyPrice());
+    const yearly = storePriceLabel("pro", "year", ent.priceYearlyLabel || fallbackYearlyPrice());
     const trialLabel = ent.trialLabel || "Pro+";
-    const plusPrice = ent.plusPriceLabel;
-    const plusYearly = ent.plusPriceYearlyLabel;
+    const plusPrice = ent.plusPriceLabel
+      ? storePriceLabel("pro_plus", "month", ent.plusPriceLabel)
+      : ent.plusPriceLabel;
+    const plusYearly = ent.plusPriceYearlyLabel
+      ? storePriceLabel("pro_plus", "year", ent.plusPriceYearlyLabel)
+      : ent.plusPriceYearlyLabel;
     const wantPlus = data && data.plan === "pro_plus";
     const alreadyPro = Boolean(ent.isPro && !ent.isProPlus);
     const canPlus = Boolean(plusPrice);
@@ -5193,7 +5277,82 @@
   }
   window.haulagePromptUpgrade = promptUpgrade;
 
+  async function startNativePurchase(interval = "month", plan = "pro") {
+    const period = interval === "year" ? "year" : "month";
+    const tier = plan === "pro_plus" ? "pro_plus" : "pro";
+    setBillingMessage("Loading store prices…");
+    try {
+      const catalog = await apiGet("/billing/iap/products");
+      const tokenRes = await apiPost("/billing/iap/account-token", {});
+      const storeProducts = await window.haulageNativeIap.listProducts(catalog);
+      window.__haulageStoreProducts = storeProducts;
+      let productId = "";
+      let basePlanId = "";
+      if (nativeIapPlatform() === "apple") {
+        const row = (catalog.apple || []).find((item) => item.plan === tier && item.interval === period);
+        productId = row && row.productId;
+      } else {
+        const row = (catalog.google || []).find((item) => item.plan === tier && item.interval === period);
+        productId = row && row.productId;
+        basePlanId = row && row.basePlanId;
+      }
+      if (!productId) throw new Error("That plan is not sold in this app.");
+      setBillingMessage("Opening the store purchase sheet…");
+      const bought = await window.haulageNativeIap.purchase({
+        productId,
+        basePlanId,
+        appAccountToken: tokenRes.appAccountToken,
+      });
+      if (nativeIapPlatform() === "apple") {
+        await apiPost("/billing/apple/verify", { signedTransaction: bought.signedTransaction });
+      } else {
+        const purchase = (bought.purchases && bought.purchases[0]) || bought;
+        await apiPost("/billing/google/verify", {
+          purchaseToken: purchase.purchaseToken,
+          productId: purchase.productId || productId,
+        });
+      }
+      await refreshBillingPanel();
+      setBillingMessage("Pro is active on this profile.");
+      if (window.toast) window.toast("Pro is active on this profile.");
+    } catch (err) {
+      const message = String((err && err.message) || err || "");
+      if (/cancel/i.test(message)) {
+        setBillingMessage("Purchase cancelled.");
+        return;
+      }
+      setBillingMessage(message || "Could not complete the store purchase.", true);
+      if (window.toast) window.toast(message || "Purchase failed");
+    }
+  }
+
+  async function restoreNativePurchases() {
+    setBillingMessage("Restoring purchases…");
+    try {
+      const restored = await window.haulageNativeIap.restore();
+      if (nativeIapPlatform() === "apple") {
+        await apiPost("/billing/apple/verify", {
+          restore: true,
+          signedTransactions: restored.signedTransactions || [],
+        });
+      } else {
+        await apiPost("/billing/google/verify", {
+          restore: true,
+          purchases: restored.purchases || [],
+        });
+      }
+      await refreshBillingPanel();
+      setBillingMessage("Purchases restored.");
+    } catch (err) {
+      setBillingMessage(err.message || "Could not restore purchases.", true);
+    }
+  }
+
   async function startCheckout(interval = "month", plan = "pro") {
+    if (nativeIapReady()) {
+      await startNativePurchase(interval, plan);
+      return;
+    }
     if (isIosShell()) {
       setBillingMessage("This is not available in this version of the app.", false);
       return;
@@ -5224,6 +5383,17 @@
   }
 
   async function openBillingPortal() {
+    if (nativeIapReady()) {
+      setBillingMessage("Opening store subscription settings…");
+      try {
+        const ent = cachedEntitlements || {};
+        await window.haulageNativeIap.manage({ productId: ent.googleProductId || ent.appleProductId || "" });
+        setBillingMessage("Manage or cancel the subscription in the store sheet.");
+      } catch (err) {
+        setBillingMessage(err.message || "Could not open subscription settings.", true);
+      }
+      return;
+    }
     if (isIosShell()) return;
     setBillingMessage("Opening billing portal…");
     try {
@@ -5278,6 +5448,7 @@
       promptUpgrade({ entitlements: cachedEntitlements, plan: "pro_plus" });
     });
     byId("billing-manage")?.addEventListener("click", () => void openBillingPortal());
+    byId("billing-restore")?.addEventListener("click", () => void restoreNativePurchases());
     byId("billing-cancel")?.addEventListener("click", () => void cancelSubscription());
     byId("billing-resume")?.addEventListener("click", () => void resumeSubscription());
 

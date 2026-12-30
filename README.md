@@ -208,6 +208,32 @@ on load — including prompts when email is missing or the password is older tha
   Price env vars must be Stripe ids starting with `price_` (copy from
   Stripe → Product catalog → Prices), not a product name or “$110 AUD”.
   Without them, free quotas and trials still work.
+- Apple / Google in-app subscriptions (native store shells only; Stripe stays
+  the website checkout). Never commit keys:
+  - `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID`, `APPLE_IAP_PRIVATE_KEY` (or
+    `APPLE_IAP_PRIVATE_KEY_PATH`) — App Store Server API key.
+  - `APPLE_IAP_ENVIRONMENT` — `Sandbox` or `Production`.
+  - `APPLE_BUNDLE_ID_HUB` (default `com.gotaxation.godriverhub`),
+    `APPLE_BUNDLE_ID_SUITE` (default `com.gotaxation.suite`).
+  - `APPLE_APP_APPLE_ID_HUB`, `APPLE_APP_APPLE_ID_SUITE` — numeric App Store
+    ids, required when environment is Production.
+  - Optional Apple product overrides: `APPLE_IAP_HUB_MONTHLY`,
+    `APPLE_IAP_HUB_YEARLY`, `APPLE_IAP_SUITE_PRO_MONTHLY`,
+    `APPLE_IAP_SUITE_PRO_YEARLY`, `APPLE_IAP_SUITE_PROPLUS_MONTHLY`,
+    `APPLE_IAP_SUITE_PROPLUS_YEARLY`.
+  - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (or `GOOGLE_PLAY_SERVICE_ACCOUNT_FILE`)
+    — Play Developer API service account.
+  - `GOOGLE_PLAY_PACKAGE_HUB` (default `com.gotaxation.godriverhub`),
+    `GOOGLE_PLAY_PACKAGE_SUITE` (default `com.gotaxation.suite`).
+  - `GOOGLE_PUBSUB_AUDIENCE` — expected audience on Play RTDN Pub/Sub push JWTs.
+  - Optional Play product overrides: `GOOGLE_PLAY_HUB_PRODUCT`,
+    `GOOGLE_PLAY_SUITE_PRO_PRODUCT`, `GOOGLE_PLAY_SUITE_PRO_PLUS_PRODUCT`.
+  Verify: `POST /api/haulage/billing/apple/verify`,
+  `POST /api/haulage/billing/google/verify`.
+  Notifications: `POST /api/haulage/billing/apple/notifications`,
+  `POST /api/haulage/billing/google/notifications`.
+  Hub host uses those Hub URLs; Suite host uses the same paths on the Suite
+  origin (`/api/suite/...` is the same router).
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE`, `MAIL_FROM`,
   `APP_BASE_URL` — optional outbound email for recovery links and 90-day
   password reminders (`lib/mail.js`).
@@ -235,8 +261,10 @@ on each host. Official GoTaxation Hub URLs: `https://gotaxationhub.com/privacy` 
 `https://gotaxationhub.com/terms`. Official Suite URLs:
 `https://gotaxationsuite.com/privacy` and `https://gotaxationsuite.com/terms`.
 Drivers delete their own account under Profile (Apple 5.1.1(v)).
-Native shells hide Stripe checkout — subscribe on the website. Remaining Play /
-TestFlight steps: [`docs/store-listing.md`](docs/store-listing.md).
+Native iOS shells sell Pro through StoreKit. Native Android shells sell Pro
+through Google Play Billing. Stripe stays the website checkout, and the store
+shells still block stripe.com. Remaining Play / TestFlight steps:
+[`docs/store-listing.md`](docs/store-listing.md).
 
 Capacitor 7 Android projects load the hosted app. GoTaxation Hub default is the
 production `/haulage/` origin (same-origin API — no CORS needed for that config).

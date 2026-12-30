@@ -21,8 +21,8 @@ contain certificates or API keys.
   the Keychain (`com.gotaxation.godriverhub.shell`), and sign-out still goes
   through the existing logout request.
 - A native offline screen when the network is down or the page fails to load.
-- Stripe Checkout, the billing portal, and upgrade buttons are hidden. Those
-  navigations are cancelled in the web view.
+- StoreKit 2 sells Pro monthly and yearly. Restore Purchases and Apple’s
+  manage-subscriptions sheet are available. Stripe Checkout stays blocked.
 
 ## Build
 

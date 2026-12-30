@@ -4,9 +4,10 @@ This folder is the published native Kotlin/Compose Play app
 (`com.gotaxation.godriverhub`). It is separate from the Capacitor shell in
 `mobile/` (`com.haulagefinance.app`). Open **this** directory in Android Studio.
 
-The live Play listing is currently **versionName 5.15 / versionCode 22**
-(`version.properties`). The WebView loads
-`https://gotaxationhub.com/haulage/`.
+The next Play upload is **versionName 5.17 / versionCode 24**
+(`version.properties`) — one above the interim billing-library builds at
+23. The WebView loads `https://gotaxationhub.com/haulage/` and sells Pro
+through Google Play Billing. Stripe checkout stays blocked.
 
 ## Play release from HillsPC
 
@@ -17,7 +18,7 @@ the `.jks` / `.keystore` file out of git.
 1. Copy `keystore.properties.example` to `keystore.properties` and fill in the
    real store path, alias, and passwords.
 2. Confirm Play Console’s highest uploaded `versionCode`. The next upload must
-   be **strictly greater** than that value (currently **22**).
+   be **strictly greater** than that value (this IAP release is **24**).
 3. From this folder, bump then build the signed bundle:
 
 ```bat

@@ -25,6 +25,7 @@ public class MainActivity extends BridgeActivity {
     static final String NATIVE_UA_SUFFIX = "GoTaxationSuiteApp/1.0 DriverHubApp/1.0";
     private boolean liveCacheCleared;
     private boolean nativeWebViewReady;
+    private PlayBillingManager playBilling;
 
     public static class ExportDownloadBridge {
         private final Context context;
@@ -69,6 +70,8 @@ public class MainActivity extends BridgeActivity {
         splash.setKeepOnScreenCondition(() -> keepSplash[0]);
         registerPlugin(SuiteNavigationPlugin.class);
         super.onCreate(savedInstanceState);
+        playBilling = new PlayBillingManager(this, this::webView);
+        playBilling.start();
 
         Handler handler = new Handler(Looper.getMainLooper());
         handler.postDelayed(() -> keepSplash[0] = false, 700);
@@ -120,6 +123,9 @@ public class MainActivity extends BridgeActivity {
 
         if (!nativeWebViewReady) {
             webView.addJavascriptInterface(new ExportDownloadBridge(this), "AndroidExportBridge");
+            if (playBilling != null) {
+                webView.addJavascriptInterface(playBilling.new JsBridge(), "GoTaxPlayBillingNative");
+            }
             webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
                 try {
                     DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));

@@ -1,7 +1,9 @@
 package com.gotaxation.godriverhub
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -35,19 +37,44 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.gotaxation.godriverhub.ui.theme.GoDriverHubTheme
 
 class MainActivity : ComponentActivity() {
+    private var billing: PlayBillingManager? = null
+    private var webViewRef: WebView? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        billing = PlayBillingManager(this) { webViewRef }
+        billing?.start()
         enableEdgeToEdge()
         setContent {
             GoDriverHubTheme {
-                DriverHubApp()
+                DriverHubApp(
+                    billing = billing,
+                    onWebView = { webViewRef = it }
+                )
             }
         }
     }
 }
 
+internal fun isStripePurchaseUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val host = Uri.parse(url).host?.lowercase() ?: return false
+    return host == "stripe.com" || host.endsWith(".stripe.com") ||
+        host == "stripe.network" || host.endsWith(".stripe.network")
+}
+
+internal fun isPlaySubscriptionsUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val uri = Uri.parse(url)
+    val host = uri.host?.lowercase() ?: return false
+    return host == "play.google.com" && (uri.path ?: "").startsWith("/store/account/subscriptions")
+}
+
 @Composable
-fun DriverHubApp() {
+fun DriverHubApp(
+    billing: PlayBillingManager? = null,
+    onWebView: (WebView) -> Unit = {},
+) {
     var isLoading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var webViewInstance by remember { mutableStateOf<WebView?>(null) }
@@ -55,8 +82,12 @@ fun DriverHubApp() {
     Box(modifier = Modifier.fillMaxSize()) {
         DriverHubWebView(
             url = "https://gotaxationhub.com/haulage/",
+            billing = billing,
             modifier = Modifier.fillMaxSize(),
-            onCreated = { webViewInstance = it },
+            onCreated = {
+                webViewInstance = it
+                onWebView(it)
+            },
             onPageStarted = { isLoading = true; loadError = null },
             onPageFinished = { isLoading = false },
             onError = { err -> loadError = err; isLoading = false }
@@ -125,6 +156,7 @@ fun DriverHubApp() {
 @Composable
 fun DriverHubWebView(
     url: String,
+    billing: PlayBillingManager?,
     modifier: Modifier = Modifier,
     onCreated: (WebView) -> Unit = {},
     onPageStarted: () -> Unit = {},
@@ -137,6 +169,16 @@ fun DriverHubWebView(
             WebView(context).apply {
                 onCreated(this)
                 webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        val target = request?.url?.toString()
+                        if (isStripePurchaseUrl(target)) return true
+                        if (isPlaySubscriptionsUrl(target)) {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
+                            return true
+                        }
+                        return false
+                    }
+
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
                         onPageStarted()
@@ -161,13 +203,19 @@ fun DriverHubWebView(
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
-                    // Permanent pinch-to-zoom and zoom out
                     setSupportZoom(true)
                     builtInZoomControls = true
                     displayZoomControls = false
                     useWideViewPort = true
                     loadWithOverviewMode = true
                     cacheMode = WebSettings.LOAD_DEFAULT
+                    val ua = userAgentString ?: ""
+                    if (!ua.contains("DriverHubApp")) {
+                        userAgentString = "$ua DriverHubApp"
+                    }
+                }
+                if (billing != null) {
+                    addJavascriptInterface(billing.JsBridge(), "GoTaxPlayBillingNative")
                 }
                 loadUrl(url)
             }

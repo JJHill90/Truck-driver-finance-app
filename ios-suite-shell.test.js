@@ -74,17 +74,25 @@ describe("Suite iOS shell bridge", () => {
 });
 
 describe("iOS purchase UI", () => {
-  it("hides Stripe controls on iOS and leaves the Android website message in place", () => {
+  it("sells through StoreKit in the iOS shell and keeps the Stripe navigation block", () => {
     expect(enhancements).toMatch(/function isIosShell/);
-    const upgrade = enhancements.indexOf("function promptUpgrade");
-    const iosBranch = enhancements.indexOf("if (isIosShell())", upgrade);
-    const androidBranch = enhancements.indexOf("Subscribe on the website (Stripe)", upgrade);
-    expect(iosBranch).toBeGreaterThan(upgrade);
-    expect(androidBranch).toBeGreaterThan(iosBranch);
-    expect(enhancements).toMatch(/if \(isIosShell\(\)\) return;\s*setBillingMessage\("Opening billing portal/);
-    expect(suiteHtml).toMatch(/ios-suite-shell/);
+    expect(enhancements).toMatch(/nativeIapReady/);
+    expect(enhancements).toMatch(/startNativePurchase/);
+    expect(enhancements).toMatch(/\/billing\/apple\/verify/);
+    expect(suiteHtml).toMatch(/native-iap\.js/);
+    expect(suiteHtml).toMatch(/billing-restore/);
     expect(plugin).toMatch(/isPurchaseURL/);
+    expect(plugin).toMatch(/purchaseProduct/);
+    expect(plugin).toMatch(/restorePurchases/);
+    expect(plugin).toMatch(/manageSubscriptions/);
+    expect(plugin).toMatch(/import StoreKit/);
     expect(bridge).toMatch(/isPurchaseURL/);
+    const hubPlugin = fs.readFileSync(
+      path.join(root, "mobile-driverhub/ios/App/App/SuiteShellPlugin.swift"),
+      "utf8"
+    );
+    expect(hubPlugin).toMatch(/purchaseProduct/);
+    expect(hubPlugin).toMatch(/isPurchaseURL/);
   });
 });
 

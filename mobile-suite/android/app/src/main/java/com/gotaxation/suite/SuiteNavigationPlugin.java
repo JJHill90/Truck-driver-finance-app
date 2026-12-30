@@ -26,6 +26,17 @@ public class SuiteNavigationPlugin extends Plugin {
             || OFFICIAL_WWW_HOST.equalsIgnoreCase(host);
     }
 
+    static boolean isStripeHost(String host) {
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        String h = host.toLowerCase();
+        return "stripe.com".equals(h)
+            || h.endsWith(".stripe.com")
+            || "stripe.network".equals(h)
+            || h.endsWith(".stripe.network");
+    }
+
     static boolean isHostedUrl(String url) {
         if (url == null || url.isEmpty() || "null".equals(url)) {
             return false;
@@ -41,6 +52,9 @@ public class SuiteNavigationPlugin extends Plugin {
     public Boolean shouldOverrideLoad(Uri url) {
         if (url == null || url.getHost() == null) {
             return null;
+        }
+        if (isStripeHost(url.getHost())) {
+            return true;
         }
         if (isHostedHost(url.getHost())) {
             return false;

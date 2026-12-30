@@ -19,8 +19,8 @@ native Swift files do not contain certificates or API keys.
 - Face ID / Touch ID unlock of the app. The session cookie is not copied into
   the Keychain, and sign-out still goes through the existing logout request.
 - A native offline screen when the network is down or the page fails to load.
-- Stripe Checkout, the billing portal, and upgrade buttons are hidden. Those
-  navigations are cancelled in the web view.
+- StoreKit 2 sells Pro and Pro+ (monthly and yearly). Restore Purchases and
+  Apple’s manage-subscriptions sheet are available. Stripe Checkout stays blocked.
 
 ## Build
 

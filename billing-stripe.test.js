@@ -13,7 +13,7 @@ describe("applySubscriptionToUser", () => {
       id: "sub_123",
       status: "active",
       cancel_at_period_end: true,
-      current_period_end: Math.floor(new Date("2026-09-15T00:00:00Z").getTime() / 1000),
+      current_period_end: Math.floor(new Date("2027-09-15T00:00:00Z").getTime() / 1000),
       customer: "cus_abc",
       items: { data: [{ price: { recurring: { interval: "month" } } }] },
     });
@@ -23,7 +23,7 @@ describe("applySubscriptionToUser", () => {
     expect(user.stripeSubscriptionId).toBe("sub_123");
     expect(user.stripeCustomerId).toBe("cus_abc");
     expect(user.subscriptionInterval).toBe("month");
-    expect(user.currentPeriodEnd).toBe("2026-09-15T00:00:00.000Z");
+    expect(user.currentPeriodEnd).toBe("2027-09-15T00:00:00.000Z");
   });
 
   it("clears cancelAtPeriodEnd when Stripe resumes renewal", () => {
@@ -37,7 +37,7 @@ describe("applySubscriptionToUser", () => {
       id: "sub_123",
       status: "active",
       cancel_at_period_end: false,
-      current_period_end: Math.floor(new Date("2026-10-15T00:00:00Z").getTime() / 1000),
+      current_period_end: Math.floor(new Date("2027-10-15T00:00:00Z").getTime() / 1000),
     });
     expect(user.cancelAtPeriodEnd).toBe(false);
   });

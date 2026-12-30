@@ -43,7 +43,7 @@ often dies on Cloudflare or a sleeping Render instance. This shell now
 loads the hosted page in the WebView itself and drops the splash after
 700ms. First open after idle can take up to a minute.
 
-The Play project baseline is **versionCode 126** (`4.53`) in
+The next Play upload is **versionCode 128** (`4.55`) in
 `android/version.properties`. minSdk is 24 and compile/target SDK is 37,
 matching the live Play upload. Capacitor 7 plugin modules (Camera, App,
 Filesystem) stay on AGP 8.7 / Gradle 8.11 so those plugins keep
@@ -60,8 +60,9 @@ so session cookies work (`SameSite=None; Secure`).
 ## Play Store / TestFlight
 
 See [`docs/store-listing.md`](../docs/store-listing.md). Signing keys and
-store consoles are not in this repo. Subscriptions stay on the **website**
-(Stripe) — do not wire in-app checkout in this shell.
+store consoles are not in this repo. The iOS shell sells Pro and Pro+ through
+StoreKit. The Android shell sells them through Google Play Billing. Stripe
+stays on the website, and both shells still block stripe.com.
 
 ## Store / launcher icon
 
