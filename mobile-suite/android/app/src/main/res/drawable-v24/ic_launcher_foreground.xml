@@ -4,19 +4,20 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Safe-zone document mark, centred on the 108×108 adaptive canvas. -->
     <path
         android:fillColor="#080A0E"
-        android:pathData="M34,28 h32 a10,10 0 0 1 10,10 v40 a10,10 0 0 1 -10,10 H32 a10,10 0 0 1 -10,-10 V38 a10,10 0 0 1 10,-10 z" />
+        android:pathData="M39,24 h32 a10,10 0 0 1 10,10 v40 a10,10 0 0 1 -10,10 H37 a10,10 0 0 1 -10,-10 V34 a10,10 0 0 1 10,-10 z" />
     <path
         android:fillColor="#38BDF8"
-        android:pathData="M60,28 L76,44 H60 Z" />
+        android:pathData="M65,24 L81,40 H65 Z" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M36,58 h32 a3,3 0 0 1 0,6 H36 a3,3 0 0 1 0,-6 z" />
+        android:pathData="M41,54 h32 a3,3 0 0 1 0,6 H41 a3,3 0 0 1 0,-6 z" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M36,68 h24 a3,3 0 0 1 0,6 H36 a3,3 0 0 1 0,-6 z" />
+        android:pathData="M41,64 h24 a3,3 0 0 1 0,6 H41 a3,3 0 0 1 0,-6 z" />
     <path
         android:fillColor="#F0A202"
-        android:pathData="M36,78 h28 a3,3 0 0 1 0,6 H36 a3,3 0 0 1 0,-6 z" />
+        android:pathData="M41,74 h28 a3,3 0 0 1 0,6 H41 a3,3 0 0 1 0,-6 z" />
 </vector>
