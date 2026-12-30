@@ -105,6 +105,28 @@ describe("applySubscriptionToUser", () => {
     expect(resolveCheckoutPlan("suite", "pro_plus")).toBe("pro_plus");
     expect(resolveCheckoutPlan("suite", "plus")).toBe("pro_plus");
     expect(resolveCheckoutPlan("suite", "pro")).toBe("pro");
-    expect(resolveCheckoutPlan("haulage", "pro_plus")).toBe("pro");
+    expect(resolveCheckoutPlan("haulage", "pro_plus")).toBe("pro_plus");
+    expect(resolveCheckoutPlan("haulage", "plus")).toBe("pro_plus");
+  });
+
+  it("reads Hub Pro+ Stripe price ids from env without using Suite prices", () => {
+    const prev = {
+      STRIPE_PRICE_ID_PLUS: process.env.STRIPE_PRICE_ID_PLUS,
+      STRIPE_PRICE_ID_PLUS_YEARLY: process.env.STRIPE_PRICE_ID_PLUS_YEARLY,
+      STRIPE_PRICE_ID_SUITE_PLUS: process.env.STRIPE_PRICE_ID_SUITE_PLUS,
+    };
+    process.env.STRIPE_PRICE_ID_PLUS = "price_hub_plus_month";
+    process.env.STRIPE_PRICE_ID_PLUS_YEARLY = "price_hub_plus_year";
+    process.env.STRIPE_PRICE_ID_SUITE_PLUS = "price_suite_plus_month";
+    try {
+      expect(configuredPriceId("haulage", "month", "pro_plus")).toBe("price_hub_plus_month");
+      expect(configuredPriceId("haulage", "year", "pro_plus")).toBe("price_hub_plus_year");
+      expect(configuredPriceId("suite", "month", "pro_plus")).toBe("price_suite_plus_month");
+    } finally {
+      for (const [key, value] of Object.entries(prev)) {
+        if (value == null) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 });

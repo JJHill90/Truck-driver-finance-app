@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="haulage-build" content="300" />
+    <meta name="haulage-build" content="301" />
     <link rel="icon" type="image/svg+xml" href="./truck.svg" />
     <link rel="apple-touch-icon" href="./icon-512.png" />
     <title>GoTaxation Hub — Taxation Hub</title>
@@ -13,7 +13,7 @@
       href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Figtree:wght@400;500;600;700&family=Saira+Condensed:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=300" />
+    <link rel="stylesheet" href="./styles.css?v=301" />
     <script>
       try {
         if (/\bGoDriverHubApp\b/.test(navigator.userAgent || "")) {
@@ -95,7 +95,7 @@
           ·
           Assistance tool — not tax advice and not an official ATO lodgement.
         </p>
-        <p class="app-version-footer title-version" data-app-version>Version 5.42</p>
+        <p class="app-version-footer title-version" data-app-version>Version 5.43</p>
       </div>
     </div>
 
@@ -120,7 +120,7 @@
             <button class="nav-btn" data-view="support">Support</button>
           </nav>
           <p class="app-version-footer sidebar-version" data-app-version aria-label="App version">
-            Version 5.42
+            Version 5.43
           </p>
         </div>
       </aside>
@@ -672,13 +672,14 @@
                 <p id="billing-status" class="muted span-2">Loading plan…</p>
                 <p id="billing-uploads" class="muted span-2"></p>
                 <div class="span-2 form-actions" id="billing-actions">
-                  <button type="button" class="btn primary" id="billing-upgrade">Upgrade to Pro</button>
+                  <button type="button" class="btn secondary" id="billing-upgrade">Start Pro</button>
+                  <button type="button" class="btn primary" id="billing-upgrade-plus">Start Pro+</button>
                   <button type="button" class="btn secondary small hidden" id="billing-cancel">Cancel subscription</button>
                   <button type="button" class="btn secondary small hidden" id="billing-resume">Keep Pro renewing</button>
                   <button type="button" class="btn secondary small hidden" id="billing-manage">Manage billing</button>
                   <button type="button" class="btn secondary small hidden" id="billing-restore">Restore purchases</button>
                 </div>
-                <p class="muted span-2" id="billing-price-hint">Pro is the paid plan ($5/month or $60/year AUD). It auto-renews until you cancel. Cancel from this page or Manage billing (Stripe Customer Portal) — you keep Pro until the paid period ends. Website billing only; this is not an App Store or Play purchase.</p>
+                <p class="muted span-2" id="billing-price-hint">Pro is $5/month or $60/year AUD; Pro+ is $9/month or $89.99/year. Paid plans auto-renew until you cancel. Cancel from this page or Manage billing (Stripe Customer Portal) — you keep access until the paid period ends. Website billing only; this is not an App Store or Play purchase.</p>
                 <p class="muted span-2 hidden" id="billing-store-note">Subscriptions are sold on the website (Stripe), not as an in-app purchase. Open Profile → Plan in a browser to subscribe, cancel, or update your card. There is no Restore purchases button because this app does not use Apple or Google IAP.</p>
                 <p id="billing-message" class="muted span-2" role="status"></p>
               </div>
@@ -935,14 +936,14 @@
 
     <div id="toast" class="toast hidden"></div>
 
-    <script src="./income-review-card.js?v=300" defer></script>
-    <script src="./app.js?v=300" defer></script>
-    <script src="./live-reload.js?v=300" defer></script>
-    <script src="./exif-orient.js?v=300" defer></script>
-    <script src="./native-iap.js?v=300" defer></script>
-    <script src="./enhancements.js?v=300" defer></script>
-    <script src="./ios-suite-shell.js?v=300" defer></script>
-    <script src="./car-expenses.js?v=300" defer></script>
-    <script src="./companion.js?v=300" defer></script>
+    <script src="./income-review-card.js?v=301" defer></script>
+    <script src="./app.js?v=301" defer></script>
+    <script src="./live-reload.js?v=301" defer></script>
+    <script src="./exif-orient.js?v=301" defer></script>
+    <script src="./native-iap.js?v=301" defer></script>
+    <script src="./enhancements.js?v=301" defer></script>
+    <script src="./ios-suite-shell.js?v=301" defer></script>
+    <script src="./car-expenses.js?v=301" defer></script>
+    <script src="./companion.js?v=301" defer></script>
   </body>
 </html>
