@@ -36,6 +36,8 @@ const {
 const { stampSuggestedAtoCategory } = require("./lib/suggested-ato-category");
 const { applyFuelLineItems, polishLineItems, polishBreakdown } = require("./lib/fuel-line-items");
 const { applyHubCreditNoteLines } = require("./lib/hub-credit-note-lines");
+const { polishHubExpenseScan } = require("./lib/hub-scan-polish");
+const { validateFuelDocket } = require("./lib/hub-fuel-docket");
 const { applyHubStationeryScanLabel } = require("./lib/hub-stationery-category");
 const { applyDieselPumpBand } = require("./lib/diesel-pump-band");
 const { buildHubEofyAudit } = require("./lib/hub-eofy-audit");
@@ -3913,6 +3915,7 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
       applyHubCreditNoteLines(ocrResult);
       applyHubStationeryScanLabel(ocrResult);
       applyDieselPumpBand(ocrResult);
+      polishHubExpenseScan(ocrResult);
     }
     if (!ocrResult.paymentMethod || !ocrResult.receiptNumber) {
       const extras = guessPrintedExtras(ocrResult.rawText || ocrResult.rawTextPreview || "");
@@ -3976,6 +3979,7 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     ocrResult.componentBreakdown = componentBreakdown;
   }
   if (scanPurpose === "expense") applyApproveGate(ocrResult);
+  if (scanPurpose === "expense" && productOf(req) !== "suite") polishHubExpenseScan(ocrResult);
   stampSuggestedAtoCategory(ocrResult, { product: productOf(req), purpose: scanPurpose });
   applyScanQualityCompliance(ocrResult);
   compliance = ocrResult.compliance || compliance;
@@ -4571,6 +4575,40 @@ api.post("/receipts/:id/coach-crop", optionalScanMultipart, async (req, res) => 
   } catch (err) {
     res.status(500).json({ error: (err && err.message) || "Could not read the crop." });
   }
+});
+
+api.post("/receipts/:id/fuel-docket", (req, res) => {
+  if (productOf(req) === "suite") {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (!req.user) {
+    res.status(401).json({ error: "Log in to rebuild this fuel docket." });
+    return;
+  }
+  if (!assertProFeature(req, res, "fuel_docket")) return;
+  const records = getRecords(req);
+  const receipt = (records.receipts || []).find((r) => r && r.id === req.params.id);
+  if (!receipt) {
+    res.status(404).json({ error: "Receipt not found." });
+    return;
+  }
+  const checked = validateFuelDocket(req.body || {});
+  if (!checked.ok) {
+    res.status(400).json({ error: checked.errors[0], errors: checked.errors, checked });
+    return;
+  }
+  const { applyFuelDocketToOcr } = require("./lib/hub-fuel-docket");
+  receipt.ocrResult = applyFuelDocketToOcr({ ...(receipt.ocrResult || {}) }, checked);
+  receipt.fuelDocketRebuiltAt = new Date().toISOString();
+  persist(req);
+  res.json({
+    ok: true,
+    receipt: { id: receipt.id, filename: receipt.filename, purpose: receipt.purpose },
+    ocrResult: receipt.ocrResult,
+    checked,
+    originalKept: true,
+  });
 });
 
 api.post("/receipts/:id/confirm", (req, res) => {
