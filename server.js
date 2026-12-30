@@ -171,6 +171,10 @@ const backup = require("./lib/backup");
 const mail = require("./lib/mail");
 const entitlements = require("./lib/entitlements");
 const billingStripe = require("./lib/billing-stripe");
+const billingApple = require("./lib/billing-apple");
+const billingGoogle = require("./lib/billing-google");
+const billingProviders = require("./lib/billing-providers");
+const iapProducts = require("./lib/iap-products");
 const pushDevices = require("./lib/push-devices");
 const accountDelete = require("./lib/account-delete");
 const reviewerDemo = require("./lib/reviewer-demo");
@@ -1086,17 +1090,8 @@ app.post(
         },
         saveUser: (user) => {
           if (!user || !user.username) return;
-          auth.updateBilling(user.username, {
-            plan: user.plan,
-            stripeCustomerId: user.stripeCustomerId,
-            stripeSubscriptionId: user.stripeSubscriptionId,
-            subscriptionStatus: user.subscriptionStatus,
-            subscriptionInterval: user.subscriptionInterval,
-            subscriptionTier: user.subscriptionTier || null,
-            cancelAtPeriodEnd: user.cancelAtPeriodEnd,
-            currentPeriodEnd: user.currentPeriodEnd,
-            planUpdatedAt: new Date().toISOString(),
-          });
+          billingProviders.recordStripeFromUser(user);
+          auth.updateBilling(user.username, billingProviders.billingPersistPatch(user));
         },
       });
       res.json(result);
@@ -1222,6 +1217,8 @@ const OPEN_WRITE_PATHS = new Set([
   "/support/contact",
   "/support/chat",
   "/companion/ask",
+  "/billing/apple/notifications",
+  "/billing/google/notifications",
 ]);
 api.use((req, res, next) => {
   const method = (req.method || "GET").toUpperCase();
@@ -2975,6 +2972,8 @@ api.post("/billing/checkout", async (req, res) => {
     const plan = entitlements.normalizeCheckoutPlan(
       (req.body && (req.body.plan || req.body.tier)) || "pro"
     );
+    billingProviders.hydrateProviders(user);
+    billingProviders.assertCanPurchase(user, "stripe");
     const result = await billingStripe.createCheckoutSession({
       user,
       req,
@@ -2993,7 +2992,7 @@ api.post("/billing/checkout", async (req, res) => {
   } catch (err) {
     const code = err && err.code;
     const status =
-      code === "STRIPE_NOT_CONFIGURED" ? 503 : code === "EMAIL_REQUIRED" ? 400 : 400;
+      code === "STRIPE_NOT_CONFIGURED" ? 503 : code === "EMAIL_REQUIRED" || code === "DOUBLE_BILLING" ? 400 : 400;
     res.status(status).json({ error: err.message, code: code || "CHECKOUT_FAILED" });
   }
 });
@@ -3076,6 +3075,127 @@ api.post("/billing/resume", async (req, res) => {
     const status =
       code === "STRIPE_NOT_CONFIGURED" || code === "NO_SUBSCRIPTION" ? 400 : 400;
     res.status(status).json({ error: err.message, code: code || "RESUME_FAILED" });
+  }
+});
+
+api.get("/billing/iap/products", (req, res) => {
+  const platform = String((req.query && req.query.platform) || "").toLowerCase();
+  res.json({
+    ...iapProducts.catalogForProduct(productOf(req), platform || null),
+    appleConfigured: billingApple.appleConfigured(),
+    googleConfigured: billingGoogle.googleConfigured(),
+  });
+});
+
+api.post("/billing/iap/account-token", (req, res) => {
+  if (!req.user) {
+    res.status(401).json({ error: "Sign in to start a store purchase." });
+    return;
+  }
+  const user = auth.getUserRecord(req.user);
+  billingProviders.ensureAppAccountToken(user);
+  auth.updateBilling(req.user, { appAccountToken: user.appAccountToken });
+  res.json({ appAccountToken: user.appAccountToken });
+});
+
+api.post("/billing/apple/verify", async (req, res) => {
+  if (!req.user) {
+    res.status(401).json({ error: "Sign in to verify this purchase." });
+    return;
+  }
+  try {
+    const body = req.body || {};
+    const signed =
+      body.signedTransaction || body.jws || body.signedTransactionInfo || "";
+    const result = body.restore
+      ? await billingApple.restorePurchases({
+          auth,
+          username: req.user,
+          signedTransactions: body.signedTransactions || (signed ? [signed] : []),
+          product: productOf(req),
+        })
+      : await billingApple.verifyAndApplyPurchase({
+          auth,
+          username: req.user,
+          signedTransaction: signed,
+          product: productOf(req),
+        });
+    res.json({
+      ok: true,
+      user: result.user,
+      entitlements: resolveReqEntitlements(req),
+      snapshot: result.snapshot,
+    });
+  } catch (err) {
+    const code = err && err.code;
+    const status = code === "AUTH_REQUIRED" ? 401 : code === "APPLE_NOT_CONFIGURED" ? 503 : 400;
+    res.status(status).json({ error: err.message, code: code || "APPLE_VERIFY_FAILED" });
+  }
+});
+
+api.post("/billing/apple/notifications", async (req, res) => {
+  try {
+    const signedPayload = (req.body && (req.body.signedPayload || req.body.signed_payload)) || "";
+    const result = await billingApple.handleNotification({
+      auth,
+      signedPayload,
+      product: productOf(req),
+    });
+    res.json(result);
+  } catch (err) {
+    console.warn("[billing] apple notification error:", err && err.message);
+    res.status(400).json({ error: (err && err.message) || "Apple notification failed" });
+  }
+});
+
+api.post("/billing/google/verify", async (req, res) => {
+  if (!req.user) {
+    res.status(401).json({ error: "Sign in to verify this purchase." });
+    return;
+  }
+  try {
+    const body = req.body || {};
+    const result = body.restore
+      ? await billingGoogle.restorePurchases({
+          auth,
+          username: req.user,
+          purchases: body.purchases || [],
+          product: productOf(req),
+        })
+      : await billingGoogle.verifyAndApplyPurchase({
+          auth,
+          username: req.user,
+          purchaseToken: body.purchaseToken,
+          productId: body.productId,
+          product: productOf(req),
+        });
+    res.json({
+      ok: true,
+      user: result.user,
+      entitlements: resolveReqEntitlements(req),
+      snapshot: result.snapshot,
+    });
+  } catch (err) {
+    const code = err && err.code;
+    const status = code === "AUTH_REQUIRED" ? 401 : code === "GOOGLE_NOT_CONFIGURED" ? 503 : 400;
+    res.status(status).json({ error: err.message, code: code || "GOOGLE_VERIFY_FAILED" });
+  }
+});
+
+api.post("/billing/google/notifications", async (req, res) => {
+  try {
+    const result = await billingGoogle.handleNotification({
+      auth,
+      req,
+      product: productOf(req),
+    });
+    res.json(result);
+  } catch (err) {
+    const code = err && err.code;
+    console.warn("[billing] google notification error:", err && err.message);
+    res.status(code === "GOOGLE_RTDN_AUTH" ? 401 : 400).json({
+      error: (err && err.message) || "Google notification failed",
+    });
   }
 });
 

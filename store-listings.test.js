@@ -293,8 +293,8 @@ describe("Suite Android launch shell", () => {
     );
     expect(gradle).toMatch(/versionCode appVersionCode/);
     expect(gradle).toMatch(/versionName appVersionName/);
-    expect(version).toMatch(/VERSION_CODE=126/);
-    expect(version).toMatch(/VERSION_NAME=4\.53/);
+    expect(version).toMatch(/VERSION_CODE=128/);
+    expect(version).toMatch(/VERSION_NAME=4\.55/);
     const manifest = fs.readFileSync(path.join(androidApp, "src/main/AndroidManifest.xml"), "utf8");
     expect(manifest).toMatch(/android\.permission\.CAMERA"/);
     expect(manifest).toMatch(/android\.permission\.READ_MEDIA_IMAGES" tools:node="remove"/);

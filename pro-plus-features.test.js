@@ -199,7 +199,7 @@ describe("billing Pro+ price ids", () => {
       id: "sub_plus",
       status: "active",
       metadata: { tier: "pro_plus" },
-      current_period_end: Math.floor(new Date("2026-10-15T00:00:00Z").getTime() / 1000),
+      current_period_end: Math.floor(new Date("2027-10-15T00:00:00Z").getTime() / 1000),
     });
     expect(user.subscriptionTier).toBe("pro_plus");
     expect(user.plan).toBe("pro");
