@@ -10,7 +10,8 @@ describe("direct Pro+ checkout", () => {
     expect(suiteHtml).toMatch(/id="billing-upgrade-plus"/);
     expect(suiteHtml).toMatch(/Start Pro\+/);
     expect(suiteHtml).not.toMatch(/id="billing-upgrade-plus"[^>]*\bhidden\b/);
-    expect(hubHtml).not.toMatch(/id="billing-upgrade-plus"/);
+    expect(hubHtml).toMatch(/id="billing-upgrade-plus"/);
+    expect(hubHtml).toMatch(/Start Pro\+/);
   });
 
   it("lets the upgrade modal start Pro+ in one checkout", () => {

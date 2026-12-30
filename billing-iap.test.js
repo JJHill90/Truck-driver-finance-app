@@ -60,6 +60,8 @@ describe("IAP product map", () => {
     expect(hubApple).toEqual([
       "com.gotaxation.godriverhub.premium.monthly",
       "com.gotaxation.godriverhub.premium.yearly",
+      "com.gotaxation.godriverhub.premium.proplus.monthly",
+      "com.gotaxation.godriverhub.premium.proplus.yearly",
     ]);
     expect(suiteApple).toEqual([
       "com.gotaxation.suite.premium.pro.monthly",
@@ -70,10 +72,15 @@ describe("IAP product map", () => {
     expect(hubApple.join(" ")).not.toMatch(/suite/);
     expect(suiteApple.join(" ")).not.toMatch(/godriverhub/);
     expect(lookupAppleProduct("com.gotaxation.suite.premium.proplus.yearly", "suite").tier).toBe("pro_plus");
+    expect(lookupAppleProduct("com.gotaxation.godriverhub.premium.proplus.monthly", "haulage").tier).toBe("pro_plus");
+    expect(lookupAppleProduct("com.gotaxation.godriverhub.premium.proplus.yearly", "haulage").tier).toBe("pro_plus");
     expect(lookupAppleProduct("com.gotaxation.godriverhub.premium.monthly", "suite")).toBeNull();
     expect(googleProductList("haulage")[0].productId).toBe("godriverhub_premium");
+    expect(lookupGoogleProduct("godriverhub_pro_plus", "monthly", "haulage").tier).toBe("pro_plus");
+    expect(lookupGoogleProduct("godriverhub_pro_plus", "yearly", "haulage").tier).toBe("pro_plus");
     expect(lookupGoogleProduct("suite_pro_plus", "yearly", "suite").tier).toBe("pro_plus");
     expect(catalogForProduct("haulage").google.some((row) => row.productId === "suite_pro")).toBe(false);
+    expect(catalogForProduct("suite").apple.some((row) => /godriverhub/.test(row.productId))).toBe(false);
   });
 });
 
@@ -191,6 +198,32 @@ describe("Apple verify and notifications", () => {
     expect(result.user.subscriptionInterval).toBe("year");
     expect(result.user.appleOriginalTransactionId).toBe("9001");
     expect(result.snapshot.tier).toBe("pro");
+  });
+
+  it("maps a Hub Pro+ Apple product to pro_plus", async () => {
+    const token = "11111111-1111-4111-8111-111111111111";
+    const auth = memoryAuth({
+      dave: { username: "dave", plan: "free", appAccountToken: token },
+    });
+    billingApple.setAppleVerifierForTests({
+      async verifyAndDecodeTransaction() {
+        return {
+          productId: "com.gotaxation.godriverhub.premium.proplus.monthly",
+          bundleId: "com.gotaxation.godriverhub",
+          originalTransactionId: "9101",
+          expiresDate: Date.parse("2027-02-01T00:00:00.000Z"),
+          appAccountToken: token,
+        };
+      },
+    });
+    const result = await billingApple.verifyAndApplyPurchase({
+      auth,
+      username: "dave",
+      signedTransaction: "jws-hub-plus",
+      product: "haulage",
+    });
+    expect(result.user.subscriptionTier).toBe("pro_plus");
+    expect(result.snapshot.tier).toBe("pro_plus");
   });
 
   it("maps a Suite Pro+ Apple product and ignores a Hub product on Suite", async () => {

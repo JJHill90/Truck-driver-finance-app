@@ -137,6 +137,12 @@ services:
         sync: false
       - key: STRIPE_PRICE_ID
         sync: false
+      - key: STRIPE_PRICE_ID_YEARLY
+        sync: false
+      - key: STRIPE_PRICE_ID_PLUS
+        sync: false
+      - key: STRIPE_PRICE_ID_PLUS_YEARLY
+        sync: false
       # Apple StoreKit + Google Play Billing. Set values in the dashboard; never commit keys.
       - key: APPLE_IAP_KEY_ID
         sync: false

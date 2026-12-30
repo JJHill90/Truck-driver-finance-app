@@ -57,7 +57,10 @@ describe("entitlements", () => {
     expect(pricingForProduct("suite").priceYearlyAud).toBe(110);
     expect(pricingForProduct("suite").plusPriceAud).toBe(18);
     expect(pricingForProduct("haulage").priceAud).toBe(5);
-    expect(pricingForProduct("haulage").plusPriceAud).toBeNull();
+    expect(pricingForProduct("haulage").plusPriceAud).toBe(9);
+    expect(pricingForProduct("haulage").plusPriceYearlyAud).toBe(89.99);
+    expect(pricingForProduct("haulage").plusPriceLabel).toBe("$9/month");
+    expect(pricingForProduct("haulage").plusPriceYearlyLabel).toBe("$89.99/year");
   });
 
   it("soft-warns only after halfway free uploads, before the hard cap", () => {
@@ -409,10 +412,30 @@ describe("entitlements", () => {
     const suite = availableCheckoutPlans("suite").map((p) => p.plan);
     const hub = availableCheckoutPlans("haulage").map((p) => p.plan);
     expect(suite).toEqual(["pro", "pro_plus"]);
-    expect(hub).toEqual(["pro"]);
+    expect(hub).toEqual(["pro", "pro_plus"]);
     expect(availableCheckoutPlans("suite").find((p) => p.plan === "pro_plus")).toMatchObject({
       monthlyLabel: "$18/month",
       yearlyLabel: "$190/year",
     });
+    expect(availableCheckoutPlans("haulage").find((p) => p.plan === "pro_plus")).toMatchObject({
+      monthlyLabel: "$9/month",
+      yearlyLabel: "$89.99/year",
+    });
+  });
+
+  it("treats a paid Hub Pro+ subscription as Pro+", () => {
+    const user = {
+      plan: "pro",
+      subscriptionStatus: "active",
+      subscriptionTier: "pro_plus",
+      currentPeriodEnd: "2027-12-30T00:00:00.000Z",
+    };
+    const ent = resolveEntitlements(user, { receipts: [] }, new Date("2026-12-30T00:00:00Z"), {
+      product: "haulage",
+    });
+    expect(ent.isPro).toBe(true);
+    expect(ent.isProPlus).toBe(true);
+    expect(ent.plusPriceLabel).toBe("$9/month");
+    expect(ent.canCloudOcr).toBe(true);
   });
 });

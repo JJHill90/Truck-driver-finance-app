@@ -4947,7 +4947,10 @@
       if (!btn) return;
       btn.classList.toggle("billing-locked", !eofyPacks);
       if (!eofyPacks) {
-        btn.title = "Included with Pro on Taxation Hub (same price)";
+        btn.title =
+          ent && ent.product === "suite"
+            ? "Included with Pro+"
+            : "Included with Pro on Taxation Hub";
       } else {
         btn.title = "";
       }

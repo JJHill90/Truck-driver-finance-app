@@ -185,10 +185,10 @@ on load — including prompts when email is missing or the password is older tha
   Taxation Hub / GoTaxation Hub is **$5/month** or **$60/year** AUD. Go Taxation
   Suite is **$10/month** or **$110/year** AUD (two months free vs paying
   monthly). Upgrade from Profile → Plan → Upgrade to Pro.
-- **Pro+:** complimentary full Pro access (same features as paid Pro). The
-  primary mod grants or revokes it via Profile → Primary mod
-  (`POST /api/haulage/admin/users/:username/plan`). There is no separate
-  paid Pro+ checkout — paying always buys Pro.
+- **Pro+:** paid extra tier. GoTaxation Hub is **$9/month** or **$89.99/year**
+  AUD. Suite is **$18/month** or **$190/year**. The primary mod can still
+  grant or revoke complimentary Pro+ via Profile → Primary mod
+  (`POST /api/haulage/admin/users/:username/plan`).
 - Signup copy via `GET /api/haulage/billing/trial`.
 - Profile → **Plan** shows remaining uploads and Choose Pro plan (month/year).
 - Stripe env (optional until you take cards): `STRIPE_SECRET_KEY`,
@@ -202,9 +202,14 @@ on load — including prompts when email is missing or the password is older tha
 - `HAULAGE_ADMIN_USERNAME` — primary mod username (set in the host environment). # pragma: allowlist secret
 - `HAULAGE_ADMIN_PASSWORD` — primary mod password (set in the host environment). # pragma: allowlist secret
 - `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_PRICE_ID_YEARLY`,
+  `STRIPE_PRICE_ID_PLUS`, `STRIPE_PRICE_ID_PLUS_YEARLY`,
   `STRIPE_PRICE_ID_SUITE`, `STRIPE_PRICE_ID_SUITE_YEARLY`,
+  `STRIPE_PRICE_ID_SUITE_PLUS`, `STRIPE_PRICE_ID_SUITE_PLUS_YEARLY`,
   `STRIPE_WEBHOOK_SECRET` — optional Stripe billing. GoTaxation Hub Pro is
-  $5/mo or $60/yr; Suite Pro is $10/mo or $110/yr.
+  $5/mo or $60/yr; Hub Pro+ is $9/mo or $89.99/yr. Suite Pro is $10/mo or
+  $110/yr; Suite Pro+ is $18/mo or $190/yr. Hub Pro+ prices may also be
+  found by lookup keys `haulage_pro_plus_monthly` and
+  `haulage_pro_plus_yearly` when the env Price ids are unset.
   Price env vars must be Stripe ids starting with `price_` (copy from
   Stripe → Product catalog → Prices), not a product name or “$110 AUD”.
   Without them, free quotas and trials still work.
@@ -218,7 +223,8 @@ on load — including prompts when email is missing or the password is older tha
   - `APPLE_APP_APPLE_ID_HUB`, `APPLE_APP_APPLE_ID_SUITE` — numeric App Store
     ids, required when environment is Production.
   - Optional Apple product overrides: `APPLE_IAP_HUB_MONTHLY`,
-    `APPLE_IAP_HUB_YEARLY`, `APPLE_IAP_SUITE_PRO_MONTHLY`,
+    `APPLE_IAP_HUB_YEARLY`, `APPLE_IAP_HUB_PROPLUS_MONTHLY`,
+    `APPLE_IAP_HUB_PROPLUS_YEARLY`, `APPLE_IAP_SUITE_PRO_MONTHLY`,
     `APPLE_IAP_SUITE_PRO_YEARLY`, `APPLE_IAP_SUITE_PROPLUS_MONTHLY`,
     `APPLE_IAP_SUITE_PROPLUS_YEARLY`.
   - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (or `GOOGLE_PLAY_SERVICE_ACCOUNT_FILE`)
@@ -227,6 +233,7 @@ on load — including prompts when email is missing or the password is older tha
     `GOOGLE_PLAY_PACKAGE_SUITE` (default `com.gotaxation.suite`).
   - `GOOGLE_PUBSUB_AUDIENCE` — expected audience on Play RTDN Pub/Sub push JWTs.
   - Optional Play product overrides: `GOOGLE_PLAY_HUB_PRODUCT`,
+    `GOOGLE_PLAY_HUB_PRO_PLUS_PRODUCT`,
     `GOOGLE_PLAY_SUITE_PRO_PRODUCT`, `GOOGLE_PLAY_SUITE_PRO_PLUS_PRODUCT`.
   Verify: `POST /api/haulage/billing/apple/verify`,
   `POST /api/haulage/billing/google/verify`.
