@@ -4189,7 +4189,9 @@ api.post("/receipts/scan", optionalScanMultipart, async (req, res, next) => {
     // scan before Tesseract ran. Abort only if the client drops the response.
     res.on("close", onClientGone);
     const saved = { id: null };
-    const budgetMs = Number(process.env.SCAN_RESPONSE_BUDGET_MS) || SCAN_RESPONSE_BUDGET_MS;
+    const budgetMs =
+      Number(process.env.SCAN_RESPONSE_BUDGET_MS) ||
+      (productOf(req) === "suite" ? Math.min(SCAN_RESPONSE_BUDGET_MS, 14000) : SCAN_RESPONSE_BUDGET_MS);
 
     const outcome = await runWithinScanBudget(
       async () => {

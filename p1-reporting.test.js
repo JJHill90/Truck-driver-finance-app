@@ -358,6 +358,9 @@ describe("P1 Suite BAS, G10 and deductible labels", () => {
     const employee = suiteSummary(records, suiteProfile(false, "employee"));
     expect(employee.expenses.assetTreatmentExplained).toBe(true);
     expect(employee.expenses.assetTreatmentNote).toMatch(/decline in value/i);
+    expect(employee.expenses.assetTreatmentNote).toMatch(/prime cost/i);
+    expect(employee.expenses.assetTreatmentNote).toMatch(/4 years/);
+    expect(employee.expenses.assetTreatmentNote).toMatch(/days held/i);
     expect(employee.expenses.deductibleTotal).toBe(263.48);
     expect(cat(employee, "tools_equipment")).toBe(116.88);
     const pack = buildAccountantPack(records, suiteProfile(false, "employee"), {

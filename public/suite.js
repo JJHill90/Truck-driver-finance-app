@@ -1484,7 +1484,7 @@
     if (scan.lineGstReconcile && scan.lineGstReconcile.detail) bits.push(scan.lineGstReconcile.detail);
     const html = `<p class="suite-line-gst-reconciler-title">Line-Item &amp; GST-Split Reconciler</p>
       <p>${bits.join(" ") || "Check the line items against the receipt total and GST split."}</p>
-      <p class="muted small">Pro checks mixed-GST and fuel dockets before EOFY export. Confirm the split against the photo.</p>`;
+      <p class="muted small">Pro checks mixed-GST shop dockets and phone or internet bills before EOFY export. Confirm the split against the receipt.</p>`;
     const sig = `${mismatch ? 1 : 0}|${missingFree ? 1 : 0}|${sum}|${total}|${bits.join(" ")}`;
     if (card.dataset.suiteGstSig !== sig) {
       card.dataset.suiteGstSig = sig;
@@ -1503,19 +1503,25 @@
       if (!confirmed || !before || !after || String(after.receiptId) !== String(before.receiptId)) return;
       await new Promise((resolve) => window.setTimeout(resolve, 180));
       if (!pendingScan()) return;
+      const box = byId(before.purpose === "income" ? "income-scan-result" : "scan-result");
+      const showSaveError = (message) => {
+        if (!box) return;
+        let note = box.querySelector(".saving-error");
+        if (!note) {
+          note = document.createElement("p");
+          note.className = "muted saving-error";
+          box.appendChild(note);
+        }
+        note.textContent = message || "Approve did not save. Check the date, vendor, total and GST, then try again.";
+      };
       try {
         await orig.apply(this, arguments);
       } catch (err) {
-        const box = byId(before.purpose === "income" ? "income-scan-result" : "scan-result");
-        if (box) {
-          let note = box.querySelector(".saving-error");
-          if (!note) {
-            note = document.createElement("p");
-            note.className = "muted saving-error";
-            box.appendChild(note);
-          }
-          note.textContent = (err && err.message) || "Approve did not save. Check the date, total and GST, then try again.";
-        }
+        showSaveError((err && err.message) || "");
+        return;
+      }
+      if (pendingScan()) {
+        showSaveError("Approve did not save. Enter the date and vendor on the card, then try again.");
       }
     }
     wrapped.__suiteApproveRetry = true;
@@ -1532,7 +1538,7 @@
         <h2>Instant Asset Sorter</h2>
         <span class="muted">Pro+</span>
       </div>
-      <p class="muted">Before BAS or EOFY, each purchase line is marked expense now or depreciate, with the reason: per-item $300 threshold, instant asset write-off, or decline in value. One tap overrides a line. Accuracy first — a tools docket under $300 stays a non-capital purchase.</p>
+      <p class="muted">Before BAS or EOFY, each purchase line is marked expense now or depreciate, with the reason: per-item $300 threshold, instant asset write-off, or decline in value. The depreciation explainer shows method, effective life, start date, days held, this year's deduction and closing value, plus instant write-off versus decline in value. One tap overrides a line.</p>
       <div class="form-actions">
         <button type="button" class="btn primary" id="suite-instant-asset-run">Sort assets</button>
       </div>
@@ -1561,6 +1567,8 @@
                   <strong>${escapeHtml(line.description)}</strong>
                   <p>${escapeHtml(line.treatmentLabel)} · $${Number(line.amount).toFixed(2)}</p>
                   <p class="muted small">${escapeHtml(line.reasonLabel)}</p>
+                  <p class="muted small">${escapeHtml(line.methodLabel || "")} · life ${escapeHtml(String(line.effectiveLifeYears || ""))} years · start ${escapeHtml(line.startDate || "")} · ${escapeHtml(String(line.daysHeld || ""))} days held · this year $${Number(line.thisYearDeduction || 0).toFixed(2)} · closing $${Number(line.closingValue || 0).toFixed(2)}</p>
+                  <p class="muted small">Instant write-off $${Number((line.comparison && line.comparison.instantWriteOff) || 0).toFixed(2)} vs decline in value $${Number((line.comparison && line.comparison.declineInValue) || 0).toFixed(2)}</p>
                 </div>
                 <button type="button" class="btn secondary small" data-asset-override="${escapeHtml(finding.id)}" data-asset-key="${escapeHtml(line.key)}" data-asset-index="${line.index}" data-asset-treatment="${next}">${nextLabel}</button>
               </div>`;
@@ -1906,7 +1914,10 @@
         const amtCell = tr.querySelector(".enh-amt") || tr.children[1];
         if (!amtCell) return;
         const hit = items.find((item) => label.toLowerCase().includes(String(item.description || item.label || "").toLowerCase().slice(0, 10)));
-        if (hit && Number(hit.amount) < 0) amtCell.textContent = `-$${Math.abs(Number(hit.amount)).toFixed(2)}`;
+        if (hit && Number(hit.amount) < 0) {
+          const nextAmt = `-$${Math.abs(Number(hit.amount)).toFixed(2)}`;
+          if (amtCell.textContent !== nextAmt) amtCell.textContent = nextAmt;
+        }
       });
     }
     const list = box.querySelector(".detected-totals");
@@ -1970,9 +1981,12 @@
       const grid = box.querySelector(".scan-confirm-form");
       if (grid) {
         const label = document.createElement("label");
-        label.innerHTML = `Vendor<input type="text" id="scan-confirm-vendor" value="${String(
-          (window.__suiteLastScan && window.__suiteLastScan.vendor) || ""
-        ).replace(/"/g, "&quot;")}" placeholder="Shop or supplier" />`;
+        const scanVendor =
+          window.__suiteLastScan && !window.__suiteLastScan.blankScan ? window.__suiteLastScan.vendor || "" : "";
+        label.innerHTML = `Vendor<input type="text" id="scan-confirm-vendor" value="${String(scanVendor).replace(
+          /"/g,
+          "&quot;"
+        )}" placeholder="Shop or supplier" />`;
         grid.appendChild(label);
         vendorField = byId("scan-confirm-vendor");
         vendorField.addEventListener("input", () => paintVendorApproveGate());
@@ -2129,6 +2143,132 @@
     window.uploadReceiptFile = wrapped;
   }
 
+  function filledApproveValue(ids) {
+    for (const id of ids) {
+      const nodes = document.querySelectorAll(`#${id}`);
+      for (const node of nodes) {
+        const value = String(node.value || "").trim();
+        if (value) return value;
+      }
+    }
+    return "";
+  }
+
+  function syncSuiteApproveFields(preferDetails) {
+    const pairs = [
+      ["scan-confirm-date"],
+      ["scan-confirm-vendor"],
+      ["scan-confirm-amount"],
+      ["scan-confirm-gst"],
+      ["scan-confirm-abn"],
+    ];
+    pairs.forEach(([id]) => {
+      const nodes = Array.from(document.querySelectorAll(`#${id}`));
+      if (nodes.length < 2) return;
+      const source = preferDetails ? nodes[nodes.length - 1] : nodes.find((node) => String(node.value || "").trim()) || nodes[0];
+      const value = String((source && source.value) || "").trim();
+      if (!value) return;
+      nodes.forEach((node) => {
+        if (node !== source && String(node.value || "").trim() !== value) node.value = value;
+      });
+    });
+  }
+
+  function wireSuiteApproveSync() {
+    if (document.documentElement.dataset.suiteApproveSync === "1") return;
+    document.documentElement.dataset.suiteApproveSync = "1";
+    document.addEventListener(
+      "input",
+      (event) => {
+        const field = event.target;
+        if (!field || !field.id || !/^scan-confirm-/.test(field.id)) return;
+        const detailsOpen = Boolean(byId("scan-confirm-details") && !byId("scan-confirm-details").classList.contains("hidden"));
+        syncSuiteApproveFields(detailsOpen && field.closest("#scan-confirm-details"));
+        paintVendorApproveGate();
+      },
+      true
+    );
+    document.addEventListener(
+      "click",
+      (event) => {
+        const edit = event.target && event.target.closest && event.target.closest("#scan-confirm-edit");
+        if (edit) {
+          window.setTimeout(() => {
+            const details = byId("scan-confirm-details");
+            if (details && details.classList.contains("hidden") && typeof globalThis.showScanConfirmDetails === "function") {
+              globalThis.showScanConfirmDetails(byId("scan-result"));
+            }
+            syncSuiteApproveFields(false);
+          }, 0);
+        }
+        const incomeYes = event.target && event.target.closest && event.target.closest("#income-confirm-yes");
+        if (incomeYes) {
+          window.setTimeout(() => {
+            void refreshSuiteAlerts();
+            void refreshSuiteLedgerSurfaces();
+          }, 600);
+        }
+        const yes = event.target && event.target.closest && event.target.closest("#scan-confirm-yes, #scan-confirm-apply");
+        if (yes && !yes.disabled) {
+          const showDetails = yes.id === "scan-confirm-apply";
+          window.setTimeout(() => {
+            const box = byId("scan-result");
+            if (!box || !box.querySelector(".scan-confirm") || box.querySelector(".saving-note")) return;
+            if (typeof globalThis.finalizeScannedTotals === "function") {
+              void globalThis.finalizeScannedTotals({ confirmed: true, showDetails });
+            }
+          }, 40);
+        }
+      },
+      true
+    );
+    if (typeof globalThis.readScanConfirmPayload === "function" && !globalThis.readScanConfirmPayload.__suiteSync) {
+      const orig = globalThis.readScanConfirmPayload;
+      function wrapped(showDetails) {
+        syncSuiteApproveFields(Boolean(showDetails));
+        const payload = orig(showDetails);
+        const date = filledApproveValue(["scan-confirm-date"]);
+        const vendor = filledApproveValue(["scan-confirm-vendor"]);
+        const amount = filledApproveValue(["scan-confirm-amount"]);
+        if (date) payload.date = date;
+        if (vendor) payload.vendor = vendor;
+        if (amount) payload.amount = Number(amount);
+        return payload;
+      }
+      wrapped.__suiteSync = true;
+      globalThis.readScanConfirmPayload = wrapped;
+    }
+  }
+
+  function paintSuiteScanClarity() {
+    const box = byId("scan-result");
+    const scan = window.__suiteLastScan || {};
+    if (box) {
+      const heading = Array.from(box.querySelectorAll("p.muted")).find((el) => /Scan confidence:/i.test(el.textContent || ""));
+      if (heading && (scan.lowConfidence || scan.confidence === "low") && heading.textContent !== "Scan confidence: low") {
+        heading.textContent = "Scan confidence: low";
+      }
+      const phoneBill = scan.workUsePrompt || scan.suggestedCategory === "phone_internet";
+      if (phoneBill && !box.querySelector(".suite-work-use-prompt")) {
+        const note = document.createElement("p");
+        note.className = "suite-work-use-prompt banner";
+        note.textContent = "Phone and internet bills are usually part work and part private. Set the work-use percent before you save.";
+        box.querySelector(".scan-confirm")?.appendChild(note);
+      }
+    }
+    const income = byId("income-scan-result") || byId("view-income");
+    if (income) {
+      income.querySelectorAll("h3").forEach((heading) => {
+        if (/Approve tax invoice\?/i.test(heading.textContent || "")) heading.textContent = "Approve income invoice?";
+      });
+      income.querySelectorAll("span, p, strong, option").forEach((el) => {
+        if ((el.textContent || "").trim() === "Tax invoice" && el.closest(".scan-confirm, #income-scan-result")) {
+          el.textContent = "Income invoice";
+        }
+      });
+    }
+  }
+
   function start() {
     watchOvernight();
     relabelScanCopy(document);
@@ -2141,6 +2281,8 @@
     captureSuiteScanPayload();
     wrapSuiteConfirmFetch();
     wrapSuiteApproveRetry();
+    wireSuiteApproveSync();
+    paintSuiteScanClarity();
     wireInstantAssetSorter();
     watchScanBadge();
     watchConfidenceGate();
@@ -2156,6 +2298,9 @@
     setTimeout(watchIncomeApproveCard, 400);
     setTimeout(watchConfidenceGate, 400);
     setTimeout(wrapSuiteApproveRetry, 400);
+    setTimeout(wireSuiteApproveSync, 400);
+    setTimeout(paintSuiteScanClarity, 500);
+    setInterval(paintSuiteScanClarity, 1200);
     setTimeout(watchSuiteLedgerChrome, 400);
     keepSuiteGalleryFilter();
     setTimeout(wireDepreciationExport, 800);
