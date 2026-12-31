@@ -37,6 +37,10 @@ const { stampSuggestedAtoCategory } = require("./lib/suggested-ato-category");
 const { applyFuelLineItems, polishLineItems, polishBreakdown } = require("./lib/fuel-line-items");
 const { applyHubCreditNoteLines } = require("./lib/hub-credit-note-lines");
 const { polishHubExpenseScan } = require("./lib/hub-scan-polish");
+const { stripCreditTotalWording } = require("./lib/hub-scan-lines");
+const { daysElapsedInFinancialYear } = require("./lib/hub-fy-days");
+const { medicareLevyForYear } = require("./lib/historical-rates");
+const { buildHubBasQuarterStarter } = require("./lib/hub-bas-quarter-starter");
 const { validateFuelDocket } = require("./lib/hub-fuel-docket");
 const { applyHubStationeryScanLabel } = require("./lib/hub-stationery-category");
 const { applyDieselPumpBand } = require("./lib/diesel-pump-band");
@@ -2893,6 +2897,29 @@ api.get("/forecast", (req, res) => {
     productOf(req) === "suite"
       ? suite.buildForecast(records, records.profile, manual)
       : buildForecast(records, records.profile, manual);
+  if (productOf(req) !== "suite" && forecast) {
+    const fyDays = daysElapsedInFinancialYear(
+      forecast.financialYear || (records.profile && records.profile.financialYear)
+    );
+    forecast.yearProgress = {
+      ...(forecast.yearProgress || {}),
+      daysElapsed: fyDays.elapsed,
+      daysTotal: fyDays.total,
+      percentComplete: fyDays.total > 0 ? Math.round((fyDays.elapsed / fyDays.total) * 10000) / 100 : 0,
+    };
+    if (forecast.projected) {
+      const taxable = Number(forecast.projected.taxableIncome) || 0;
+      const medicare = medicareLevyForYear(taxable, forecast.financialYear);
+      const incomeTax = Number(forecast.projected.incomeTax) || 0;
+      forecast.projected.medicareLevy = medicare;
+      forecast.projected.totalTax = Math.round((incomeTax + medicare) * 100) / 100;
+      forecast.projected.netAfterTax = Math.round(((Number(forecast.projected.income) || 0) - forecast.projected.totalTax) * 100) / 100;
+    }
+    if (forecast.yearToDate && records.profile) {
+      const summary = summariseFor(req, records, records.profile);
+      if (summary && summary.taxEstimate) forecast.yearToDate.estimatedTax = summary.taxEstimate.totalTax;
+    }
+  }
   const fy =
     (req.query.fy && String(req.query.fy)) ||
     (req.query.financialYear && String(req.query.financialYear)) ||
@@ -4840,6 +4867,9 @@ api.post("/receipts/:id/confirm", (req, res) => {
   const confirmedGst = gstFromConfirm(expensePayload, receipt && receipt.ocrResult);
   if (confirmedGst != null) expensePayload.gstAmount = confirmedGst;
   Object.assign(expensePayload, savedExpenseFromScan(expensePayload, receipt && receipt.ocrResult));
+  if (productOf(req) !== "suite" && expensePayload.description) {
+    expensePayload.description = stripCreditTotalWording(expensePayload.description);
+  }
   if (productOf(req) !== "suite") {
     Object.assign(expensePayload, fuelFieldsFromConfirm(expensePayload, receipt && receipt.ocrResult));
     const ocr = (receipt && receipt.ocrResult) || {};
@@ -5205,6 +5235,38 @@ api.get("/bas", (req, res) => {
   if (!assertProPlusFeature(req, res, "bas")) return;
   res.setHeader("Cache-Control", "no-store");
   res.json(buildReqBasPack(req));
+});
+
+api.get("/bas-quarter-starter", (req, res) => {
+  if (productOf(req) === "suite") {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const ent = resolveReqEntitlements(req);
+  const records = getActiveRecords(req);
+  const fy = req.query.financialYear || req.query.fy || (records.profile && records.profile.financialYear);
+  const starter = buildHubBasQuarterStarter(records, records.profile || {}, {
+    financialYear: fy,
+    quarter: req.query.quarter,
+  });
+  if (!ent.isPro) {
+    res.json({
+      locked: true,
+      code: "PRO_REQUIRED",
+      quarter: starter.quarter,
+      quarterLabel: starter.quarterLabel,
+      previous: {
+        quarter: starter.previous.quarter,
+        label: starter.previous.label,
+        lodgeBy: starter.previous.lodgeBy,
+        lodgeByLabel: starter.previous.lodgeByLabel,
+      },
+      message: "BAS Q3 starter is a Pro feature. Upgrade to see last quarter’s BAS summary, carry-forward items and lodge-by reminders.",
+    });
+    return;
+  }
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ locked: false, ...starter });
 });
 
 api.get("/bas.pdf", (req, res) => {

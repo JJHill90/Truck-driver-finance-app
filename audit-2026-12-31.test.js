@@ -29,7 +29,7 @@ describe("31 Dec Hub — Edit details freeze", () => {
   it("does not rewrite the approve-card category on every mutation", () => {
     expect(enhSrc).toMatch(/if \(catSpan\.innerHTML !== next\) catSpan\.innerHTML = next/);
     expect(enhSrc).toMatch(/data-fuel-docket/);
-    expect(hubHtml).toMatch(/enhancements\.js\?v=302/);
+    expect(hubHtml).toMatch(/enhancements\.js\?v=306/);
     expect(enhSrc).toMatch(/height: \{ ideal: 1080 \}/);
   });
 
