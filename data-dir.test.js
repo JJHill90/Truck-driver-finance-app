@@ -152,4 +152,73 @@ describe("data-dir binds writers to the persistent disk", () => {
     const dockerfile = fs.readFileSync(path.join(__dirname, "Dockerfile"), "utf8");
     expect(dockerfile).not.toMatch(/^\s*VOLUME\b/m);
   });
+
+  it("treats a symlink onto the persistent users folder as the same path", () => {
+    const disk = path.join(tmp, "gotaxationhub-data");
+    const appData = path.join(tmp, "app-data");
+    fs.mkdirSync(path.join(disk, "users"), { recursive: true });
+    fs.writeFileSync(
+      path.join(disk, "users.json"),
+      JSON.stringify({ users: { pat: { username: "pat" } } }, null, 2)
+    );
+    fs.writeFileSync(
+      path.join(disk, "users", "pat.json"),
+      JSON.stringify({ profile: { name: "Pat Lee" } }, null, 2)
+    );
+    fs.symlinkSync(disk, appData);
+
+    expect(dataDir.samePath(path.join(appData, "users"), path.join(disk, "users"))).toBe(true);
+    expect(() => dataDir.adoptFrom(appData, disk)).not.toThrow();
+    expect(dataDir.adoptFrom(appData, disk)).toBeNull();
+    expect(JSON.parse(fs.readFileSync(path.join(disk, "users.json"), "utf8")).users.pat.username).toBe(
+      "pat"
+    );
+    expect(JSON.parse(fs.readFileSync(path.join(disk, "users", "pat.json"), "utf8")).profile.name).toBe(
+      "Pat Lee"
+    );
+  });
+
+  it("still copies a richer stray folder onto an empty persistent disk", () => {
+    const ephemeral = path.join(tmp, "app-data");
+    const disk = path.join(tmp, "render-disk");
+    fs.mkdirSync(path.join(ephemeral, "users"), { recursive: true });
+    fs.mkdirSync(disk, { recursive: true });
+    fs.writeFileSync(
+      path.join(ephemeral, "users.json"),
+      JSON.stringify({ users: { pat: { username: "pat" } } }, null, 2)
+    );
+    fs.writeFileSync(
+      path.join(ephemeral, "users", "pat.json"),
+      JSON.stringify({ profile: { name: "Pat Render" } }, null, 2)
+    );
+
+    const adopted = dataDir.adoptFrom(ephemeral, disk);
+    expect(adopted).toBeTruthy();
+    expect(adopted.accounts).toBe(1);
+    expect(JSON.parse(fs.readFileSync(path.join(disk, "users", "pat.json"), "utf8")).profile.name).toBe(
+      "Pat Render"
+    );
+  });
+
+  it("does not overwrite a richer persistent disk when the stray folder is a different path", () => {
+    const ephemeral = path.join(tmp, "app-data");
+    const disk = path.join(tmp, "disk");
+    fs.mkdirSync(path.join(ephemeral, "users"), { recursive: true });
+    fs.mkdirSync(path.join(disk, "users"), { recursive: true });
+    fs.writeFileSync(path.join(ephemeral, "users.json"), JSON.stringify({ users: {} }, null, 2));
+    fs.writeFileSync(
+      path.join(disk, "users.json"),
+      JSON.stringify({ users: { pat: { username: "pat" }, demo: { username: "demo" } } }, null, 2)
+    );
+    fs.writeFileSync(
+      path.join(disk, "users", "pat.json"),
+      JSON.stringify({ profile: { name: "Keep Me" } }, null, 2)
+    );
+
+    const adopted = dataDir.adoptFrom(ephemeral, disk);
+    expect(adopted.copied).toBe("skipped-dest-richer");
+    expect(JSON.parse(fs.readFileSync(path.join(disk, "users", "pat.json"), "utf8")).profile.name).toBe(
+      "Keep Me"
+    );
+  });
 });

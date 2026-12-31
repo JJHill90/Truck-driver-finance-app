@@ -1121,10 +1121,30 @@ api.use((_req, res, next) => {
 });
 
 /** Multipart scan uploads (Firefox-friendly alternative to giant JSON base64). */
+const SCAN_UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
 const scanUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  limits: { fileSize: SCAN_UPLOAD_MAX_BYTES, files: 1 },
 });
+
+/** Keep Multer 1.x client errors: 2.x accepts a file of exactly `fileSize` bytes. */
+function rejectExactUploadLimit(req, res, maxBytes, tooLargeMessage) {
+  if (req.file && req.file.buffer && req.file.buffer.length >= maxBytes) {
+    res.status(413).json({ error: tooLargeMessage });
+    return true;
+  }
+  return false;
+}
+
+function multipartUploadErrorPayload(err, tooLargeMessage) {
+  if (err && err.code === "LIMIT_FILE_SIZE") {
+    return { status: 413, error: tooLargeMessage };
+  }
+  if (err && err.code === "LIMIT_UNEXPECTED_FILE") {
+    return { status: 400, error: "Unexpected field" };
+  }
+  return { status: 400, error: (err && err.message) || "Upload failed." };
+}
 
 function optionalScanMultipart(req, res, next) {
   const ct = String(req.headers["content-type"] || "");
@@ -1134,11 +1154,11 @@ function optionalScanMultipart(req, res, next) {
   }
   scanUpload.single("file")(req, res, (err) => {
     if (err) {
-      const msg =
-        err.code === "LIMIT_FILE_SIZE"
-          ? "Upload too large (max 25 MB)."
-          : err.message || "Upload failed.";
-      res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: msg });
+      const payload = multipartUploadErrorPayload(err, "Upload too large (max 25 MB).");
+      res.status(payload.status).json({ error: payload.error });
+      return;
+    }
+    if (rejectExactUploadLimit(req, res, SCAN_UPLOAD_MAX_BYTES, "Upload too large (max 25 MB).")) {
       return;
     }
     next();
@@ -1158,11 +1178,11 @@ function optionalCsvMultipart(req, res, next) {
   }
   csvUpload.single("file")(req, res, (err) => {
     if (err) {
-      const msg =
-        err.code === "LIMIT_FILE_SIZE"
-          ? "CSV is too large (max 1 MB)."
-          : err.message || "Upload failed.";
-      res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: msg });
+      const payload = multipartUploadErrorPayload(err, "CSV is too large (max 1 MB).");
+      res.status(payload.status).json({ error: payload.error });
+      return;
+    }
+    if (rejectExactUploadLimit(req, res, csvImport.MAX_BYTES, "CSV is too large (max 1 MB).")) {
       return;
     }
     next();
@@ -6041,10 +6061,23 @@ if (process.env.NODE_ENV !== "test") {
       console.warn("Receipt file recovery skipped:", err.message);
     })
     .then(() => {
-      const storageInfo = dataDir.adoptAndBind();
-      console.log(
-        `Storage: ${storageInfo.dataDir} (source=${storageInfo.source}, mounted=${storageInfo.mounted}, accounts=${storageInfo.accountCount}, receiptBytes=${storageInfo.receiptBytes}, repoReceiptBytes=${storageInfo.repoReceiptBytes}, dockerMount=${storageInfo.dockerMount})`
-      );
+      try {
+        const storageInfo = dataDir.adoptAndBind();
+        console.log(
+          `Storage: ${storageInfo.dataDir} (source=${storageInfo.source}, mounted=${storageInfo.mounted}, accounts=${storageInfo.accountCount}, receiptBytes=${storageInfo.receiptBytes}, repoReceiptBytes=${storageInfo.repoReceiptBytes}, dockerMount=${storageInfo.dockerMount})`
+        );
+        if (
+          storageInfo.samePathSkip &&
+          storageInfo.repoDataDir &&
+          storageInfo.repoDataDir !== storageInfo.dataDir
+        ) {
+          console.log(
+            `Startup profile restore skipped: data directory is already ${storageInfo.dataDir}`
+          );
+        }
+      } catch (err) {
+        console.warn("Startup profile restore skipped:", err.message);
+      }
     })
     .then(() => backup.restoreLatestIfStoreEmpty())
     .then((restored) => {
