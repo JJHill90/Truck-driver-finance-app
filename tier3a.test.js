@@ -241,7 +241,7 @@ describe("tier 3A HTTP", () => {
     auth.updateBilling(proName, {
       plan: "pro",
       subscriptionStatus: "past_due",
-      currentPeriodEnd: "2027-01-31T00:00:00.000Z",
+      currentPeriodEnd: "2027-12-31T00:00:00.000Z",
       stripeSubscriptionId: "sub_tier3a",
     });
     const proForecast = await send("GET", "/api/haulage/forecast?mode=realtime", {

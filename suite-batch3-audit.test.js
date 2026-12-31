@@ -39,7 +39,7 @@ describe("Suite Batch 3 client hooks", () => {
     expect(suiteJs).toMatch(/CONFIDENCE_REVIEW_REQUIRED|Confirm the flagged total/);
     expect(suiteJs).toMatch(/supplierAbn/);
     expect(suiteJs).toMatch(/enh-await-abn/);
-    expect(suiteHtml).toMatch(/suite\.js\?v=305/);
+    expect(suiteHtml).toMatch(/suite\.js\?v=306/);
     expect(hubHtml).not.toMatch(/suite-confidence-gate/);
   });
 });
