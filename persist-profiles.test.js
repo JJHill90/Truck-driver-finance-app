@@ -109,6 +109,35 @@ describe("profile data survives a new build", () => {
     expect(suiteRow.profile.occupation).toBe("Nurse");
   });
 
+  it("still restores profiles from backup when the store is empty after a same-path skip", async () => {
+    fs.writeFileSync(
+      path.join(tmp, "users.json"),
+      JSON.stringify({ users: { pat: { username: "pat" } } }, null, 2)
+    );
+    fs.writeFileSync(
+      path.join(tmp, "users", "pat.json"),
+      JSON.stringify({ profile: { name: "Pat Backup" } }, null, 2)
+    );
+    const made = await backup.createBackup({ reason: "before-empty-restore", actor: "test" });
+    expect(made.id).toBeTruthy();
+
+    const linked = path.join(tmp, "app-data-link");
+    fs.symlinkSync(tmp, linked);
+    expect(dataDir.adoptFrom(linked, tmp)).toBeNull();
+
+    fs.writeFileSync(path.join(tmp, "users.json"), JSON.stringify({ users: {} }, null, 2));
+    fs.rmSync(path.join(tmp, "users", "pat.json"), { force: true });
+
+    const restored = await backup.restoreLatestIfStoreEmpty();
+    expect(restored.restored).toBe(true);
+    expect(JSON.parse(fs.readFileSync(path.join(tmp, "users.json"), "utf8")).users.pat.username).toBe(
+      "pat"
+    );
+    expect(JSON.parse(fs.readFileSync(path.join(tmp, "users", "pat.json"), "utf8")).profile.name).toBe(
+      "Pat Backup"
+    );
+  });
+
   it("leaves a healthy store alone", async () => {
     fs.writeFileSync(
       path.join(tmp, "users.json"),

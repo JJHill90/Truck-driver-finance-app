@@ -33,9 +33,10 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(306);
-    expect(notes[0].label).toBe("Version 5.48");
-    expect(notes[0].bullets.join("\n")).toMatch(/Medicare levy|BAS quarter starter|365 days/i);
+    expect(notes[0].prNumber).toBe(307);
+    expect(notes[0].label).toBe("Version 5.49");
+    expect(notes[0].bullets.join("\n")).toMatch(/25 MB|persistent data folder/i);
+    expect(notes.find((note) => note.prNumber === 306).bullets.join("\n")).toMatch(/Medicare levy|BAS quarter starter|365 days/i);
     expect(notes.find((note) => note.prNumber === 302).bullets.join("\n")).toMatch(/Edit details first|Fuel Docket Rebuilder|travel day/i);
     expect(notes.find((note) => note.prNumber === 301).bullets.join("\n")).toMatch(/Pro\+|89\.99/);
     expect(notes.find((note) => note.prNumber === 298).bullets.join("\n")).toMatch(/Rescan Coach|ATO label|All weeks/i);
