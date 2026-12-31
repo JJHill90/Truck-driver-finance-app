@@ -16,6 +16,25 @@ body.gotax-suite {
   --navy-btn-hover: #245aa0;
 }
 
+body.gotax-suite #view-expenses .grid-2,
+body.gotax-suite #view-income .grid-2 {
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+body.gotax-suite #scan-result,
+body.gotax-suite #income-scan-result {
+  width: 100%;
+  max-width: none;
+}
+
+@media (max-width: 900px) {
+  body.gotax-suite #view-expenses .grid-2,
+  body.gotax-suite #view-income .grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
 body.gotax-suite .visually-hidden {
   position: absolute !important;
   width: 1px;
@@ -801,8 +820,16 @@ body.gotax-suite .suite-await-extra {
   display: contents;
 }
 body.gotax-suite .suite-vendor-missing,
-body.gotax-suite .suite-scan-error {
+body.gotax-suite .suite-scan-error,
+body.gotax-suite .suite-blank-scan {
   margin: 0.45rem 0;
+}
+body.gotax-suite .suite-instant-asset-finding {
+  margin: 0.75rem 0;
+}
+body.gotax-suite .suite-instant-asset-finding h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
 }
 body.gotax-suite .suite-mixed-gst-splitter {
   margin: 0.75rem 0 0.35rem;
