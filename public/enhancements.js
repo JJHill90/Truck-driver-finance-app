@@ -870,6 +870,8 @@
         gstRegistered: Boolean(ocr.gstRegistered),
         gstSupplierBadge: ocr.gstSupplierBadge || null,
         lineItems: Array.isArray(ocr.lineItems) ? ocr.lineItems.slice(0, 8) : [],
+        lineItemsGstBasis: ocr.lineItemsGstBasis || "",
+        lineItemsBasisLabel: ocr.lineItemsBasisLabel || "",
         dieselLitres: ocr.dieselLitres || null,
         fuelType: ocr.fuelType || "",
         paymentMethod: ocr.paymentMethod || "",
@@ -1853,6 +1855,16 @@
         window.__haulageQuietUntil = 0;
         window.__haulageForceLiveRefresh = true;
         window.__haulageLiveRecords = true;
+        if (typeof window.haulageRefreshAlerts === "function") {
+          void window.haulageRefreshAlerts();
+        }
+        if (typeof window.__haulageRenderDashboardAwaiting === "function") {
+          try {
+            window.__haulageRenderDashboardAwaiting();
+          } catch {
+            /* banners refresh on the next paint */
+          }
+        }
       }
       if (res && res.ok && isLedgerWrite) {
         window.__haulageBlockRefreshAll = 0;
@@ -15110,13 +15122,6 @@
     const banner = ensureBanner(viewId, bannerId);
     if (!banner) return;
 
-    const openCard =
-      purpose === "income" ? document.getElementById("income-scan-result") : document.getElementById("scan-result");
-    if (openCard && !openCard.classList.contains("hidden") && openCard.querySelector(".scan-confirm")) {
-      banner.classList.add("hidden");
-      return;
-    }
-
     const awaiting = listAwaiting(purpose);
     const missing = listMissing(purpose);
     if (!awaiting.length && !missing.length) {
@@ -20822,6 +20827,175 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
   setTimeout(start, 700);
+})();
+
+/* GoTaxation Hub — 1 Jan 2027 audit: delete confirm, line-item GST labels, BAS quarter starter. */
+(function haulageHubJan1Audit() {
+  "use strict";
+
+  function isSuite() {
+    return Boolean(document.body && document.body.classList.contains("gotax-suite"));
+  }
+
+  function money(n) {
+    return new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format(Number(n) || 0);
+  }
+
+  function pendingOcr() {
+    try {
+      return typeof pendingReceiptConfirm !== "undefined" && pendingReceiptConfirm
+        ? pendingReceiptConfirm.ocrResult || {}
+        : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function paintLineBasis() {
+    if (isSuite()) return;
+    const box = document.getElementById("scan-result");
+    if (!box) return;
+    const ocr = pendingOcr();
+    const items = Array.isArray(ocr.lineItems) ? ocr.lineItems : [];
+    const list = box.querySelector(".detected-totals");
+    if (!list || !items.length) return;
+    const rows = [...list.querySelectorAll("li")];
+    rows.forEach((li, index) => {
+      const item = items[index];
+      if (!item) return;
+      const basis = item.gstBasis === "ex" ? "ex-GST" : item.gstBasis === "inc" ? "inc-GST" : "";
+      if (!basis) return;
+      let tag = li.querySelector("[data-gst-basis]");
+      if (!tag) {
+        tag = document.createElement("span");
+        tag.className = "muted small";
+        tag.setAttribute("data-gst-basis", "1");
+        const amount = li.querySelector("strong");
+        if (amount) amount.insertAdjacentElement("afterend", tag);
+        else li.appendChild(tag);
+      }
+      const next = ` ${basis}`;
+      if (tag.textContent !== next) tag.textContent = next;
+    });
+    let note = box.querySelector("[data-line-basis-note]");
+    const label = ocr.lineItemsBasisLabel || "";
+    if (!label) {
+      if (note) note.remove();
+      return;
+    }
+    if (!note) {
+      note = document.createElement("p");
+      note.className = "muted small";
+      note.setAttribute("data-line-basis-note", "1");
+      list.insertAdjacentElement("afterend", note);
+    }
+    if (note.textContent !== label) note.textContent = label;
+  }
+
+  function confirmLedgerDelete(event) {
+    if (isSuite()) return;
+    const btn = event.target && event.target.closest && event.target.closest("[data-del-expense], [data-del-income]");
+    if (!btn) return;
+    if (btn.dataset.hubDeleteArmed === "1") {
+      btn.dataset.hubDeleteArmed = "";
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const kind = btn.hasAttribute("data-del-income") ? "income" : "expense";
+    const ok = window.confirm(
+      `Delete this ${kind} entry?\n\nThe row will leave the ledger. If a photo stays in the gallery, you can restore the row from there.`
+    );
+    if (!ok) return;
+    btn.dataset.hubDeleteArmed = "1";
+    btn.click();
+    setTimeout(() => {
+      try {
+        if (typeof renderExpenseList === "function") renderExpenseList();
+        if (typeof window.renderExpenseTotals === "function") window.renderExpenseTotals();
+        if (typeof renderIncomeList === "function") renderIncomeList();
+      } catch {
+        /* the live refresh still runs */
+      }
+      if (typeof window.refreshAll === "function") {
+        window.__haulageForceLiveRefresh = true;
+        void window.refreshAll();
+      }
+      if (typeof window.haulageRefreshAlerts === "function") void window.haulageRefreshAlerts();
+    }, 50);
+  }
+
+  function starterHost() {
+    return document.getElementById("view-report") || document.getElementById("view-dashboard");
+  }
+
+  async function paintBasStarter() {
+    if (isSuite()) return;
+    const host = starterHost();
+    if (!host) return;
+    let card = document.getElementById("hub-bas-quarter-starter");
+    if (!card) {
+      card = document.createElement("section");
+      card.id = "hub-bas-quarter-starter";
+      card.className = "panel hub-bas-quarter-starter";
+      host.insertBefore(card, host.firstChild);
+    }
+    try {
+      const res = await fetch(`${window.location.origin}/api/haulage/bas-quarter-starter`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!data || data.error) {
+        card.innerHTML = "";
+        return;
+      }
+      if (data.locked) {
+        card.innerHTML = `<h3>BAS ${data.quarterLabel || "quarter"} starter</h3>
+          <p>Pro unlocks last quarter’s BAS summary, lodge-by reminders, and a carry-forward checklist for pending scans.</p>
+          <p class="muted">${data.previous && data.previous.lodgeByLabel ? `Last quarter lodge-by ${data.previous.lodgeByLabel}.` : ""}</p>
+          <button type="button" class="btn primary" data-hub-bas-upgrade>Upgrade to Pro</button>`;
+        card.querySelector("[data-hub-bas-upgrade]")?.addEventListener("click", () => {
+          const nav = document.querySelector('.nav-btn[data-view="profile"]');
+          if (nav) nav.click();
+        });
+        return;
+      }
+      const prev = data.previous || {};
+      const boxes = Array.isArray(prev.boxes) ? prev.boxes : [];
+      const boxHtml = boxes
+        .filter((row) => ["G1", "1A", "G11", "1B", "9", "7D"].includes(String(row.atoBox || row.id)))
+        .map((row) => `<li><strong>${row.atoBox || row.id}</strong> ${money(row.amount)}</li>`)
+        .join("");
+      const unresolved = data.unresolved || {};
+      const reminder = data.reminder && data.reminder.message ? `<p class="enh-alert enh-alert-warning">${data.reminder.message}</p>` : "";
+      card.innerHTML = `<h3>BAS ${data.quarterLabel || ""} starter</h3>
+        ${reminder}
+        <p>Last quarter (${prev.label || prev.quarter || "—"}) lodge-by <strong>${prev.lodgeByLabel || prev.lodgeBy || "—"}</strong>.</p>
+        <ul>${boxHtml || "<li>No BAS boxes recorded for last quarter.</li>"}</ul>
+        <p>${Number(unresolved.pendingCount) || 0} pending scan${Number(unresolved.pendingCount) === 1 ? "" : "s"} and ${Number(unresolved.unlinkedCount) || 0} unlinked photo${Number(unresolved.unlinkedCount) === 1 ? "" : "s"} carried forward.</p>
+        <ol>${(data.checklist || []).map((item) => `<li>${String(item).replace(/</g, "&lt;")}</li>`).join("")}</ol>
+        <p class="muted">${data.note || ""}</p>`;
+    } catch {
+      card.innerHTML = `<h3>BAS quarter starter</h3><p class="muted">Could not load the quarter starter just now.</p>`;
+    }
+  }
+
+  function start() {
+    if (isSuite()) return;
+    if (!document.body.dataset.hubJan1Audit) {
+      document.body.dataset.hubJan1Audit = "1";
+      document.addEventListener("click", confirmLedgerDelete, true);
+      const scan = document.getElementById("scan-result");
+      if (scan) new MutationObserver(() => paintLineBasis()).observe(scan, { childList: true, subtree: true });
+    }
+    paintLineBasis();
+    void paintBasStarter();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+  setTimeout(start, 800);
 })();
 
 
