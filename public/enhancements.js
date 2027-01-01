@@ -19580,8 +19580,36 @@
     if (globalThis.afterIncomeSaved.__haulageSuiteIncomeWrapped) return;
     const orig = globalThis.afterIncomeSaved;
     async function wrapped(entry, _message) {
+      const hub = !(document.body && document.body.classList.contains("gotax-suite"));
+      if (hub) {
+        if (typeof window.haulageReleaseLedgerRefresh === "function") window.haulageReleaseLedgerRefresh();
+        window.__haulageBlockRefreshAll = 0;
+        window.__haulageSkipNextRefreshAll = false;
+        window.__haulageQuietUntil = 0;
+        window.__haulageForceLiveRefresh = true;
+        window.__haulageLiveRecords = true;
+      }
       applyConfirmedReceipt("income", entry, entry && entry.receiptId);
-      return orig.apply(this, arguments);
+      const result = await orig.apply(this, arguments);
+      if (hub) {
+        applyConfirmedReceipt("income", entry, entry && entry.receiptId);
+        if (entry && typeof state !== "undefined" && state.records) {
+          state.records.income = state.records.income || [];
+          if (!state.records.income.some((row) => row && row.id === entry.id)) {
+            state.records.income.unshift(entry);
+          }
+        }
+        if (typeof globalThis.renderIncomeList === "function") globalThis.renderIncomeList();
+        if (typeof globalThis.renderStats === "function") {
+          try {
+            globalThis.renderStats();
+          } catch {
+            /* dashboard totals refresh is best-effort */
+          }
+        }
+        if (typeof window.haulageRefreshAlerts === "function") void window.haulageRefreshAlerts();
+      }
+      return result;
     }
     wrapped.__haulageSuiteIncomeWrapped = true;
     globalThis.afterIncomeSaved = wrapped;
@@ -20972,6 +21000,7 @@
       card.innerHTML = `<h3>BAS ${data.quarterLabel || ""} starter</h3>
         ${reminder}
         <p>Last quarter (${prev.label || prev.quarter || "—"}) lodge-by <strong>${prev.lodgeByLabel || prev.lodgeBy || "—"}</strong>.</p>
+        <p>These figures are last quarter’s BAS, not ${data.quarterLabel || "this quarter"}. Do not copy them into the ${data.quarterLabel || "current"} worksheet.</p>
         <ul>${boxHtml || "<li>No BAS boxes recorded for last quarter.</li>"}</ul>
         <p>${Number(unresolved.pendingCount) || 0} pending scan${Number(unresolved.pendingCount) === 1 ? "" : "s"} and ${Number(unresolved.unlinkedCount) || 0} unlinked photo${Number(unresolved.unlinkedCount) === 1 ? "" : "s"} carried forward.</p>
         <ol>${(data.checklist || []).map((item) => `<li>${String(item).replace(/</g, "&lt;")}</li>`).join("")}</ol>
