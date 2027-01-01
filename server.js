@@ -4027,7 +4027,10 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
     ocrResult.componentBreakdown = componentBreakdown;
   }
   if (scanPurpose === "expense") applyApproveGate(ocrResult);
-  if (scanPurpose === "expense" && productOf(req) !== "suite") polishHubExpenseScan(ocrResult);
+  if (scanPurpose === "expense" && productOf(req) !== "suite") {
+    polishHubExpenseScan(ocrResult);
+    if (Array.isArray(ocrResult.componentBreakdown)) componentBreakdown = ocrResult.componentBreakdown;
+  }
   stampSuggestedAtoCategory(ocrResult, { product: productOf(req), purpose: scanPurpose });
   applyScanQualityCompliance(ocrResult);
   compliance = ocrResult.compliance || compliance;
