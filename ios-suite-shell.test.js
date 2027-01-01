@@ -159,7 +159,7 @@ describe("Go Driver Hub iOS project and Codemagic", () => {
     expect(hubPbx).toMatch(/PRODUCT_BUNDLE_IDENTIFIER = com\.gotaxation\.godriverhub;/);
     expect(hubPbx.match(/PRODUCT_BUNDLE_IDENTIFIER = com\.gotaxation\.godriverhub;/g)).toHaveLength(2);
     expect(hubPbx).toMatch(/MARKETING_VERSION = 1\.0;/);
-    expect(hubPbx).toMatch(/CURRENT_PROJECT_VERSION = 1;/);
+    expect(hubPbx).toMatch(/CURRENT_PROJECT_VERSION = 9;/);
     expect(hubPbx).not.toMatch(/IPHONEOS_DEPLOYMENT_TARGET = 14\.0/);
     expect(hubPbx).toMatch(/IPHONEOS_DEPLOYMENT_TARGET = 15\.0/);
     expect(hubPbx).not.toMatch(/com\.gotaxation\.suite/);
