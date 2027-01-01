@@ -19547,13 +19547,15 @@
         });
         if (confirmed) {
           const stillPending = pendingScan();
+          const sameReceipt =
+            stillPending && pending && String(stillPending.receiptId || "") === String(pending.receiptId || "");
           const boxId = pending && pending.purpose === "income" ? "income-scan-result" : "scan-result";
           const box = document.getElementById(boxId);
           const cardOpen = Boolean(box && box.querySelector(".scan-confirm"));
-          if (!stillPending || !cardOpen) {
+          if (!sameReceipt || !cardOpen) {
             document.querySelectorAll(".saving-error").forEach((el) => el.remove());
           }
-          if (stillPending && cardOpen) {
+          if (sameReceipt && cardOpen) {
             const err = box.querySelector(".saving-error");
             if (!err) {
               const note = document.createElement("p");

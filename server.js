@@ -4021,6 +4021,7 @@ function enrichScannedOcr(req, records, ocrResult, purpose) {
       );
       ocrResult.componentBreakdown = componentBreakdown;
       suite.syncSuiteBreakdownLines(ocrResult);
+      suite.dedupeSuiteCreditBreakdown(ocrResult);
       componentBreakdown = ocrResult.componentBreakdown;
     }
     ocrResult.componentBreakdown = componentBreakdown;
@@ -4903,6 +4904,12 @@ api.post("/receipts/:id/confirm", (req, res) => {
   Object.assign(expensePayload, savedExpenseFromScan(expensePayload, receipt && receipt.ocrResult));
   if (productOf(req) !== "suite" && expensePayload.description) {
     expensePayload.description = stripCreditTotalWording(expensePayload.description);
+  }
+  if (productOf(req) === "suite" && expensePayload.description) {
+    expensePayload.description = suite.collapseRepeatedVendor(
+      expensePayload.description,
+      expensePayload.vendor
+    );
   }
   if (productOf(req) !== "suite") {
     Object.assign(expensePayload, fuelFieldsFromConfirm(expensePayload, receipt && receipt.ocrResult));
