@@ -92,7 +92,7 @@ describe("1 Jan Hub — banners, delete confirm, camera", () => {
     expect(enhSrc).toMatch(/Delete this \$\{kind\} entry/);
     expect(enhSrc).toMatch(/haulageRefreshAlerts/);
     expect(enhSrc).toMatch(/height: \{ ideal: 1080 \}/);
-    expect(hubHtml).toMatch(/enhancements\.js\?v=307/);
+    expect(hubHtml).toMatch(/enhancements\.js\?v=310/);
     expect(enhSrc).toMatch(/if \(catSpan\.innerHTML !== next\) catSpan\.innerHTML = next/);
   });
 });

@@ -1502,7 +1502,8 @@
       const after = pendingScan();
       if (!confirmed || !before || !after || String(after.receiptId) !== String(before.receiptId)) return;
       await new Promise((resolve) => window.setTimeout(resolve, 180));
-      if (!pendingScan()) return;
+      const still = pendingScan();
+      if (!still || String(still.receiptId) !== String(before.receiptId)) return;
       const box = byId(before.purpose === "income" ? "income-scan-result" : "scan-result");
       const showSaveError = (message) => {
         if (!box) return;
@@ -1520,7 +1521,8 @@
         showSaveError((err && err.message) || "");
         return;
       }
-      if (pendingScan()) {
+      const leftover = pendingScan();
+      if (leftover && String(leftover.receiptId) === String(before.receiptId)) {
         showSaveError("Approve did not save. Enter the date and vendor on the card, then try again.");
       }
     }
@@ -1574,7 +1576,8 @@
               </div>`;
             })
             .join("");
-          return `<section class="suite-instant-asset-finding"><h3>${escapeHtml(finding.vendor || "Purchase")} · ${escapeHtml(finding.date || "")}</h3>${lines}</section>`;
+          const yearDeduction = finding.thisYearDeduction != null ? ` · this year $${Number(finding.thisYearDeduction).toFixed(2)}` : "";
+          return `<section class="suite-instant-asset-finding"><h3>${escapeHtml(finding.vendor || "Purchase")} · ${escapeHtml(finding.date || "")}${yearDeduction}</h3>${lines}</section>`;
         })
         .join("");
     };
@@ -2177,11 +2180,14 @@
   function wireSuiteApproveSync() {
     if (document.documentElement.dataset.suiteApproveSync === "1") return;
     document.documentElement.dataset.suiteApproveSync = "1";
+    window.__suiteApproveDraft = window.__suiteApproveDraft || { date: "", vendor: "" };
     document.addEventListener(
       "input",
       (event) => {
         const field = event.target;
         if (!field || !field.id || !/^scan-confirm-/.test(field.id)) return;
+        if (field.id === "scan-confirm-date") window.__suiteApproveDraft.date = String(field.value || "").trim();
+        if (field.id === "scan-confirm-vendor") window.__suiteApproveDraft.vendor = String(field.value || "").trim();
         const detailsOpen = Boolean(byId("scan-confirm-details") && !byId("scan-confirm-details").classList.contains("hidden"));
         syncSuiteApproveFields(detailsOpen && field.closest("#scan-confirm-details"));
         paintVendorApproveGate();
@@ -2193,11 +2199,19 @@
       (event) => {
         const edit = event.target && event.target.closest && event.target.closest("#scan-confirm-edit");
         if (edit) {
+          const box = byId("scan-result");
+          const draft = window.__suiteApproveDraft || {};
+          const dateNow = String(draft.date || (box && box.querySelector("#scan-confirm-date") && box.querySelector("#scan-confirm-date").value) || "").trim();
+          const vendorNow = String(draft.vendor || (box && box.querySelector("#scan-confirm-vendor") && box.querySelector("#scan-confirm-vendor").value) || "").trim();
           window.setTimeout(() => {
             const details = byId("scan-confirm-details");
             if (details && details.classList.contains("hidden") && typeof globalThis.showScanConfirmDetails === "function") {
               globalThis.showScanConfirmDetails(byId("scan-result"));
             }
+            const dateField = details && details.querySelector("#scan-confirm-date");
+            const vendorField = details && details.querySelector("#scan-confirm-vendor");
+            if (dateField && dateNow) dateField.value = dateNow;
+            if (vendorField && vendorNow) vendorField.value = vendorNow;
             syncSuiteApproveFields(false);
           }, 0);
         }
