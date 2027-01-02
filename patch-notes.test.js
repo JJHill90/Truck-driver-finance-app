@@ -33,9 +33,10 @@ describe("Driver Hub patch notes", () => {
     expect(HAULAGE_PR_NUMBER).toBeGreaterThanOrEqual(208);
     expect(label).toBe("Version 4.04");
     const notes = patchNotes.publishedNotes();
-    expect(notes[0].prNumber).toBe(310);
-    expect(notes[0].label).toBe("Version 6.01");
-    expect(notes[0].bullets.join("\n")).toMatch(/shared app version|GoTaxation Hub scan/i);
+    expect(notes[0].prNumber).toBe(311);
+    expect(notes[0].label).toBe("Version 6.02");
+    expect(notes[0].bullets.join("\n")).toMatch(/main back lens|1\.0×|1080p/i);
+    expect(notes.find((note) => note.prNumber === 310).bullets.join("\n")).toMatch(/shared app version|GoTaxation Hub scan/i);
     expect(notes.find((note) => note.prNumber === 309).bullets.join("\n")).toMatch(/credit-note|BAS Q3 starter|not labelled inc-GST/i);
     expect(notes.find((note) => note.prNumber === 306).bullets.join("\n")).toMatch(/Medicare levy|BAS quarter starter|365 days/i);
     expect(notes.find((note) => note.prNumber === 302).bullets.join("\n")).toMatch(/Edit details first|Fuel Docket Rebuilder|travel day/i);

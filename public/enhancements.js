@@ -15502,6 +15502,7 @@
     document.body.classList.remove("receipt-native-preview");
     cameraZoomRangeHeld = null;
     cameraZoomValue = 1;
+    cameraPreviewRotated = false;
     syncCameraZoomUi();
     stopStream();
     const video = document.getElementById("receipt-camera-video");
@@ -15822,6 +15823,41 @@
   }
 
   /**
+   * Android WebView often delivers a landscape 1920×1080 buffer while the
+   * phone is held portrait. Contain then paints a short horizontal band.
+   * Rotate that buffer so the full frame stands upright on the portrait stage.
+   */
+  function cameraNeedsPortraitRotate(videoWidth, videoHeight, portrait) {
+    return Boolean(portrait) && Number(videoWidth) > Number(videoHeight);
+  }
+
+  function previewDisplaySize(videoWidth, videoHeight, rotated) {
+    const vw = Number(videoWidth);
+    const vh = Number(videoHeight);
+    if (rotated) return { width: vh, height: vw };
+    return { width: vw, height: vh };
+  }
+
+  /**
+   * Map the amber frame onto the camera buffer. When the preview is rotated
+   * 90° clockwise, display Y follows buffer X and display X follows buffer Y
+   * from the bottom.
+   */
+  function previewMappedRect(videoWidth, videoHeight, stage, frame, rotated) {
+    const vw = Number(videoWidth);
+    const vh = Number(videoHeight);
+    if (!rotated) return containMappedRect(vw, vh, stage, frame);
+    const display = previewDisplaySize(vw, vh, true);
+    const mapped = containMappedRect(display.width, display.height, stage, frame);
+    if (!mapped || !(vw > 0 && vh > 0)) return null;
+    const sx = Math.max(0, Math.min(vw, mapped.sy));
+    const sy = Math.max(0, Math.min(vh, vh - mapped.sx - mapped.sw));
+    const sw = Math.max(1, Math.min(vw - sx, mapped.sh));
+    const sh = Math.max(1, Math.min(vh - sy, mapped.sw));
+    return { sx, sy, sw, sh };
+  }
+
+  /**
    * Map a screen rectangle into video pixels under object-fit: cover.
    * Kept for the older crop tests; the live viewfinder uses contain.
    * stage and frame are { left, top, width, height }.
@@ -15867,7 +15903,13 @@
 
   /** Lens aim point in the camera image, 0–1 from the top left. */
   function cameraFocusPoint(videoWidth, videoHeight, stage, frame) {
-    const crop = containMappedRect(videoWidth, videoHeight, stage, frame);
+    const crop = previewMappedRect(
+      videoWidth,
+      videoHeight,
+      stage,
+      frame,
+      cameraNeedsPortraitRotate(videoWidth, videoHeight, cameraPrefersPortrait())
+    );
     const vw = Number(videoWidth);
     const vh = Number(videoHeight);
     if (!crop || !(vw > 0) || !(vh > 0)) return { x: 0.5, y: 0.5 };
@@ -15963,11 +16005,12 @@
     if (!video || !frameEl) return null;
     const stage = video.parentElement;
     if (!stage) return null;
-    return containMappedRect(
+    return previewMappedRect(
       video.videoWidth,
       video.videoHeight,
       stage.getBoundingClientRect(),
-      frameEl.getBoundingClientRect()
+      frameEl.getBoundingClientRect(),
+      cameraPreviewRotated
     );
   }
 
@@ -16211,6 +16254,7 @@
 
   let cameraZoomRangeHeld = null;
   let cameraZoomValue = 1;
+  let cameraPreviewRotated = false;
 
   function syncCameraZoomUi() {
     const box = document.getElementById("receipt-camera-zoom");
@@ -16303,14 +16347,55 @@
     };
   }
 
+  function applyCameraPreviewLayout(video, box, rotated) {
+    if (!video || !box) return;
+    video.style.position = "absolute";
+    video.style.right = "auto";
+    video.style.bottom = "auto";
+    video.style.objectFit = "fill";
+    video.style.transformOrigin = "center center";
+    if (rotated) {
+      video.style.width = `${Math.round(box.height)}px`;
+      video.style.height = `${Math.round(box.width)}px`;
+      video.style.left = `${Math.round(box.left + box.width / 2 - box.height / 2)}px`;
+      video.style.top = `${Math.round(box.top + box.height / 2 - box.width / 2)}px`;
+      video.style.transform = "rotate(90deg)";
+      return;
+    }
+    video.style.width = `${Math.round(box.width)}px`;
+    video.style.height = `${Math.round(box.height)}px`;
+    video.style.left = `${Math.round(box.left)}px`;
+    video.style.top = `${Math.round(box.top)}px`;
+    video.style.transform = "none";
+  }
+
+  function rotateCanvasClockwise(canvas) {
+    if (!canvas || !(canvas.width > 0) || !(canvas.height > 0)) return canvas;
+    const next = document.createElement("canvas");
+    next.width = canvas.height;
+    next.height = canvas.width;
+    const ctx = next.getContext("2d");
+    ctx.translate(next.width, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(canvas, 0, 0);
+    return next;
+  }
+
   function layoutCameraViewfinder() {
     const video = document.getElementById("receipt-camera-video");
     const stage = video && video.parentElement;
     const frame = document.getElementById("receipt-camera-frame");
     if (!video || !stage || !frame) return;
     const stageRect = { width: stage.clientWidth, height: stage.clientHeight };
-    const box = videoContainBox(video.videoWidth, video.videoHeight, stageRect);
+    cameraPreviewRotated = cameraNeedsPortraitRotate(
+      video.videoWidth,
+      video.videoHeight,
+      cameraPrefersPortrait()
+    );
+    const display = previewDisplaySize(video.videoWidth, video.videoHeight, cameraPreviewRotated);
+    const box = videoContainBox(display.width, display.height, stageRect);
     if (!box) return;
+    applyCameraPreviewLayout(video, box, cameraPreviewRotated);
     stage.style.setProperty("--camera-view-w", `${Math.round(box.width)}px`);
     stage.style.setProperty("--camera-view-h", `${Math.round(box.height)}px`);
     const safe = cameraSafeView(stageRect, box);
@@ -16333,19 +16418,87 @@
     return true;
   }
 
-  function camera1080pVideo(portrait) {
-    if (portrait) {
-      return {
-        facingMode: { ideal: "environment" },
-        width: { ideal: 1080 },
-        height: { ideal: 1920 },
-      };
-    }
-    return {
-      facingMode: { ideal: "environment" },
-      width: { ideal: 1920 },
-      height: { ideal: 1080 },
-    };
+  function cameraDeviceLabel(device) {
+    return String((device && (device.label || device.name)) || "")
+      .trim()
+      .toLowerCase();
+  }
+
+  function isVideoInputDevice(device) {
+    if (!device) return false;
+    const kind = String(device.kind || "videoinput");
+    return kind === "videoinput" || kind === "video";
+  }
+
+  function isFrontCameraLabel(label) {
+    return /facing\s*front/.test(label) || /\b(front|user|facetime|selfie)\b/.test(label);
+  }
+
+  function isBackCameraLabel(label) {
+    if (!label || isFrontCameraLabel(label)) return false;
+    return (
+      /facing\s*back/.test(label) ||
+      /\b(back|rear|environment)\b/.test(label) ||
+      /camera2?\s*\d+/.test(label)
+    );
+  }
+
+  function isAuxiliaryBackCameraLabel(label) {
+    return /(telephoto|periscope|\btele\b|ultra[\s-]*wide|ultrawide|\buw\b|\bdepth\b|infrared|\bmacro\b)/.test(
+      label
+    );
+  }
+
+  function camera2Index(label) {
+    const match = String(label || "").match(/camera2?\s*(\d+)/i);
+    return match ? Number(match[1]) : null;
+  }
+
+  function backCameraScore(device) {
+    const label = cameraDeviceLabel(device);
+    if (!label) return -1;
+    let score = 0;
+    if (isFrontCameraLabel(label)) return -1000;
+    if (isBackCameraLabel(label)) score += 20;
+    if (isAuxiliaryBackCameraLabel(label)) score -= 100;
+    if (/camera2\s*0\b/.test(label) && /facing\s*back|\bback\b|\brear\b/.test(label)) score += 50;
+    if (/\b(main|primary)\b/.test(label)) score += 40;
+    if (/\bwide\b/.test(label) && !/ultra/.test(label)) score += 8;
+    const index = camera2Index(label);
+    if (index != null) score += Math.max(0, 16 - index);
+    return score;
+  }
+
+  /**
+   * After permission, Android Chrome labels the main back lens
+   * "camera2 0, facing back". Telephoto and ultrawide stay unused when
+   * that main lens is listed.
+   */
+  function pickMainBackCamera(devices) {
+    const list = Array.isArray(devices) ? devices.filter(isVideoInputDevice) : [];
+    const labeled = list.filter((device) => cameraDeviceLabel(device) && device.deviceId);
+    if (!labeled.length) return "";
+    const ranked = labeled
+      .map((device) => ({ device, score: backCameraScore(device) }))
+      .filter((row) => row.score > 0)
+      .sort((a, b) => b.score - a.score);
+    if (!ranked.length) return "";
+    return String(ranked[0].device.deviceId || "");
+  }
+
+  function camera1080pVideo(portrait, deviceId) {
+    const video = portrait
+      ? {
+          width: { ideal: 1080 },
+          height: { ideal: 1920 },
+        }
+      : {
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        };
+    if (deviceId) video.deviceId = { exact: String(deviceId) };
+    else video.facingMode = { ideal: "environment" };
+    return video;
   }
 
   /**
@@ -16445,6 +16598,7 @@
       }
 
       if (!canvas) canvas = canvasFromCrop(video, videoWidth, videoHeight, crop);
+      if (cameraPreviewRotated && canvas) canvas = rotateCanvasClockwise(canvas);
       canvas = limitCanvasLongEdge(canvas, CROPPED_LONG_EDGE);
       const blob = await new Promise((resolve, reject) => {
         canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not capture photo"))), "image/jpeg", 0.92);
@@ -16632,11 +16786,7 @@
     const longSide = Math.max(Number(settings.width) || 0, Number(settings.height) || 0);
     if (longSide >= 1280) return mediaStream;
     const deviceId = settings && settings.deviceId ? String(settings.deviceId) : "";
-    const video = camera1080pVideo(cameraPrefersPortrait());
-    if (deviceId) {
-      video.deviceId = { exact: deviceId };
-      delete video.facingMode;
-    }
+    const video = camera1080pVideo(cameraPrefersPortrait(), deviceId);
     try {
       const sharper = await navigator.mediaDevices.getUserMedia({ audio: false, video: video });
       const next = trackSettings(sharper.getVideoTracks && sharper.getVideoTracks()[0]);
@@ -16664,6 +16814,43 @@
     return mediaStream;
   }
 
+  async function switchToMainBackCamera(mediaStream) {
+    if (!mediaStream || !navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== "function") {
+      return mediaStream;
+    }
+    let devices = [];
+    try {
+      devices = await navigator.mediaDevices.enumerateDevices();
+    } catch {
+      return mediaStream;
+    }
+    const mainId = pickMainBackCamera(devices);
+    if (!mainId) return mediaStream;
+    const track = mediaStream.getVideoTracks && mediaStream.getVideoTracks()[0];
+    const currentId = String((trackSettings(track) || {}).deviceId || "");
+    if (currentId && currentId === mainId) return mediaStream;
+    const currentLabel = cameraDeviceLabel({ label: track && track.label });
+    const mainDevice = devices.find((device) => String(device.deviceId || "") === mainId);
+    if (currentLabel && mainDevice && currentLabel === cameraDeviceLabel(mainDevice)) return mediaStream;
+    try {
+      const next = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: camera1080pVideo(cameraPrefersPortrait(), mainId),
+      });
+      mediaStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          /* ignore */
+        }
+      });
+      return next;
+    } catch (err) {
+      if (isCameraPermissionRejection(err)) throw err;
+      return mediaStream;
+    }
+  }
+
   async function openCameraStream() {
     // Preview and shutter both stay at 1080p. A 4K still restarted autofocus
     // and the receipt went soft; file uploads never take that path.
@@ -16682,6 +16869,7 @@
       if (isCameraPermissionRejection(err)) throw err;
     }
     if (!mediaStream) mediaStream = await navigator.mediaDevices.getUserMedia(bare);
+    mediaStream = await switchToMainBackCamera(mediaStream);
     return upgradeSoftPreview(mediaStream);
   }
 
@@ -16696,6 +16884,11 @@
     }
     layoutCameraViewfinder();
     await resetCameraZoom(mediaStream);
+    if (!cameraZoomRangeHeld) {
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      await resetCameraZoom(mediaStream);
+      layoutCameraViewfinder();
+    }
     showFocusRingAtFrame();
     void focusCamera("continuous");
   }
