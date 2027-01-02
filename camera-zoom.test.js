@@ -58,6 +58,8 @@ function load() {
     "camera2Index",
     "backCameraScore",
     "pickMainBackCamera",
+    "camera1080pVideo",
+    "cameraBareVideo",
     "cameraFrameSize",
     "cameraSafeView",
   ];
@@ -166,10 +168,45 @@ describe("receipt camera zoom and framing", () => {
         zoomMax: 8,
         facingMode: "environment",
         labelsAvailable: true,
+        orientation: "portrait",
       })
-    ).toBe("cam c0, back | backs 2:c0, back,c2, back uw | 1920x1080 | z 1.0 (1-8) | environment | labels yes");
+    ).toBe("cam c0, back | backs 2:c0, back,c2, back uw | 1920x1080 | z 1.0 (1-8) | environment | labels yes | portrait");
     expect(src).toMatch(/id="receipt-camera-diag"/);
     expect(css).toMatch(/\.receipt-camera-diag/);
+  });
+
+  it("asks for 1080p in the current screen orientation", () => {
+    expect(api.camera1080pVideo(true)).toEqual({
+      width: { ideal: 1080 },
+      height: { ideal: 1920 },
+      facingMode: { ideal: "environment" },
+    });
+    expect(api.camera1080pVideo(false)).toEqual({
+      width: { ideal: 1920 },
+      height: { ideal: 1080 },
+      facingMode: { ideal: "environment" },
+    });
+    expect(api.camera1080pVideo(true, "main-cam")).toEqual({
+      width: { ideal: 1080 },
+      height: { ideal: 1920 },
+      deviceId: { exact: "main-cam" },
+      facingMode: { ideal: "environment" },
+    });
+    expect(api.cameraBareVideo("main-cam")).toEqual({
+      facingMode: { ideal: "environment" },
+      deviceId: { exact: "main-cam" },
+    });
+    const open = extractFunction(src, "openCameraStream");
+    expect(open).toMatch(/cameraPrefersPortrait/);
+    expect(open).toMatch(/relaxPortraitLandscapeStream/);
+    expect(open).not.toMatch(/ideal: 3840/);
+    const relax = extractFunction(src, "relaxPortraitLandscapeStream");
+    expect(relax).toMatch(/cameraBareVideo/);
+    expect(relax).toMatch(/trackIsLandscape/);
+    expect(src).toMatch(/reacquireCameraForOrientation/);
+    expect(src).toMatch(/Use phone camera/);
+    expect(src).toMatch(/capture="environment"/);
+    expect(src).toMatch(/CAMERA_LONG_EDGE/);
   });
 
   it("sizes Receipt, Long receipt and A4 frames inside the visible 1080p picture", () => {

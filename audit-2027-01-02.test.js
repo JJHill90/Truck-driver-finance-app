@@ -102,7 +102,7 @@ describe("2 Jan Hub — income refresh and GST line labels", () => {
     expect(enhSrc).toMatch(/window\.__haulageForceLiveRefresh = true/);
     expect(enhSrc).toMatch(/renderIncomeList/);
     expect(enhSrc).toMatch(/haulageRefreshAlerts/);
-    expect(hubHtml).toMatch(/enhancements\.js\?v=312/);
+    expect(hubHtml).toMatch(/enhancements\.js\?v=313/);
     expect(enhSrc).toMatch(/height: \{ ideal: 1080 \}/);
   });
 
