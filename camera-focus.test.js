@@ -42,10 +42,6 @@ function loadFocus() {
   const names = [
     "clamp01",
     "containMappedRect",
-    "cameraNeedsPortraitRotate",
-    "previewDisplaySize",
-    "previewMappedRect",
-    "cameraPrefersPortrait",
     "cameraFocusPoint",
     "cameraFocusConstraints",
     "cameraClarityConstraints",
