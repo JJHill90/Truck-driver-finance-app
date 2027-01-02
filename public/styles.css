@@ -1323,6 +1323,7 @@ input[type="checkbox"] { width: 16px; height: 16px; }
   object-fit: contain;
   object-position: center;
   background: #000;
+  transform-origin: center center;
 }
 .receipt-camera-overlay {
   position: absolute;

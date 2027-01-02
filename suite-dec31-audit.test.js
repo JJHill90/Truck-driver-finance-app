@@ -142,7 +142,7 @@ describe("Suite 31 Dec client guards", () => {
     expect(suiteJs).toMatch(/suite-blank-scan/);
     expect(suiteJs).toMatch(/Instant Asset Sorter/);
     expect(suiteJs).toMatch(/paintSuiteCreditNoteLines/);
-    expect(suiteHtml).toMatch(/suite\.js\?v=310/);
+    expect(suiteHtml).toMatch(/suite\.js\?v=311/);
     expect(hubHtml).not.toMatch(/Instant Asset Sorter/);
     expect(hubHtml).not.toMatch(/suite-instant-asset-panel/);
   });

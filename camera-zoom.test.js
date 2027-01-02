@@ -48,6 +48,17 @@ function load() {
     "formatCameraZoom",
     "containMappedRect",
     "videoContainBox",
+    "cameraNeedsPortraitRotate",
+    "previewDisplaySize",
+    "previewMappedRect",
+    "cameraDeviceLabel",
+    "isVideoInputDevice",
+    "isFrontCameraLabel",
+    "isBackCameraLabel",
+    "isAuxiliaryBackCameraLabel",
+    "camera2Index",
+    "backCameraScore",
+    "pickMainBackCamera",
     "cameraFrameSize",
     "cameraSafeView",
   ];
@@ -101,7 +112,59 @@ describe("receipt camera zoom and framing", () => {
     expect(css).toMatch(/\.receipt-camera-zoom\[hidden\]/);
     const open = extractFunction(src, "openCameraStream");
     expect(open).toMatch(/camera1080pVideo/);
+    expect(open).toMatch(/switchToMainBackCamera/);
     expect(open).not.toMatch(/ideal: 3840/);
+  });
+
+  it("picks the main wide back camera and leaves telephoto or ultrawide unused", () => {
+    const devices = [
+      { kind: "videoinput", deviceId: "front", label: "camera2 1, facing front" },
+      { kind: "videoinput", deviceId: "tele", label: "camera2 3, facing back telephoto" },
+      { kind: "videoinput", deviceId: "ultra", label: "camera2 2, facing back ultrawide" },
+      { kind: "videoinput", deviceId: "main", label: "camera2 0, facing back" },
+    ];
+    expect(api.pickMainBackCamera(devices)).toBe("main");
+    expect(api.pickMainBackCamera([{ kind: "videoinput", deviceId: "only", label: "" }])).toBe("");
+    expect(
+      api.pickMainBackCamera([
+        { kind: "videoinput", deviceId: "wide", label: "Back Wide Camera" },
+        { kind: "videoinput", deviceId: "uw", label: "Back Ultra Wide Camera" },
+      ])
+    ).toBe("wide");
+    expect(api.isAuxiliaryBackCameraLabel("camera2 3, facing back telephoto")).toBe(true);
+    expect(api.isAuxiliaryBackCameraLabel("camera2 0, facing back")).toBe(false);
+    const sw = extractFunction(src, "switchToMainBackCamera");
+    expect(sw).toMatch(/enumerateDevices/);
+    expect(sw).toMatch(/pickMainBackCamera/);
+    expect(sw).toMatch(/camera1080pVideo/);
+    expect(sw).not.toMatch(/3840/);
+  });
+
+  it("stands a landscape 1080p buffer upright on a portrait phone without cropping it", () => {
+    expect(api.cameraNeedsPortraitRotate(1920, 1080, true)).toBe(true);
+    expect(api.cameraNeedsPortraitRotate(1080, 1920, true)).toBe(false);
+    expect(api.cameraNeedsPortraitRotate(1920, 1080, false)).toBe(false);
+    expect(api.previewDisplaySize(1920, 1080, true)).toEqual({ width: 1080, height: 1920 });
+    const stage = { left: 0, top: 0, width: 390, height: 844 };
+    const box = api.videoContainBox(1080, 1920, stage);
+    expect(box.width).toBeCloseTo(390, 0);
+    expect(box.height).toBeGreaterThan(600);
+    const frame = {
+      left: box.left + 40,
+      top: box.top + 80,
+      width: 200,
+      height: 440,
+    };
+    const crop = api.previewMappedRect(1920, 1080, stage, frame, true);
+    expect(crop.sw).toBeGreaterThan(crop.sh);
+    expect(crop.sx).toBeGreaterThanOrEqual(0);
+    expect(crop.sy).toBeGreaterThanOrEqual(0);
+    expect(crop.sx + crop.sw).toBeLessThanOrEqual(1920);
+    expect(crop.sy + crop.sh).toBeLessThanOrEqual(1080);
+    const layout = extractFunction(src, "layoutCameraViewfinder");
+    expect(layout).toMatch(/cameraNeedsPortraitRotate/);
+    expect(layout).toMatch(/applyCameraPreviewLayout/);
+    expect(src).toMatch(/rotate\(90deg\)/);
   });
 
   it("sizes Receipt, Long receipt and A4 frames inside the visible 1080p picture", () => {

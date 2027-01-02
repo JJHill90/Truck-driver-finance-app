@@ -27,7 +27,7 @@ describe("2 Jan Suite — approve retry and Edit details sync", () => {
     expect(suiteJs).toMatch(/String\(still\.receiptId\) !== String\(before\.receiptId\)/);
     expect(suiteJs).toMatch(/String\(leftover\.receiptId\) === String\(before\.receiptId\)/);
     expect(enhSrc).toMatch(/sameReceipt/);
-    expect(suiteHtml).toMatch(/suite\.js\?v=310/);
+    expect(suiteHtml).toMatch(/suite\.js\?v=311/);
     expect(enhSrc).toMatch(/height: \{ ideal: 1080 \}/);
   });
 
