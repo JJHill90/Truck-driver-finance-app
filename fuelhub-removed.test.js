@@ -48,7 +48,7 @@ describe("Fuel Hub removed from Driver Hub", () => {
   it("does not change Go Taxation Suite shell loading", () => {
     expect(suiteHtml).toMatch(/Go Taxation Suite/);
     expect(suiteHtml).toMatch(/gotax-suite/);
-    expect(suiteHtml).toMatch(/enhancements\.js\?v=311/);
+    expect(suiteHtml).toMatch(/enhancements\.js\?v=312/);
   });
 
   describe("HTTP", () => {

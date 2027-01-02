@@ -15502,8 +15502,9 @@
     document.body.classList.remove("receipt-native-preview");
     cameraZoomRangeHeld = null;
     cameraZoomValue = 1;
-    cameraPreviewRotated = false;
+    cameraDiagDevices = [];
     syncCameraZoomUi();
+    syncCameraDiagnostics();
     stopStream();
     const video = document.getElementById("receipt-camera-video");
     if (video) video.srcObject = null;
@@ -15658,6 +15659,7 @@
           <button type="button" data-camera-frame="receipt" aria-pressed="false">Receipt</button>
           <button type="button" data-camera-frame="long" aria-pressed="false">Long receipt</button>
         </div>
+        <p class="receipt-camera-diag" id="receipt-camera-diag" hidden></p>
         <div class="receipt-camera-toolbar">
           <button type="button" class="btn secondary" id="receipt-camera-cancel">Cancel</button>
           <button type="button" class="receipt-camera-capture" id="receipt-camera-shutter" aria-label="Capture receipt"></button>
@@ -15823,41 +15825,6 @@
   }
 
   /**
-   * Android WebView often delivers a landscape 1920×1080 buffer while the
-   * phone is held portrait. Contain then paints a short horizontal band.
-   * Rotate that buffer so the full frame stands upright on the portrait stage.
-   */
-  function cameraNeedsPortraitRotate(videoWidth, videoHeight, portrait) {
-    return Boolean(portrait) && Number(videoWidth) > Number(videoHeight);
-  }
-
-  function previewDisplaySize(videoWidth, videoHeight, rotated) {
-    const vw = Number(videoWidth);
-    const vh = Number(videoHeight);
-    if (rotated) return { width: vh, height: vw };
-    return { width: vw, height: vh };
-  }
-
-  /**
-   * Map the amber frame onto the camera buffer. When the preview is rotated
-   * 90° clockwise, display Y follows buffer X and display X follows buffer Y
-   * from the bottom.
-   */
-  function previewMappedRect(videoWidth, videoHeight, stage, frame, rotated) {
-    const vw = Number(videoWidth);
-    const vh = Number(videoHeight);
-    if (!rotated) return containMappedRect(vw, vh, stage, frame);
-    const display = previewDisplaySize(vw, vh, true);
-    const mapped = containMappedRect(display.width, display.height, stage, frame);
-    if (!mapped || !(vw > 0 && vh > 0)) return null;
-    const sx = Math.max(0, Math.min(vw, mapped.sy));
-    const sy = Math.max(0, Math.min(vh, vh - mapped.sx - mapped.sw));
-    const sw = Math.max(1, Math.min(vw - sx, mapped.sh));
-    const sh = Math.max(1, Math.min(vh - sy, mapped.sw));
-    return { sx, sy, sw, sh };
-  }
-
-  /**
    * Map a screen rectangle into video pixels under object-fit: cover.
    * Kept for the older crop tests; the live viewfinder uses contain.
    * stage and frame are { left, top, width, height }.
@@ -15903,13 +15870,7 @@
 
   /** Lens aim point in the camera image, 0–1 from the top left. */
   function cameraFocusPoint(videoWidth, videoHeight, stage, frame) {
-    const crop = previewMappedRect(
-      videoWidth,
-      videoHeight,
-      stage,
-      frame,
-      cameraNeedsPortraitRotate(videoWidth, videoHeight, cameraPrefersPortrait())
-    );
+    const crop = containMappedRect(videoWidth, videoHeight, stage, frame);
     const vw = Number(videoWidth);
     const vh = Number(videoHeight);
     if (!crop || !(vw > 0) || !(vh > 0)) return { x: 0.5, y: 0.5 };
@@ -16005,12 +15966,11 @@
     if (!video || !frameEl) return null;
     const stage = video.parentElement;
     if (!stage) return null;
-    return previewMappedRect(
+    return containMappedRect(
       video.videoWidth,
       video.videoHeight,
       stage.getBoundingClientRect(),
-      frameEl.getBoundingClientRect(),
-      cameraPreviewRotated
+      frameEl.getBoundingClientRect()
     );
   }
 
@@ -16254,7 +16214,7 @@
 
   let cameraZoomRangeHeld = null;
   let cameraZoomValue = 1;
-  let cameraPreviewRotated = false;
+  let cameraDiagDevices = [];
 
   function syncCameraZoomUi() {
     const box = document.getElementById("receipt-camera-zoom");
@@ -16347,38 +16307,93 @@
     };
   }
 
-  function applyCameraPreviewLayout(video, box, rotated) {
+  function applyCameraPreviewLayout(video, box) {
     if (!video || !box) return;
     video.style.position = "absolute";
     video.style.right = "auto";
     video.style.bottom = "auto";
     video.style.objectFit = "fill";
-    video.style.transformOrigin = "center center";
-    if (rotated) {
-      video.style.width = `${Math.round(box.height)}px`;
-      video.style.height = `${Math.round(box.width)}px`;
-      video.style.left = `${Math.round(box.left + box.width / 2 - box.height / 2)}px`;
-      video.style.top = `${Math.round(box.top + box.height / 2 - box.width / 2)}px`;
-      video.style.transform = "rotate(90deg)";
-      return;
-    }
+    video.style.transform = "none";
     video.style.width = `${Math.round(box.width)}px`;
     video.style.height = `${Math.round(box.height)}px`;
     video.style.left = `${Math.round(box.left)}px`;
     video.style.top = `${Math.round(box.top)}px`;
-    video.style.transform = "none";
   }
 
-  function rotateCanvasClockwise(canvas) {
-    if (!canvas || !(canvas.width > 0) || !(canvas.height > 0)) return canvas;
-    const next = document.createElement("canvas");
-    next.width = canvas.height;
-    next.height = canvas.width;
-    const ctx = next.getContext("2d");
-    ctx.translate(next.width, 0);
-    ctx.rotate(Math.PI / 2);
-    ctx.drawImage(canvas, 0, 0);
-    return next;
+  function abbreviateCameraLabel(label) {
+    const raw = String(label || "").trim();
+    if (!raw) return "?";
+    return raw
+      .replace(/camera2?\s*/i, "c")
+      .replace(/facing\s*/i, "")
+      .replace(/telephoto/i, "tele")
+      .replace(/ultra[\s-]*wide/i, "uw")
+      .slice(0, 16);
+  }
+
+  function formatCameraDiagnostics(info) {
+    const data = info || {};
+    const backs = Array.isArray(data.backLabels) ? data.backLabels : [];
+    const chosen = data.chosenLabel
+      ? abbreviateCameraLabel(data.chosenLabel)
+      : data.deviceSuffix
+        ? `id…${String(data.deviceSuffix).slice(-6)}`
+        : "none";
+    const backText = backs.length
+      ? backs.map((label) => abbreviateCameraLabel(label)).join(",")
+      : "none";
+    const size =
+      Number(data.width) > 0 && Number(data.height) > 0
+        ? `${Math.round(data.width)}x${Math.round(data.height)}`
+        : "?x?";
+    const zoomNow = Number.isFinite(Number(data.zoom)) ? Number(data.zoom).toFixed(1) : "?";
+    const zoomRange =
+      Number.isFinite(Number(data.zoomMin)) && Number.isFinite(Number(data.zoomMax))
+        ? `${Number(data.zoomMin)}-${Number(data.zoomMax)}`
+        : "none";
+    const facing = data.facingMode ? String(data.facingMode) : "?";
+    const labels = data.labelsAvailable ? "yes" : "no";
+    return `cam ${chosen} | backs ${backs.length}:${backText} | ${size} | z ${zoomNow} (${zoomRange}) | ${facing} | labels ${labels}`;
+  }
+
+  function readCameraDiagnostics(mediaStream) {
+    const track = mediaStream && mediaStream.getVideoTracks && mediaStream.getVideoTracks()[0];
+    const settings = trackSettings(track);
+    const caps = readTrackCaps(track);
+    const zoomCap = caps && caps.zoom;
+    const devices = Array.isArray(cameraDiagDevices) ? cameraDiagDevices : [];
+    const videoInputs = devices.filter(isVideoInputDevice);
+    const labelsAvailable = videoInputs.some((device) => cameraDeviceLabel(device));
+    const backLabels = videoInputs
+      .filter((device) => isBackCameraLabel(cameraDeviceLabel(device)))
+      .map((device) => device.label || "");
+    const chosenId = String(settings.deviceId || "");
+    const chosen = videoInputs.find((device) => String(device.deviceId || "") === chosenId);
+    return {
+      chosenLabel: (chosen && chosen.label) || (track && track.label) || "",
+      deviceSuffix: chosenId,
+      backLabels,
+      width: settings.width,
+      height: settings.height,
+      zoom: settings.zoom,
+      zoomMin: zoomCap && typeof zoomCap === "object" ? zoomCap.min : zoomCap,
+      zoomMax: zoomCap && typeof zoomCap === "object" ? zoomCap.max : zoomCap,
+      facingMode: settings.facingMode || (caps && caps.facingMode && caps.facingMode[0]) || "",
+      labelsAvailable,
+    };
+  }
+
+  function syncCameraDiagnostics(mediaStream) {
+    const line = document.getElementById("receipt-camera-diag");
+    if (!line) return;
+    const native = document.body.classList.contains("receipt-native-preview");
+    if (native || !cameraIsOpen()) {
+      line.hidden = true;
+      line.textContent = "";
+      return;
+    }
+    line.hidden = false;
+    line.textContent = formatCameraDiagnostics(readCameraDiagnostics(mediaStream || stream));
   }
 
   function layoutCameraViewfinder() {
@@ -16387,15 +16402,9 @@
     const frame = document.getElementById("receipt-camera-frame");
     if (!video || !stage || !frame) return;
     const stageRect = { width: stage.clientWidth, height: stage.clientHeight };
-    cameraPreviewRotated = cameraNeedsPortraitRotate(
-      video.videoWidth,
-      video.videoHeight,
-      cameraPrefersPortrait()
-    );
-    const display = previewDisplaySize(video.videoWidth, video.videoHeight, cameraPreviewRotated);
-    const box = videoContainBox(display.width, display.height, stageRect);
+    const box = videoContainBox(video.videoWidth, video.videoHeight, stageRect);
     if (!box) return;
-    applyCameraPreviewLayout(video, box, cameraPreviewRotated);
+    applyCameraPreviewLayout(video, box);
     stage.style.setProperty("--camera-view-w", `${Math.round(box.width)}px`);
     stage.style.setProperty("--camera-view-h", `${Math.round(box.height)}px`);
     const safe = cameraSafeView(stageRect, box);
@@ -16598,7 +16607,6 @@
       }
 
       if (!canvas) canvas = canvasFromCrop(video, videoWidth, videoHeight, crop);
-      if (cameraPreviewRotated && canvas) canvas = rotateCanvasClockwise(canvas);
       canvas = limitCanvasLongEdge(canvas, CROPPED_LONG_EDGE);
       const blob = await new Promise((resolve, reject) => {
         canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not capture photo"))), "image/jpeg", 0.92);
@@ -16824,6 +16832,7 @@
     } catch {
       return mediaStream;
     }
+    cameraDiagDevices = devices;
     const mainId = pickMainBackCamera(devices);
     if (!mainId) return mediaStream;
     const track = mediaStream.getVideoTracks && mediaStream.getVideoTracks()[0];
@@ -16889,6 +16898,7 @@
       await resetCameraZoom(mediaStream);
       layoutCameraViewfinder();
     }
+    syncCameraDiagnostics(mediaStream);
     showFocusRingAtFrame();
     void focusCamera("continuous");
   }

@@ -48,9 +48,8 @@ function load() {
     "formatCameraZoom",
     "containMappedRect",
     "videoContainBox",
-    "cameraNeedsPortraitRotate",
-    "previewDisplaySize",
-    "previewMappedRect",
+    "abbreviateCameraLabel",
+    "formatCameraDiagnostics",
     "cameraDeviceLabel",
     "isVideoInputDevice",
     "isFrontCameraLabel",
@@ -140,31 +139,37 @@ describe("receipt camera zoom and framing", () => {
     expect(sw).not.toMatch(/3840/);
   });
 
-  it("stands a landscape 1080p buffer upright on a portrait phone without cropping it", () => {
-    expect(api.cameraNeedsPortraitRotate(1920, 1080, true)).toBe(true);
-    expect(api.cameraNeedsPortraitRotate(1080, 1920, true)).toBe(false);
-    expect(api.cameraNeedsPortraitRotate(1920, 1080, false)).toBe(false);
-    expect(api.previewDisplaySize(1920, 1080, true)).toEqual({ width: 1080, height: 1920 });
-    const stage = { left: 0, top: 0, width: 390, height: 844 };
-    const box = api.videoContainBox(1080, 1920, stage);
-    expect(box.width).toBeCloseTo(390, 0);
-    expect(box.height).toBeGreaterThan(600);
-    const frame = {
-      left: box.left + 40,
-      top: box.top + 80,
-      width: 200,
-      height: 440,
-    };
-    const crop = api.previewMappedRect(1920, 1080, stage, frame, true);
-    expect(crop.sw).toBeGreaterThan(crop.sh);
-    expect(crop.sx).toBeGreaterThanOrEqual(0);
-    expect(crop.sy).toBeGreaterThanOrEqual(0);
-    expect(crop.sx + crop.sw).toBeLessThanOrEqual(1920);
-    expect(crop.sy + crop.sh).toBeLessThanOrEqual(1080);
+  it("does not rotate the preview or the captured still", () => {
+    expect(src).not.toMatch(/rotate\(90deg\)/);
+    expect(src).not.toMatch(/rotateCanvasClockwise/);
+    expect(src).not.toMatch(/cameraNeedsPortraitRotate/);
     const layout = extractFunction(src, "layoutCameraViewfinder");
-    expect(layout).toMatch(/cameraNeedsPortraitRotate/);
-    expect(layout).toMatch(/applyCameraPreviewLayout/);
-    expect(src).toMatch(/rotate\(90deg\)/);
+    expect(layout).toMatch(/videoContainBox\(video\.videoWidth, video\.videoHeight/);
+    expect(layout).not.toMatch(/rotate/);
+    const capture = extractFunction(src, "captureAndUpload");
+    expect(capture).not.toMatch(/rotate/);
+    const box = api.videoContainBox(1920, 1080, { width: 390, height: 844 });
+    expect(box.width).toBeCloseTo(390, 0);
+    expect(box.height).toBeLessThan(300);
+  });
+
+  it("formats a tiny scan-screen diagnostic line", () => {
+    expect(api.abbreviateCameraLabel("camera2 0, facing back")).toBe("c0, back");
+    expect(
+      api.formatCameraDiagnostics({
+        chosenLabel: "camera2 0, facing back",
+        backLabels: ["camera2 0, facing back", "camera2 2, facing back ultrawide"],
+        width: 1920,
+        height: 1080,
+        zoom: 1,
+        zoomMin: 1,
+        zoomMax: 8,
+        facingMode: "environment",
+        labelsAvailable: true,
+      })
+    ).toBe("cam c0, back | backs 2:c0, back,c2, back uw | 1920x1080 | z 1.0 (1-8) | environment | labels yes");
+    expect(src).toMatch(/id="receipt-camera-diag"/);
+    expect(css).toMatch(/\.receipt-camera-diag/);
   });
 
   it("sizes Receipt, Long receipt and A4 frames inside the visible 1080p picture", () => {
