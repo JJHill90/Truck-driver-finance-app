@@ -42,7 +42,7 @@ describe("Suite scan fixes on Taxation Hub", () => {
   });
 
   it("cache-busts enhancements so Play WebViews load the Suite port", () => {
-    expect(hub).toMatch(/enhancements\.js\?v=312/);
-    expect(suiteHtml).toMatch(/enhancements\.js\?v=312/);
+    expect(hub).toMatch(/enhancements\.js\?v=313/);
+    expect(suiteHtml).toMatch(/enhancements\.js\?v=313/);
   });
 });

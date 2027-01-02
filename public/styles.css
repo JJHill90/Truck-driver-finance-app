@@ -1482,6 +1482,17 @@ input[type="checkbox"] { width: 16px; height: 16px; }
   color: #1a1205;
   border-color: #f59e0b;
 }
+.receipt-camera-phone {
+  position: absolute;
+  left: 50%;
+  bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+  z-index: 3;
+  transform: translateX(-50%);
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+}
+.receipt-camera-phone[hidden] { display: none !important; }
 .receipt-camera-diag {
   position: absolute;
   left: 10px;

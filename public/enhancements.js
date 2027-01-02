@@ -15503,6 +15503,7 @@
     cameraZoomRangeHeld = null;
     cameraZoomValue = 1;
     cameraDiagDevices = [];
+    cameraPortraitHeld = null;
     syncCameraZoomUi();
     syncCameraDiagnostics();
     stopStream();
@@ -15659,6 +15660,8 @@
           <button type="button" data-camera-frame="receipt" aria-pressed="false">Receipt</button>
           <button type="button" data-camera-frame="long" aria-pressed="false">Long receipt</button>
         </div>
+        <button type="button" class="btn secondary receipt-camera-phone" id="receipt-camera-phone">Use phone camera</button>
+        <input type="file" id="receipt-camera-phone-file" accept="image/*" capture="environment" hidden />
         <p class="receipt-camera-diag" id="receipt-camera-diag" hidden></p>
         <div class="receipt-camera-toolbar">
           <button type="button" class="btn secondary" id="receipt-camera-cancel">Cancel</button>
@@ -15699,7 +15702,19 @@
     const video = modal.querySelector("#receipt-camera-video");
     video?.addEventListener("loadedmetadata", () => layoutCameraViewfinder());
     window.addEventListener("resize", () => {
-      if (cameraIsOpen()) layoutCameraViewfinder();
+      if (cameraIsOpen()) {
+        layoutCameraViewfinder();
+        void reacquireCameraForOrientation();
+      }
+    });
+    window.addEventListener("orientationchange", () => {
+      if (cameraIsOpen()) void reacquireCameraForOrientation();
+    });
+    modal.querySelector("#receipt-camera-phone")?.addEventListener("click", () => {
+      openPhoneCameraPicker();
+    });
+    modal.querySelector("#receipt-camera-phone-file")?.addEventListener("change", (event) => {
+      void takePhoneCameraPhoto(event);
     });
     return modal;
   }
@@ -16215,6 +16230,8 @@
   let cameraZoomRangeHeld = null;
   let cameraZoomValue = 1;
   let cameraDiagDevices = [];
+  let cameraPortraitHeld = null;
+  let cameraOrientationBusy = false;
 
   function syncCameraZoomUi() {
     const box = document.getElementById("receipt-camera-zoom");
@@ -16353,7 +16370,8 @@
         : "none";
     const facing = data.facingMode ? String(data.facingMode) : "?";
     const labels = data.labelsAvailable ? "yes" : "no";
-    return `cam ${chosen} | backs ${backs.length}:${backText} | ${size} | z ${zoomNow} (${zoomRange}) | ${facing} | labels ${labels}`;
+    const orient = data.orientation === "landscape" ? "landscape" : "portrait";
+    return `cam ${chosen} | backs ${backs.length}:${backText} | ${size} | z ${zoomNow} (${zoomRange}) | ${facing} | labels ${labels} | ${orient}`;
   }
 
   function readCameraDiagnostics(mediaStream) {
@@ -16380,6 +16398,7 @@
       zoomMax: zoomCap && typeof zoomCap === "object" ? zoomCap.max : zoomCap,
       facingMode: settings.facingMode || (caps && caps.facingMode && caps.facingMode[0]) || "",
       labelsAvailable,
+      orientation: cameraPrefersPortrait() ? "portrait" : "landscape",
     };
   }
 
@@ -16506,8 +16525,28 @@
           height: { ideal: 1080 },
         };
     if (deviceId) video.deviceId = { exact: String(deviceId) };
-    else video.facingMode = { ideal: "environment" };
+    video.facingMode = { ideal: "environment" };
     return video;
+  }
+
+  function cameraBareVideo(deviceId) {
+    const video = { facingMode: { ideal: "environment" } };
+    if (deviceId) video.deviceId = { exact: String(deviceId) };
+    return video;
+  }
+
+  function trackIsLandscape(track) {
+    const settings = trackSettings(track);
+    return Number(settings.width) > Number(settings.height);
+  }
+
+  function phoneCameraPickerMissing() {
+    try {
+      const ua = String(navigator.userAgent || "");
+      return /\bDriverHubApp\b/.test(ua) && !window.Capacitor && /Android/i.test(ua);
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -16860,6 +16899,31 @@
     }
   }
 
+  async function relaxPortraitLandscapeStream(mediaStream) {
+    if (!mediaStream || !cameraPrefersPortrait()) return mediaStream;
+    const track = mediaStream.getVideoTracks && mediaStream.getVideoTracks()[0];
+    if (!trackIsLandscape(track)) return mediaStream;
+    const settings = trackSettings(track);
+    const deviceId = settings && settings.deviceId ? String(settings.deviceId) : "";
+    try {
+      const next = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: cameraBareVideo(deviceId),
+      });
+      mediaStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          /* ignore */
+        }
+      });
+      return next;
+    } catch (err) {
+      if (isCameraPermissionRejection(err)) throw err;
+      return mediaStream;
+    }
+  }
+
   async function openCameraStream() {
     // Preview and shutter both stay at 1080p. A 4K still restarted autofocus
     // and the receipt went soft; file uploads never take that path.
@@ -16879,7 +16943,8 @@
     }
     if (!mediaStream) mediaStream = await navigator.mediaDevices.getUserMedia(bare);
     mediaStream = await switchToMainBackCamera(mediaStream);
-    return upgradeSoftPreview(mediaStream);
+    mediaStream = await upgradeSoftPreview(mediaStream);
+    return relaxPortraitLandscapeStream(mediaStream);
   }
 
   async function attachCameraStream(mediaStream) {
@@ -16901,6 +16966,96 @@
     syncCameraDiagnostics(mediaStream);
     showFocusRingAtFrame();
     void focusCamera("continuous");
+  }
+
+  async function reacquireCameraForOrientation() {
+    if (!cameraIsOpen() || cameraOrientationBusy) return;
+    if (document.body.classList.contains("receipt-native-preview")) return;
+    const portrait = cameraPrefersPortrait();
+    if (cameraPortraitHeld === portrait) return;
+    cameraOrientationBusy = true;
+    cameraPortraitHeld = portrait;
+    try {
+      stopStream();
+      const video = document.getElementById("receipt-camera-video");
+      if (video) video.srcObject = null;
+      stream = await openCameraStream();
+      if (!cameraIsOpen()) {
+        stopStream();
+        return;
+      }
+      await attachCameraStream(stream);
+    } catch (err) {
+      if (cameraIsOpen()) notify(err && err.message ? err.message : "Could not restart the camera");
+    } finally {
+      cameraOrientationBusy = false;
+    }
+  }
+
+  function openPhoneCameraPicker() {
+    if (phoneCameraPickerMissing()) {
+      notify("This app cannot open the phone camera picker. Use Scan with camera or Upload file.");
+      return;
+    }
+    const input = document.getElementById("receipt-camera-phone-file");
+    if (!input) {
+      notify("Phone camera is not available — use Upload file instead");
+      return;
+    }
+    input.value = "";
+    try {
+      input.click();
+    } catch {
+      notify("Could not open the phone camera — use Upload file instead");
+    }
+  }
+
+  async function downscalePhonePhoto(file) {
+    const bitmap = await bitmapFromBlob(file);
+    const size = bitmapSize(bitmap);
+    const long = Math.max(size.width, size.height);
+    if (!(long > 0)) return file;
+    const scale = long > CAMERA_LONG_EDGE ? CAMERA_LONG_EDGE / long : 1;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(size.width * scale));
+    canvas.height = Math.max(1, Math.round(size.height * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    closeBitmap(bitmap);
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not prepare photo"))), "image/jpeg", 0.92);
+    });
+    return new File([blob], file.name || `phone-camera-${Date.now()}.jpg`, {
+      type: "image/jpeg",
+      lastModified: Date.now(),
+    });
+  }
+
+  async function takePhoneCameraPhoto(event) {
+    const input = event && event.target;
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    const receiptType = savedCameraFrame();
+    const purpose = cameraPurpose;
+    closeCamera();
+    window.__haulagePendingReceiptType = receiptType;
+    const upload =
+      purpose === "income"
+        ? typeof uploadIncomeFile === "function"
+          ? uploadIncomeFile
+          : null
+        : typeof uploadReceiptFile === "function"
+          ? uploadReceiptFile
+          : null;
+    try {
+      const prepared = await downscalePhonePhoto(file);
+      if (upload) await upload(prepared);
+      else notify("Could not start upload — refresh and try again");
+    } catch (err) {
+      notify(err && err.message ? err.message : "Could not use that photo");
+    } finally {
+      window.__haulagePendingReceiptType = "";
+      if (input) input.value = "";
+    }
   }
 
   function showCameraBlocked(message) {
@@ -17008,6 +17163,9 @@
     if (status) status.textContent = "Starting camera…";
     modal.hidden = false;
     document.body.style.overflow = "hidden";
+    const phoneBtn = document.getElementById("receipt-camera-phone");
+    if (phoneBtn) phoneBtn.hidden = phoneCameraPickerMissing();
+    cameraPortraitHeld = cameraPrefersPortrait();
 
     stopStream();
     if (await tryNativeLivePreview()) return;
